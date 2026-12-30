@@ -10,7 +10,7 @@ enum Destination: String, CaseIterable {
     case .mac: return [.health,.trends,.analysis,.network,.storage,.clean]
     case .safety: return [.privacy,.shield,.identity,.trust,.security,.remedy,.redact,.rules]
     case .assistant: return [.brief,.chief,.learning,.lab]
-    case .studio: return [.studio,.smartHome,.devices,.phone]
+    case .studio: return [.studio,.flight,.smartHome,.devices,.phone]
     }
   }
 }
@@ -198,6 +198,7 @@ struct ReviewHeader: View {
           Button("Corrected"){ controls.decision(model.panel,.corrected) }
         }
       }
+      if model.panel != .flight {Button("Flight Deck"){model.open(.flight)}}
       Button("Sentinel"){ model.area = .security }
       Button("WhatsApp"){ hub.open(.overview);model.area = .whatsapp }
       Button(host.enabled ? "Pocket · on" : "Pocket"){ model.open(.phone) }
@@ -239,7 +240,7 @@ struct ComponentReview: View {
   @ObservedObject var session: PocketSession
   var body: some View {
     let fresh = (0..<120).contains(Date().timeIntervalSince(hub.lastCheck))
-    Panel("Compatibility  /  Jobdeck 8.2 · build 31") {
+    Panel("Compatibility  /  Jobdeck 9.0 · build 32") {
       ForEach(1...2,id:\.self){ i in
         if let row = hub.account[i],fresh {
           HStack {

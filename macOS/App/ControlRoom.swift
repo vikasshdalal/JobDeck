@@ -34,6 +34,7 @@ struct Checkpoint: Codable {
   var dns: Double?
 }
 struct ControlState: Codable {
+  var flight: FlightSettings?
   var chief: ChiefState?
   var dwelling: HomePreferences?
   var skills: [SkillScore]?
@@ -152,6 +153,7 @@ struct ControlState: Codable {
         "Control storage unavailable. Changes are suspended. Verify the private folder and history permissions."
     }
     model.dwelling.start(model)
+    model.flight.start(model)
     model.communications.receipt = { [weak self] event in
       self?.note("WhatsApp control · " + event, "Local adapter · delivery managed separately")
     }
@@ -163,6 +165,7 @@ struct ControlState: Codable {
         let late = max(0, Int((ProcessInfo.processInfo.systemUptime - start - 10) * 1000))
         expireTrial()
         expireChief()
+        self.model?.flight.tick()
         if late < 30000 {
           delay = late
           peakDelay = max(peakDelay, late)

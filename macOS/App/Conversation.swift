@@ -118,8 +118,9 @@ enum VoicePlan {
   case documents([URL], String)
   case layout([WorkspaceApp])
   case routine(RoutineRule)
-  @MainActor static func review(_ request: String, model: Dashboard, now: Date = .now) -> VoicePlan?
+  @MainActor static func review(_ request: String, model: Dashboard, now: Date = .now,source:FlightSource = .owner) -> VoicePlan?
   {
+    guard source.permits(request) else{return .invalid("Untrusted content cannot propose actions.")}
     let raw = request.trimmingCharacters(
       in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".?!")))
     let normalized = raw.replacingOccurrences(

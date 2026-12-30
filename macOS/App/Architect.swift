@@ -152,6 +152,12 @@ extension CareMonitor {
     guard let model, model.controls.allowed(.routines), !executing,
       level.rawValue >= (automatic ? 3 : 2)
     else { return }
+    if automatic && journal.approvals.contains(where:{FlightStatus.overlapping(rule,$0)}) {
+      model.controls.note("Routine held · overlapping schedule and steps")
+      incident("Routine","Conflicting automatic checks held for review",true)
+      return
+    }
+    model.flight.record(automatic ? "Approved scheduled checks started":"Manual checks started",group:"Operations")
     executing = true
     defer { executing = false }
     var rows = [String]()
@@ -177,6 +183,13 @@ extension CareMonitor {
     guard model.controls.allowed(.routines), level.rawValue >= (automatic ? 3 : 2),
       !automatic || journal.approvals.contains(where: { $0.id == rule.id })
     else { return }
+    if automatic && model.controls.flightSettings.overnight==rule.id {
+      let fresh=model.warning==nil && (0...120).contains(Date().timeIntervalSince(model.refreshed ?? .distantPast))
+      var config=model.controls.flightSettings
+      config.nightReports=Array(([NightReport(date:Date(),incomplete:failed,issues:fresh ? model.active.filter(\.issue).count:nil,pressure:model.pulse.reading.pressure)]+config.nightReports).prefix(14))
+      model.controls.state.flight=config
+    }
+    model.flight.record(failed ? "Checks incomplete":"Checks finished",group:"Operations",warning:failed)
     report = rows.joined(separator: "\n")
     journal.latestReport = report
     journal.lastRoutine = Date()
@@ -196,7 +209,7 @@ extension CareMonitor {
     evaluating = true
     defer { evaluating = false }
     let now = Date()
-    let busy =
+    let busy = model.flight.call ||
       model.pulse.reading.pressure || (model.pulse.reading.cpu ?? 0) > 85
       || (model.day.plan?.ongoing(now) ?? 0) > 0
     if var rule = recovery, !model.busy, model.warning == nil, let last = model.refreshed,

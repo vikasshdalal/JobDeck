@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 8.2 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 9.0 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,12 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Flight Deck in 9.0
+
+Open **Studio → Flight Deck** for availability, departure planning, room and network displays, incident replay and automation safety checks. Try “network readiness” or “overnight report” in Briefing. See the [Flight Deck guide](docs/Flight.md) for R10–R19, F11–F22 and G1–G8, including opt-in settings and device requirements.
+
+![Flight Deck display controls with fictional data](docs/images/flight-deck.png)
 
 ## Chief of Staff in 8.2
 

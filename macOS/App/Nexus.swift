@@ -2,6 +2,7 @@ import Charts
 import SwiftUI
 
 enum NexusPage: String, CaseIterable {
+  case flight = "Flight Deck"
   case chief = "Chief of Staff"
   case smartHome = "Smart Home"
   case planner = "Task planner"
@@ -33,6 +34,7 @@ enum NexusPage: String, CaseIterable {
   case phone = "iPhone"
   var symbol: String {
     switch self {
+    case .flight: return "globe.americas.fill"
     case .chief: return "circle.hexagongrid.fill"
     case .smartHome: return "house.lodge.fill"
     case .planner: return "calendar.badge.clock"
@@ -170,6 +172,7 @@ struct Nexus: View {
   }
   @ViewBuilder var page: some View {
     switch model.panel {
+    case .flight: FlightDesk(model:model,center:model.flight,controls:model.controls,home:model.dwelling)
     case .chief: ChiefDesk(model:model, center:model.controls, day:model.day, agent:model.learner)
     case .smartHome: HomeConsole(model:model,station:model.dwelling,controls:model.controls,day:model.day)
     case .planner: PlannerView(model:model,controls:model.controls,day:model.day)

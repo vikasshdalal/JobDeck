@@ -129,6 +129,7 @@ struct Ambient: View {
   @ObservedObject var hub: Communications
   @ObservedObject var agent: LocalAgent
   @ObservedObject var day: DayCenter
+  @AppStorage("flight.dynamic") var dynamicColors=false
   @AppStorage("studio.theme") var theme = OrbitTheme.orbital
   @AppStorage("studio.mode") var mode = SceneMode.auto
   @AppStorage("studio.adaptive") var adaptive = true
@@ -163,7 +164,7 @@ struct Ambient: View {
     let scene = privateMode || !adaptive ? SceneMode.auto : model.sceneMode(mode)
     let useDay = adaptive ? [.morning, .meeting, .evening].contains(scene) : showDay
     var data = model.orbitSnapshot(privateMode: privateMode, today: useDay)
-    data.theme = theme
+    data.theme = dynamicColors && !privateMode ? model.flightTheme : theme
     data.adaptive = adaptive
     if adaptive && !privateMode {
       data.scene = scene.rawValue.uppercased()
@@ -292,6 +293,7 @@ struct Ambient: View {
               ForEach(OrbitTheme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             Toggle("Adaptive", isOn: $adaptive)
+            Toggle("Daylight, activity and weather colors",isOn:$dynamicColors)
             Toggle("Priority spotlight", isOn: $alerts)
             Button(hands.active ? "Stop camera" : "Start camera · swipe insights locally") {
               if hands.active { hands.stop() } else { hands.start() }

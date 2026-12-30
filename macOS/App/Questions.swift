@@ -368,6 +368,12 @@ struct Ask: View {
     cancel()
     input = value
     let raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    model.flight.closeOverlay()
+    let origin:FlightSource=spoken ? .microphone:.owner
+    guard origin.permits(raw) else{
+      if !preview {message="Quoted or multi-line content is read-only. Enter your own command separately."}
+      return
+    }
     if ["forget that", "forget context", "clear context"].contains(raw.lowercased()) && !preview {
       cursor = BriefingCursor()
       conversation = Conversation()
@@ -387,10 +393,12 @@ struct Ask: View {
       }
       return
     }
-    if let answer = model.staffAnswer(raw) {
+    if let answer = model.flightAnswer(raw) ?? model.staffAnswer(raw) {
       guard !preview else { return }
+      model.flight.record("Local advisory prepared")
       agent.preview(answer)
       aloud = answer.speech
+      if spoken {model.flight.show(aloud,evidence:"Local advisors · review current coverage in Jobdeck")}
       if spoken && speak && NSApp.isActive { reply.say(aloud) }
       return
     }
@@ -398,12 +406,14 @@ struct Ask: View {
       guard !preview else {return}
       if let change=command.action(model) {
         if armed {disarm()}
+        if spoken {model.flight.show(change.summary,evidence:"Focus preview · approve in Briefing")}
         plan=change
         if spoken && speak && NSApp.isActive {reply.say(change.allowed ? "Review the focus change on screen." : change.summary)}
       } else {
         let answer=command.answer(model)
         agent.preview(answer)
         aloud=answer.speech
+        if spoken {model.flight.show(aloud,evidence:"Horizon · local plan and available readings")}
         if spoken && speak && NSApp.isActive {reply.say(aloud)}
       }
       return
@@ -449,8 +459,9 @@ struct Ask: View {
       }
       return
     }
-    if !preview, let review = VoicePlan.review(question, model: model) {
+    if !preview, let review = VoicePlan.review(question, model: model,source:origin) {
       if armed { disarm() }
+      if spoken {model.flight.show(review.summary,evidence:"Action preview · no change until approved in Briefing")}
       plan = review
       if spoken && speak {
         reply.say(review.allowed ? "Review the action on screen." : "Check the request on screen.")
@@ -477,6 +488,10 @@ struct Ask: View {
         || (model.day.plan?.next(.now)?.timeIntervalSinceNow ?? .infinity) < 600
       aloud = Dialogue.style(
         agent.spokenResult, preference: personality, concise: adaptive && urgent)
+      if spoken && !preview {
+        let source=model.flightEvidence(question)
+        model.flight.show(aloud,evidence:source)
+      }
       if armed && continuous { until = Date().addingTimeInterval(25) }
       if spoken && speak && NSApp.isActive {
         reply.say(aloud) {
@@ -627,11 +642,18 @@ struct Ask: View {
               reply.stop()
               Task { @MainActor in
                 do {
+                  guard !model.care.covered else{throw Engine.failure("Concealed")}
+                  model.controls.note("Briefing action · owner approved preview")
+                  model.flight.record("Approved action started",group:"Operations")
                   message = try await item.approve(model)
+                  model.controls.note("Briefing action completed")
+                  model.flight.record("Approved action completed",group:"Operations")
                   model.controls.observe(.brief,.accepted)
                   if !model.care.covered && !reply.discreet { reply.say("Review the action result on screen.") }
                 } catch {
                   model.controls.observe(.brief,.missed)
+                  model.controls.note("Briefing action interrupted · inspect before retry")
+                  model.flight.record("Action interrupted",group:"Operations",warning:true)
                   message = error.localizedDescription
                 }
                 saving = false

@@ -1,5 +1,7 @@
 # Using Jobdeck
 
+[Flight Deck · awareness, displays, automation safety and recovery](Flight.md)
+
 [Chief of Staff · N1–N12, daily planning, approved memory and model routing](Chief.md)
 
 [Orbit Home · H1–H12, supported sources, pairing and controls](SmartHome.md)

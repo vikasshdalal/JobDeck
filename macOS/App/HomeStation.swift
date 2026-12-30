@@ -43,6 +43,7 @@ struct HomeBridge {
       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
     let (bytes, response) = try await session.bytes(for: req)
+    if let code=(response as? HTTPURLResponse)?.statusCode,[401,403].contains(code){ throw URLError(.userAuthenticationRequired) }
     guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
       response.expectedContentLength < 12_000_000
     else { throw URLError(.badServerResponse) }
@@ -157,6 +158,7 @@ struct HomeBridge {
     auth = nil
     operation?.cancel()
     operation = nil
+    model?.flight.presence=""
     bridge = nil
     points = []
     journal = HomeJournal()
@@ -212,20 +214,20 @@ struct HomeBridge {
         failed = true
         enabled = []
         status =
-          "No current readings. Verify the address, HTTPS trust, network and token. Retry or disconnect."
+          (error as? URLError)?.code == .userAuthenticationRequired ? "Authorization rejected. Review the token and permissions." : "No current readings. Verify the address, HTTPS trust, network and token. Retry or disconnect."
       }
       busy = false
     }
   }
   func permit(_ p: HousePoint, _ on: Bool) {
-    if on && fresh(.now) && points.contains(p) && !HomeCommand.options(p).isEmpty {
+    if model?.flight.locked==false && on && fresh(.now) && points.contains(p) && !HomeCommand.options(p).isEmpty {
       enabled.insert(p.id)
     } else {
       enabled.remove(p.id)
     }
   }
   func canSend(_ c: HomeCommand) -> Bool {
-    fresh(.now) && enabled.contains(c.point.id) && points.contains(c.point)
+    model?.flight.locked==false && HomeCommand.options(c.point).contains(where:{$0.service==c.service && $0.expected==c.expected}) && fresh(.now) && enabled.contains(c.point.id) && points.contains(c.point)
       && (0..<60).contains(Date().timeIntervalSince(c.date))
       && model?.controls.issue.isEmpty == true
       && NSApp.isActive && !CareMonitor.isHidden
@@ -237,9 +239,14 @@ struct HomeBridge {
     }
     let id = version
     let local = LAContext()
+    local.localizedFallbackTitle = ""
+    guard local.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,error:nil) else {
+      receipt="Biometrics unavailable. Use manual device controls."
+      return
+    }
     auth = local
     busy = true
-    receipt = "Waiting for Mac authentication…"
+    receipt = "Waiting for biometric approval…"
     operation = Task {
       var submitted = false
       defer {
@@ -252,7 +259,7 @@ struct HomeBridge {
       do {
         guard
           try await local.evaluatePolicy(
-            .deviceOwnerAuthentication, localizedReason: "Confirm " + c.title + " for " + c.point.id
+            .deviceOwnerAuthenticationWithBiometrics, localizedReason: "Confirm " + c.title + " for " + c.point.id
           ),
           id == version, canSend(c), try await client.read(c.point) == c.point,
           id == version, canSend(c)

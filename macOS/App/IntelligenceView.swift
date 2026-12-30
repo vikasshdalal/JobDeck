@@ -170,12 +170,13 @@ private struct TravelPane: View {
   var estimate: Int? {
     LocalTravel.estimate(distance: Double(distance) ?? 0, speed: Double(speed) ?? 0)
   }
-  func schedule(_ minutes: Int) {
+  func schedule(_ minutes: Int, pins:[FlightPin]=[], maps:Bool=false) {
     guard arrival > Date() else {
       feedback = "Choose a future arrival."
       return
     }
-    center.trip = LocalTravel(destination: arrival, travel: minutes, buffer: buffer, fromCalendar:arrival == center.digest.next)
+    let extra=FlightStatus.extra(weather:center.currentWeather,enabled:model.controls.flightSettings.weatherBuffer)
+    center.trip = LocalTravel(destination: arrival, travel: minutes, buffer: buffer+extra, fromCalendar:arrival == center.digest.next,viaMaps:maps,weatherMinutes:extra,routePins:pins)
     feedback = ""
     center.refresh()
   }
@@ -192,9 +193,11 @@ private struct TravelPane: View {
         Button("Use offline estimate") { if let minutes = estimate { schedule(minutes) } }.disabled(
           estimate == nil || loading)
       }
+      Toggle("Add a local weather margin to new routes · \(FlightStatus.extra(weather:center.currentWeather,enabled:true)) min now",isOn:Binding(get:{model.controls.flightSettings.weatherBuffer},set:{v in model.controls.configureFlight{$0.weatherBuffer=v}}))
+      Text("Current regional weather only. Preparation buffer and weather margin are added to the route estimate. Approximate route pins appear on Flight Deck during the trip.").foregroundStyle(steel)
       DisclosureGroup("Optional driving estimate via Apple Maps") {
         Text(
-          "Sends only the two places you enter to Apple Maps and uses the first result for each. Check ambiguous place names. ETA is a one-time estimate."
+          "Sends the two places and arrival time to Apple Maps and uses the first result for each. Check ambiguous place names. ETA is a one-time estimate."
         ).foregroundStyle(steel)
         HStack {
           TextField("From", text: $origin)
@@ -205,8 +208,10 @@ private struct TravelPane: View {
               defer { loading = false }
               do {
                 guard center.allowTravel() else {feedback = "Travel requests disabled in Policies.";return}
-                let minutes = try await LocalTravel.maps(origin, destination)
-                schedule(minutes)
+                let stamp=arrival
+                let (minutes,pins) = try await LocalTravel.maps(origin, destination,arrival:stamp)
+                guard model.controls.allowed(.maps), !model.care.covered, stamp==arrival else{return}
+                schedule(minutes,pins:pins,maps:true)
               } catch {
                 feedback = "Route lookup failed. Check both places or use the offline estimate."
               }

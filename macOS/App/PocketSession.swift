@@ -55,7 +55,19 @@ import SwiftUI
     return
       "\(meetings) appointments left · \(report.counts.due.map(String.init) ?? "—") reminders due · \(report.counts.unread.map(String.init) ?? "—") unread · \(tasks) deadlines due or overdue · " + model.makePlan(report).brief
   }
-  private var shareUntil = Date.distantPast
+  @Published var taskID: UUID?
+  @Published var returnRequested=false
+  func shareTask(_ id:UUID, model:Dashboard, now:Date = .now) {
+    update(now:now)
+    guard handoff, model.controls.allowed(.pocket), !CareMonitor.isHidden,
+      let task=model.controls.state.deadlines?.first(where:{$0.id==id && $0.completed==nil}) else{return}
+    clear()
+    taskID=id
+    expiry=min(shareUntil,now.addingTimeInterval(300))
+    turns=["Mac task · \(task.minutes) min · due \(task.due.formatted()). Ask “resume task” to return it to the Mac."]
+    model.controls.note("Owner shared one task duration and due time","Paired Pocket · five minute limit")
+  }
+  private(set) var shareUntil = Date.distantPast
   @Published var handoff = false {
     didSet {
       if handoff && !oldValue { shareUntil = Date().addingTimeInterval(300) }
@@ -73,6 +85,8 @@ import SwiftUI
   private var context = Conversation()
   private var running = false
   func clear() {
+    taskID=nil
+    returnRequested=false
     reviewBaseline = nil
     context = Conversation()
     turns = []
@@ -159,7 +173,13 @@ import SwiftUI
   // Only publish canonical topics and locally generated aggregate answers.
   func question(_ raw: String, model: Dashboard, fromPhone: Bool) -> String? {
     update()
-    guard handoff else { return nil }
+    guard handoff, !CareMonitor.isHidden, model.controls.allowed(.pocket) else { return nil }
+    if fromPhone && Thought.key(raw)=="resume task" {
+      guard let taskID, expiry>Date(),model.controls.state.deadlines?.contains(where:{$0.id==taskID && $0.completed==nil})==true else{return nil}
+      returnRequested=true
+      turns=Array((turns+["Pocket · Request waiting in Flight Deck. No task changed."]).suffix(4))
+      return "resume task"
+    }
     var next = context
     let resolved = next.resolve(raw)
     let topic = next.topic

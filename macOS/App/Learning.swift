@@ -175,12 +175,14 @@ struct LearningReport: Decodable {
     guard !text.isEmpty else { return }
     clearQuestion()
     if let memory = model.controls.recall(text) {
+      model.flight.record("Approved memory lookup")
       result = memory
       spokenResult = "Review the memory results on your Mac."
       model.controls.note("Approved memory lookup")
       return
     }
     if let answer = model.liveAnswer(text) {
+      model.flight.record("Verified local answer")
       spokenResult = answer.speech
       result = answer.text
       lastIntent = answer.intent
@@ -193,7 +195,9 @@ struct LearningReport: Decodable {
     defer { if request == revision { reasoning = false } }
     let key = epoch
     do {
+      model.flight.record("Local inference requested")
       let intent = try await localRoute(text)
+      model.flight.record("Local inference returned")
       guard !Task.isCancelled, key == epoch, request == revision else { return }
       lastIntent = intent
       let routes = [

@@ -16,6 +16,7 @@ struct PersonalText: Identifiable {
   let body: String
   let kind: Kind
   var file: URL? = nil
+  var replied:Bool? = nil
 
   private static let stop = Set(
     "a an to the of are in and or on from for at do is my which what when how where did does that i me about file files document documents please show search find this it can you have tell need"
@@ -156,6 +157,7 @@ struct PersonalText: Identifiable {
         if let line = lines.first(where: {
           $0.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
         }) {
+          if tag=="Needs reply" && item.replied==true {continue}
           tags.append(tag)
           if selected.isEmpty { selected = String(line.prefix(220)) }
         }
@@ -181,7 +183,15 @@ struct PersonalText: Identifiable {
               set subjectLine to subject of m as text
               set excerpt to content of m as text
               if (length of excerpt) > 4000 then set excerpt to text 1 thru 4000 of excerpt
-              set end of bundleRows to {subjectLine, excerpt}
+              set answerFlag to "unknown"
+              try
+                if was replied to of m then
+                  set answerFlag to "replied"
+                else
+                  set answerFlag to "open"
+                end if
+              end try
+              set end of bundleRows to {subjectLine, excerpt, answerFlag}
             end repeat
             return bundleRows
           end tell
@@ -195,7 +205,8 @@ struct PersonalText: Identifiable {
       guard let row = reply.atIndex(n + 1), let name = row.atIndex(1)?.stringValue,
         let body = row.atIndex(2)?.stringValue
       else { return nil }
-      return Self(name: name, body: body, kind: .mail)
+      let flag=row.atIndex(3)?.stringValue
+      return Self(name: name, body: body, kind: .mail,replied:flag=="replied" ? true:flag=="open" ? false:nil)
     }
   }
 }

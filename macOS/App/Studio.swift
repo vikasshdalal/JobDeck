@@ -3,6 +3,8 @@ import SwiftUI
 @MainActor final class DisplayDesk: ObservableObject {
   enum Assignment: String, CaseIterable {
     case off = "Off"
+    case household = "Household wall"
+    case signals = "Agent signals"
     case automatic = "Adaptive"
     case travel = "Travel and network"
     case system = "System health"
@@ -62,10 +64,14 @@ import SwiftUI
     let w = NSWindow(
       contentRect: screen.visibleFrame, styleMask: [.borderless], backing: .buffered, defer: false)
     w.isReleasedWhenClosed = false
+    if type == .household || type == .signals {
+      w.contentView = NSHostingView(rootView: FlightBoard(model:model,care:model.care,household:type == .household){[weak self] in self?.remove(id)})
+    } else {
     w.contentView = NSHostingView(
       rootView: Board(
         model: model, pulse: model.pulse, day: model.day, monitor: model.sentinel, type: type
       ) { [weak self] in self?.remove(id) }.modifier(PrivacyCover(care: model.care)))
+    }
     w.setFrame(screen.visibleFrame, display: true)
     boards[id] = w
     assignments[id] = type

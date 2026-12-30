@@ -114,7 +114,7 @@ final class Pulse: ObservableObject {
   @Published var voice = VoiceInput()
   let phone = PhoneHost()
   let widget = WidgetController()
-  private var online: Bool?
+  private(set) var online: Bool?
   private var saveAllowed = true
   var event: ((String) -> Void)?
   private var started = false

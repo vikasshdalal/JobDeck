@@ -81,6 +81,7 @@ docs/Chief.md
 docs/Connected.md
 docs/Controls.md
 docs/Development.md
+docs/Flight.md
 docs/Guide.md
 docs/Life.md
 docs/Operations.md
@@ -91,6 +92,7 @@ docs/SmartHome.md
 docs/VoiceDisplays.md
 docs/WhatsApp.md
 docs/images/briefing.png
+docs/images/flight-deck.png
 docs/images/galaxy.png
 docs/images/history.png
 docs/images/horizon.png
@@ -140,6 +142,12 @@ macOS/App/DeepClean.swift
 macOS/App/Dialogue.swift
 macOS/App/Display.swift
 macOS/App/EditJob.swift
+macOS/App/Flight.swift
+macOS/App/FlightAtlas.swift
+macOS/App/FlightDesk.swift
+macOS/App/FlightSafety.swift
+macOS/App/FlightSignals.swift
+macOS/App/FlightTimeline.swift
 macOS/App/Foresight.swift
 macOS/App/Hardware.swift
 macOS/App/HomeConsole.swift

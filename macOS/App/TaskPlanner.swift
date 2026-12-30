@@ -162,6 +162,18 @@ struct PlannerView: View {
     let report = model.horizon(at: day.now)
     let plan = model.makePlan(report)
     VStack(alignment: .leading, spacing: 14) {
+      let handoff=model.pulse.phone.session
+      if handoff.handoff, handoff.expiry>Date(), controls.allowed(.pocket),
+        let row=plan.items.first(where:{$0.id==handoff.taskID}) {
+        Panel("Pocket  /  Continue on Mac"){
+          Text(row.task.title).font(.headline)
+          Text(row.hold.isEmpty ? row.reason : row.hold)
+          HStack {
+            Button("Pin for next block"){update{$0.pins.insert(row.id)};handoff.clear()}
+            Button("End handoff"){handoff.clear()}
+          }
+        }
+      }
       Panel("Daily plan  /  Local estimates") {
         Text(plan.brief).font(.headline)
         Values(items: [

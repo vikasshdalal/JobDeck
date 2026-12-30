@@ -6,6 +6,8 @@ struct LifeTask: Codable, Identifiable {
     case bill = "Bill"
     case subscription = "Subscription"
     case renewal = "Renewal"
+    case warranty = "Warranty"
+    case document = "Document expiry"
     case date = "Important date"
   }
   var id = UUID()

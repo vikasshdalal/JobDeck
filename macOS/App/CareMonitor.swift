@@ -225,6 +225,7 @@ enum CareMath {
     guard journal.alerts, Date().timeIntervalSince(lastNotice[key] ?? .distantPast) > 300 else {
       return
     }
+    if model?.flight.deferAlert("Operations",urgent:["Recovery","Sensors","Connectivity","Security"].contains(key))==true { return }
     lastNotice[key] = Date()
     let note = UNMutableNotificationContent()
     note.title = "Jobdeck · " + key
@@ -259,6 +260,7 @@ enum CareMath {
     if value != covered {
       covered = value
       if value {
+        model?.flight.conceal()
         model?.dwelling.hide()
         model?.pulse.phone.session.discardFiles()
         model?.controls.clearPreviews()

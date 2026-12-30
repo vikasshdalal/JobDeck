@@ -30,6 +30,10 @@ struct LocalTravel {
   var travel: Int
   var buffer: Int
   var fromCalendar = false
+  var viaMaps = false
+  var weatherMinutes = 0
+  var estimatedAt = Date()
+  var routePins = [FlightPin]()
   var leave: Date { destination.addingTimeInterval(-60 * Double(travel + buffer)) }
   static func estimate(distance: Double, speed: Double) -> Int? {
     guard distance.isFinite, speed.isFinite, distance > 0, distance <= 3000, speed >= 1,
@@ -37,7 +41,7 @@ struct LocalTravel {
     else { return nil }
     return Int(ceil(distance * 60 / speed))
   }
-  static func maps(_ origin: String, _ destination: String) async throws -> Int {
+  static func maps(_ origin: String, _ destination: String, arrival:Date) async throws -> (Int,[FlightPin]) {
     func find(_ address: String) async throws -> MKMapItem {
       let q = MKLocalSearch.Request()
       q.naturalLanguageQuery = address
@@ -50,11 +54,22 @@ struct LocalTravel {
     request.source = try await find(origin)
     request.destination = try await find(destination)
     request.transportType = .automobile
+    request.arrivalDate = arrival
     let eta = try await MKDirections(request: request).calculateETA()
     guard eta.expectedTravelTime > 0, eta.expectedTravelTime < 604800 else {
       throw Engine.failure("No travel estimate available.")
     }
-    return Int(ceil(eta.expectedTravelTime / 60))
+    let pins = [("Start",request.source),("Destination",request.destination)].compactMap { name,item -> FlightPin? in
+      guard let item else{return nil}
+      let p:CLLocationCoordinate2D
+      #if compiler(>=6.2)
+      if #available(macOS 26.0, *) {p=item.location.coordinate} else {p=item.placemark.coordinate}
+      #else
+      p=item.placemark.coordinate
+      #endif
+      return FlightPin(name,"\(p.latitude),\(p.longitude)")
+    }
+    return (Int(ceil(eta.expectedTravelTime / 60)),pins)
   }
 }
 
@@ -142,6 +157,10 @@ struct PersonalDigest {
   @Published private(set) var matches = [PersonalText.Hit]()
   @Published private(set) var leads = [PersonalText.Lead]()
   let recorder = RoutineRecorder()
+  var currentWeather:String {
+    guard dashboard?.controls.allowed(.maps)==true, (0...3900).contains(Date().timeIntervalSince(lastWeather)) else{return "Weather unavailable"}
+    return weather
+  }
   private var lastWeather = Date.distantPast
   private var started = false
   private var sourceRevision = 0
@@ -215,6 +234,7 @@ struct PersonalDigest {
   }
   private func notice(_ key: String, _ body: String, now: Date, interval: Double = 14400) {
     guard alerts, now.timeIntervalSince(lastNotice[key] ?? .distantPast) >= interval else { return }
+    if dashboard?.flight.deferAlert("Briefing",urgent:key.hasPrefix("commute-"))==true {return}
     lastNotice[key] = now
     recentNotices.append(now)
     let content = UNMutableNotificationContent()
@@ -255,7 +275,7 @@ struct PersonalDigest {
       }
     }
     let plan = day.plan.flatMap { $0.range.start <= now && now < $0.range.end ? $0 : nil }
-    let busy = (plan?.ongoing(now) ?? 0) > 0
+    let busy = (plan?.ongoing(now) ?? 0) > 0 || model.flight.call
     recorder.tick(now, meeting: busy)
     let start = recorder.enabled ? min(11, max(5, recorder.pattern.hour ?? 8)) : 8
     let overnight = cal.date(byAdding: .hour, value: -2, to: today) ?? today

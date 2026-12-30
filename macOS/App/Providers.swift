@@ -60,6 +60,7 @@ final class ProviderHTTP: NSObject, URLSessionTaskDelegate {
   @Published var watching = false
   @Published var cloud = "No remote check this session"
   @Published var checking = false
+  @Published var signInExpiry: Date?
   @Published var code: String?
   private var task: Task<Void, Never>?
   private var drive: Task<Void, Never>?
@@ -129,6 +130,7 @@ final class ProviderHTTP: NSObject, URLSessionTaskDelegate {
     drive = nil
     checking = false
     code = nil
+    signInExpiry=nil
     cloud = "Remote check cancelled"
   }
   func verify(_ client: String, model: Dashboard) {
@@ -146,6 +148,7 @@ final class ProviderHTTP: NSObject, URLSessionTaskDelegate {
       defer {
         if ticket == current {
           checking = false
+          signInExpiry=nil
           code = nil
         }
       }
@@ -165,6 +168,7 @@ final class ProviderHTTP: NSObject, URLSessionTaskDelegate {
           "Sign in to your OneDrive Personal account at Microsoft. Confirm only the read permission you expect."
         var delay = max(5, challenge.interval)
         let end = Date().addingTimeInterval(Double(min(challenge.expires_in, 900)))
+        signInExpiry=end
         while Date() < end {
           try await Task.sleep(for: .seconds(delay))
           let login = try await ProviderHTTP.fetch(

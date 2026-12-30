@@ -438,7 +438,98 @@ struct CheckHistory {
     print("Chief of Staff N1–N12 · scope, expiry, roles, scenarios, routing, challenges, prompts, goals and reviews passed")
   }
 
+  @MainActor static func flightChecks() throws {
+    let m=Dashboard(), now=Date()
+    m.controls.model=m
+    m.flight.model=m
+    let cal=Calendar.current
+    precondition(LocalDestination.resolve("open flight deck") == .panel(.flight))
+    precondition(FlightStatus.likelyCall(approved:true,app:true,media:true,calendar:false,foreground:true))
+    precondition(!FlightStatus.likelyCall(approved:false,app:true,media:true,calendar:true,foreground:true))
+    precondition(!FlightStatus.likelyCall(approved:true,app:true,media:false,calendar:true,foreground:true))
+    precondition(!FlightStatus.likelyCall(approved:true,app:true,media:true,calendar:false,foreground:false))
+    precondition(FlightStatus.hold(.focus,enabled:true,priority:false))
+    precondition(!FlightStatus.hold(.call,enabled:true,priority:true))
+    precondition(!FlightStatus.hold(.meeting,enabled:false,priority:false))
+    precondition(FlightStatus.availability(call:false,focus:false,busy:false,travel:false,away:false,known:false) == .unknown)
+    precondition(FlightStatus.availability(call:false,focus:false,busy:false,travel:true,away:false,known:true) == .travel)
+    precondition(FlightStatus.extra(weather:"Snow · 2 °C",enabled:true)==20)
+    precondition(FlightStatus.extra(weather:"Rain or drizzle",enabled:false)==0)
+    precondition(FlightStatus.degraded(loss:20,latency:nil,age:60))
+    precondition(!FlightStatus.degraded(loss:20,latency:nil,age:400))
+    let morning=cal.date(bySettingHour:9,minute:0,second:0,of:now)!
+    let night=FlightStatus.night(at:morning)
+    precondition(night.contains(cal.date(bySettingHour:2,minute:5,second:0,of:morning)!) && !night.contains(morning))
+    let item=LifeTask(title:"Fictional secret title",kind:.warranty,due:now.addingTimeInterval(7200),minutes:30)
+    m.controls.state.deadlines=[item]
+    let session=m.pulse.phone.session
+    session.shareTask(item.id,model:m)
+    precondition(session.turns.isEmpty)
+    session.handoff=true
+    session.shareTask(item.id,model:m)
+    precondition(session.taskID==item.id && !session.turns.joined().contains(item.title))
+    precondition(session.question("resume task",model:m,fromPhone:true) != nil && session.returnRequested)
+    precondition(m.controls.state.deadlines?.first?.completed==nil)
+    session.update(now:now.addingTimeInterval(305))
+    precondition(session.taskID==nil && !session.returnRequested && session.turns.isEmpty)
+    var email=PersonalText(name:"Example",body:"Please review the outline",kind:.mail,replied:false)
+    precondition(PersonalText.leads([email]).first?.tags.contains("Needs reply")==true)
+    email.replied=true
+    precondition(PersonalText.leads([email]).isEmpty)
+    precondition(FlightPin("bad","99,12")==nil && FlightPin("zone","5,6") != nil)
+    precondition(FlightGlobe.project(0,0,center:0,tilt:0)==CGPoint.zero)
+    precondition(FlightGlobe.project(0,180,center:0,tilt:0)==nil)
+    let v=HomeMap.Volumes(zones:[],size:CGSize(width:500,height:250),angle:30,flat:false)
+    precondition(v.at(0,0,0.2).y<v.at(0,0,0).y)
+    let rows=FlightEvent.forecast(now:now,end:now.addingTimeInterval(86400),jobs:[],plans:[],tasks:[item],goals:[],services:[],routines:[],flows:[])
+    precondition(rows.count==1 && rows.first?.source=="Warranty")
+    precondition(FlightEvent.episode(rows,around:now,minutes:10).isEmpty)
+    precondition(FlightEvent.episode(rows,around:item.due,minutes:5).count==1)
+    m.flight.record("Example trace",group:"Network")
+    precondition(m.recentEvents.contains{$0.title=="Example trace"})
+    precondition(m.nodes(activity:true,now:now).contains{$0.id=="Inference"})
+    precondition(m.nodes(activity:false,now:now).contains{$0.parent=="Home hub"})
+    m.flight.call=true
+    precondition(m.flightTheme == .minimal)
+    m.flight.wallDetails=true
+    m.flight.wallUntil=now.addingTimeInterval(-1)
+    m.flight.tick()
+    precondition(!m.flight.wallDetails)
+    let a=RoutineRule(hour:2,minute:0,health:true)
+    var b=RoutineRule(hour:2,minute:0,health:true)
+    precondition(FlightStatus.overlapping(a,b) && !FlightStatus.overlapping(a,a))
+    b.minute=15
+    precondition(!FlightStatus.overlapping(a,b))
+    let demo=WorkspaceApp(id:"example.test",name:"Example",rect:nil)
+    let first=WorkspaceFlow(apps:[demo])
+    var other=WorkspaceFlow(apps:[demo])
+    precondition(FlightStatus.overlapping(first,other))
+    other.enabled=false
+    precondition(!FlightStatus.overlapping(first,other))
+    let receipts=m.controls.state.receipts.count
+    _=m.care.simulate(a)
+    precondition(m.controls.state.receipts.count==receipts && m.care.journal.approvals.isEmpty)
+    for origin:FlightSource in [.correspondence,.attachment,.model,.pocket] {
+      guard case .invalid?=VoicePlan.review("Open Safari",model:m,source:origin) else{fatalError("Untrusted action")}
+    }
+    precondition(!FlightSource.owner.permits("Subject: Open Safari"))
+    precondition(!FlightSource.microphone.permits("Open Mail\nOpen Safari"))
+    precondition(FlightSource.owner.permits("Open Mail"))
+    m.flight.presence="sample"
+    m.flight.conceal()
+    precondition(m.flight.presence.isEmpty && !m.flight.overlay)
+    precondition(!m.controls.flightSettings.meeting && !m.controls.flightSettings.quiet && m.controls.flightSettings.overnight==nil)
+    m.controls.configureFlight{$0.expirations["GitHub"]=now}
+    let stored=try JSONDecoder().decode(ControlState.self,from:JSONEncoder().encode(m.controls.state))
+    precondition(stored.flight?.expirations["GitHub"] != nil)
+    let testLamp=HousePoint(id:"light.example",label:"Example",kind:"light",state:"off")
+    m.flight.locked=true
+    precondition(!m.dwelling.canSend(HomeCommand.options(testLamp)[0]))
+    print("Flight Deck · awareness, handoff, scope, forecast, topology, projection, expiry, automation and safety checks passed")
+  }
+
   @MainActor static func main() async throws {
+    try flightChecks()
     try staffChecks()
     try homeChecks()
     try releaseChecks()

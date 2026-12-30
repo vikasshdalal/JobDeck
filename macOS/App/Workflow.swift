@@ -93,6 +93,8 @@ extension ControlRoom {
   func blockers(_ flow: WorkspaceFlow, automatic: Bool) -> [String] {
     guard let model else { return ["Dashboard unavailable"] }
     var problems = [String]()
+    if automatic && flows.contains(where:{FlightStatus.overlapping(flow,$0)}) {problems.append("Another active automation targets the same app at this trigger. Review Flight Deck.")}
+    if automatic && model.flight.call {problems.append("Likely call in progress. Review manually later.")}
     if !allowed(.workflows) || !allowed(.workspace) || !allowed(.routines) {
       problems.append("Enable Workflows, Workspace and Operations in Policies.")
     }

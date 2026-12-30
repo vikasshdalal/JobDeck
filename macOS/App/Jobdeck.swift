@@ -49,7 +49,7 @@ struct JobdeckApp: App {
           model.learner.start(model)
           model.pulse.start(model)
           model.reply.focusing = { [weak center = model.personal] in center?.focusing == true }
-          model.reply.inMeeting = { [weak day = model.day] in (day?.plan?.ongoing(.now) ?? 0) > 0 }
+          model.reply.inMeeting = { [weak day = model.day, weak flight = model.flight] in flight?.call == true || (day?.plan?.ongoing(.now) ?? 0) > 0 }
           model.day.start()
           model.care.start(model)
           model.personal.start(model)

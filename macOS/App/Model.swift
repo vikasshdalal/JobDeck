@@ -195,6 +195,7 @@ final class Dashboard: ObservableObject {
   let providers = ProviderChecks()
   let learner = LocalAgent()
   let pulse = Pulse()
+  let flight = FlightCenter()
   let desk = DisplayDesk()
   let reply = VoiceReply()
   let day = DayCenter()

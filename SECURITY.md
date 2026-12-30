@@ -1,0 +1,31 @@
+# Privacy and security
+
+Jobdeck is a local single-user Mac app. A job runs commands with that user’s permissions. Review the command, working directory, start trigger and dependencies before saving or restoring it. Schedules and optional services can run while the window is closed.
+
+## What stays on the Mac
+
+| Location | Contents |
+| --- | --- |
+| `~/.local/share/mac-job-dashboard/` | Job metadata, archives, crontab backups and local settings |
+| `~/Library/LaunchAgents/` and the user crontab | Commands and schedule definitions |
+| `~/Library/Logs/MacJobDashboard/` | Job output, which may contain secrets printed by your scripts |
+| `sentinel/` under the data folder | Observations, review dates, process and application names, sampled telemetry and event history |
+| `learning/` | Optional Python environment, model files, aggregate counts and numerical outcome models |
+| `integrations/` | Linked devices, keys, credentials, enrolled contacts, captured messages, private profiles, drafts, receipts and scheduled content |
+| macOS and iOS Keychain | Pocket pairing material |
+
+Treat these stores and any exports as private. Owner-only file permissions do not encrypt a directory. A process with access to your account can read local data. The optional Developer mirror can copy hidden files and credentials to a cloud-synced directory and delete destination-only content. It is never enabled by the installer.
+
+## When information leaves the Mac
+
+- Building and installing optional modules can contact package registries and model hosts. Downloads include Python, Go dependencies, MLX and optional model assets.
+- Jobdeck uses on-device speech recognition. Calendar, reminders and Mail are read through local interfaces. Jobdeck does not save microphone recordings. A spoken reply, QR code or visible dashboard can still be overheard or photographed.
+- The optional local learner receives action categories and numeric outcome features. Chat text, names and audio are excluded from that learner. WhatsApp capture, contact-specific writing preferences, style analysis and cloud drafting are separate. A linked device exchanges content with WhatsApp. Authorized generation can send selected context to the configured cloud service. Do not submit private conversations without appropriate consent.
+- Optional online checks contact Apple, Microsoft or Have I Been Pwned as described in [Setup](docs/Setup.md). Reviewing an account can open the provider’s page. Password review belongs in the password manager. Never paste passwords, recovery codes or tokens into a chat or issue.
+- Pocket shares aggregate signals with a paired phone over the local network. Pair in private, check the device and forget it if lost. Stop sharing to end the session. A separate emergency-pause grant is required to pause from the phone.
+
+## Limits and reporting
+
+Sentinel shows the evidence it can observe. Unknown results, protected permissions, gaps while asleep and incomplete breach records limit its coverage. A passed check applies only to that check. Jobdeck cannot certify that all accounts, devices or online information are safe.
+
+If you find a security issue, use a private reporting channel provided by the repository owner. Share the affected version, expected behavior and a minimal reproduction using synthetic data. Keep logs, device identifiers, phone numbers, contacts, pairing codes, conversation exports, signing material and real service credentials out of public issues and pull requests. If a secret was exposed, revoke it at the provider and replace it before continuing.

@@ -1,2 +1,56 @@
-# JobDeck
-Your very own desktop Jarvis like AI companion app
+# Jobdeck for Mac
+
+**Developed by Vikassh Dalal** · Version 5.5 · Apple silicon · macOS 14+
+
+Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
+
+[Install and configure](docs/Setup.md) · [Feature guide](docs/Guide.md) · [WhatsApp setup](docs/WhatsApp.md) · [Privacy](SECURITY.md) · [Build and test](docs/Development.md)
+
+![Jobdeck Overview showing demo jobs, a day summary, security review counts and two example accounts](docs/images/overview.png)
+
+*Screenshots show the Mac interface rendered with fictional data. Your own jobs appear on first launch. The two account slots start empty.*
+
+## Build and install
+
+Use an Apple silicon Mac, a recent full Xcode with the macOS 26 SDK or newer and [uv](https://docs.astral.sh/uv/). Open Xcode once to finish setup. Download and extract the source, open Terminal in the folder containing this README, then run
+
+```sh
+bash scripts/build.sh
+open dist/Jobdeck.dmg
+```
+
+The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
+
+**Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## New in 5.5
+
+- **Orbit full screen** — press **⇧⌘D**, then double-click the instrument or use **Full screen**. The controls fade while you watch. Move the pointer to bring them back.
+- **[Assistant voice](docs/Guide.md#assistant-voice)** — open **⌘K → Briefing → Voice** to preview installed English accents, choose a voice and adjust speed, pitch and volume. Spoken summaries use conversational wording and leave private lists on screen.
+
+## Explore the dashboard
+
+| Area | What you can do |
+| --- | --- |
+| [Jobs](docs/Guide.md#jobs) | Search launchd and cron, inspect runs, create schedules, pin entries, follow logs, pause, duplicate, archive and restore. |
+| [Overview](docs/Guide.md#overview) | See what runs next, today’s appointments and reminders, messages, verified sends, remaining AI attempts and outstanding security reviews. |
+| [Menu bar and Orbit](docs/Guide.md#mac-resources-and-orbit) | Track CPU, thermal state, RAM, swap, disks, network and free space. Switch to a private display or install the separate screen saver. |
+| [Nexus](docs/Guide.md#nexus) | Ask by voice or keyboard, hear spoken answers, inspect the activity timeline and review trends, storage forecasts, app trust and network activity. |
+| [Sentinel](docs/Guide.md#sentinel) | Inspect Mac protections, new startup items and access, track manual password and account reviews, optionally check reported breaches and compare device reports. |
+| [Local AI](docs/Guide.md#local-learning) | Compare six prediction strategies against observed outcomes, inspect errors and calibration, give feedback and optionally route questions offline. |
+| [WhatsApp](docs/WhatsApp.md) | Link up to two accounts, select chats, review drafts and replies, configure Sassy away windows, manage one scheduled recipient and pause automation. |
+| [Jobdeck Pocket](docs/Guide.md#jobdeck-pocket-for-iphone) | Pair an iPhone over local Wi-Fi for aggregate status, opt-in device health and session-authorized emergency pause. |
+
+![Orbit ambient display with an illuminated globe, resource traces and local insights](docs/images/orbit.png)
+
+| [Briefing](docs/Guide.md#nexus) | [Sentinel](docs/Guide.md#sentinel) | [WhatsApp](docs/WhatsApp.md) |
+| --- | --- | --- |
+| ![Briefing with sample data](docs/images/briefing.png) | ![Sample security findings](docs/images/sentinel.png) | ![Two example WhatsApp accounts](docs/images/whatsapp.png) |
+
+## Before connecting anything
+
+- Calendar, Reminders, Apple Mail, voice, network checks, online providers and iPhone sharing each have their own setup. Connect only the sources you want.
+- The optional [WhatsApp runtime](Integrations/) includes both the conversation bridge and scheduler. It uses an unofficial linked-device client. It needs your own numbers, approvals, Go toolchain and, for cloud writing, a compatible authenticated ChatGPT desktop installation. Replies and schedules have independent controls and can outlive the app.
+- The local learner uses event categories and outcome features. Message text stays out of that training. A linked account can still store messages locally, and authorized cloud writing sends selected context to the writer. Read [the data boundaries](SECURITY.md) before enrolling a chat.
+
+The source contains no preconfigured sender or personal schedule. It includes the [iPhone project](Companion/JobdeckPocket.xcodeproj/), [screen saver](macOS/Saver/), setup scripts and tests. Build outputs, model weights and account data stay outside version control.

@@ -85,10 +85,12 @@ extension Dashboard {
       return LiveAnswer(
         "Questions are read-only. Use the relevant controls to make a change.", "unsupported")
     }
-    if ["next hour", "what should i focus on next", "what should i do next", "why this priority"].contains(q) {
+    if ["next hour", "what should i focus on next", "what should i do next", "why this priority"]
+      .contains(q)
+    {
       return Outlook.briefing(self)
     }
-    if let answer=personal.answer(q) {return answer}
+    if let answer = personal.answer(q) { return answer }
     let r = pulse.reading
     if ["today", "what s on today", "what is on today", "what s left today"].contains(q)
       || has(
@@ -263,6 +265,11 @@ struct Ask: View {
   @ObservedObject var reply: VoiceReply
   @AppStorage("studio.personality") private var personality = Personality.professional
   @AppStorage("studio.phrase") private var phrase = "Hello Orbit"
+  @AppStorage("voice.continuous") private var continuous = false
+  @AppStorage("voice.interrupt") private var interrupt = false
+  @AppStorage("voice.adapt") private var adaptive = true
+  @AppStorage("voice.locale") private var locale = "en-US"
+  @State private var cursor = BriefingCursor()
   @State private var conversation = Conversation()
   @State private var plan: VoicePlan?
   @State private var saving = false
@@ -283,22 +290,49 @@ struct Ask: View {
     armed = true
     listening = Task { @MainActor in
       while armed && !Task.isCancelled && NSApp.isActive {
-        if model.care.covered { disarm(); return }
-        if !voice.active && !reply.talking && !agent.reasoning && plan == nil && !saving {
+        if model.care.covered {
+          disarm()
+          return
+        }
+        if !voice.active && (!reply.talking || interrupt) && !agent.reasoning && plan == nil
+          && !saving
+        {
+          let duringAnswer = reply.talking
+          var redirected = false
           await voice.start(
-            update: { _ in },
+            update: { partial in
+              if duringAnswer, !redirected, Dialogue.interrupt(partial, phrase: phrase) != nil {
+                redirected = true
+                reply.stop()
+              }
+            },
             submit: { text in
               guard armed, !model.care.covered, NSApp.isActive else { return }
-              let wake = Conversation.wake(text, phrase: phrase)
-              guard let question = wake ?? (Date() < until ? text : nil) else { return }
-              until = .distantPast
+              let wake =
+                duringAnswer
+                ? Dialogue.interrupt(text, phrase: phrase) : Conversation.wake(text, phrase: phrase)
+              guard let question = wake ?? (!duringAnswer && Date() < until ? text : nil) else {
+                return
+              }
+              until = continuous ? Date().addingTimeInterval(25) : .distantPast
+              if duringAnswer { reply.stop() }
               if question.isEmpty {
                 until = Date().addingTimeInterval(12)
               } else {
                 ask(question, spoken: true)
               }
             })
-          while voice.active && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(160)) }
+          while voice.active && !Task.isCancelled {
+            if model.care.covered || !NSApp.isActive {
+              disarm()
+              return
+            }
+            if duringAnswer && !redirected && !reply.talking {
+              voice.stop("Microphone off")
+              break
+            }
+            try? await Task.sleep(for: .milliseconds(120))
+          }
           guard armed && !Task.isCancelled else { return }
           if !["Microphone off", "No sound detected", "No words recognized", "Using the last"]
             .contains(where: { voice.status.hasPrefix($0) })
@@ -332,6 +366,7 @@ struct Ask: View {
     input = value
     let raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
     if ["forget that", "forget context", "clear context"].contains(raw.lowercased()) && !preview {
+      cursor = BriefingCursor()
       conversation = Conversation()
       model.pulse.phone.session.clear()
       message = "Conversation context cleared."
@@ -349,7 +384,25 @@ struct Ask: View {
       }
       return
     }
-    let question = preview ? raw : (model.pulse.phone.session.question(raw,model:model,fromPhone:false) ?? conversation.resolve(raw))
+    if !preview, cursor.index != nil,
+      ["pause", "pause briefing", "hold on"].contains(
+        Conversation.words(raw).joined(separator: " "))
+    {
+      message = "Briefing paused. Ask a question or say “resume briefing”."
+      return
+    }
+    let section = preview ? nil : cursor.step(raw)
+    if section == "" {
+      message = "Briefing ended."
+      return
+    }
+    let local = Dialogue.topic(raw)
+    let query = section ?? local ?? raw
+    let question =
+      preview
+      ? query
+      : (model.pulse.phone.session.question(query, model: model, fromPhone: false)
+        ?? conversation.resolve(query))
     guard !question.isEmpty else { return }
     if !preview
       && ["hands free off", "stop listening", "disarm"].contains(
@@ -372,8 +425,7 @@ struct Ask: View {
       }
       return
     }
-    if let review = VoicePlan.parse(question, jobs: model.active) {
-      guard !preview else { return }
+    if !preview, let review = VoicePlan.review(question, model: model) {
       if armed { disarm() }
       plan = review
       if spoken && speak {
@@ -382,7 +434,12 @@ struct Ask: View {
       return
     }
     task = Task { @MainActor in
-      if preview {
+      if let local, locale == "hi-IN" || raw.range(of: "[ऀ-ॿ]", options: .regularExpression) != nil,
+        let answer = Dialogue.hindi(local, model: model)
+      {
+        guard !Task.isCancelled else { return }
+        agent.preview(answer)
+      } else if preview {
         do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
         guard !Task.isCancelled, let answer = model.liveAnswer(question) else { return }
         agent.preview(answer)
@@ -391,8 +448,21 @@ struct Ask: View {
         await agent.classify(question, model: model)
       }
       guard !Task.isCancelled, !agent.result.isEmpty else { return }
-      aloud = personality.style(agent.spokenResult)
-      if spoken && speak && NSApp.isActive { reply.say(aloud) }
+      let urgent =
+        model.pulse.reading.pressure || model.sentinel.priorities > 0 || reply.inMeeting()
+        || (model.day.plan?.next(.now)?.timeIntervalSinceNow ?? .infinity) < 600
+      aloud = Dialogue.style(
+        agent.spokenResult, preference: personality, concise: adaptive && urgent)
+      if armed && continuous { until = Date().addingTimeInterval(25) }
+      if spoken && speak && NSApp.isActive {
+        reply.say(aloud) {
+          guard section != nil, let n = cursor.index, n + 1 < Dialogue.sections.count,
+            NSApp.isActive, !model.care.covered, !reply.discreet,
+            !Task.isCancelled
+          else { return }
+          ask("resume briefing", spoken: true)
+        }
+      }
     }
   }
   var body: some View {
@@ -452,7 +522,9 @@ struct Ask: View {
         }
         Text(
           armed
-            ? (reply.talking ? "Speaking…" : until > Date() ? "Ask now…" : "Wake · " + phrase)
+            ? (reply.talking
+              ? (interrupt ? "Interrupt · " + phrase : "Speaking…")
+              : until > Date() ? "Ask now…" : "Wake · " + phrase)
             : voice.active || (!voice.status.isEmpty && input.isEmpty)
               ? voice.status
               : agent.reasoning
@@ -488,6 +560,35 @@ struct Ask: View {
           ask("forget context")
         }.disabled(saving)
       }.buttonStyle(ControlStyle(tint: ice))
+      HStack {
+        if let n = cursor.index {
+          Text("\(n+1) / \(Dialogue.sections.count) · " + Dialogue.sections[n]).foregroundStyle(ice)
+          Button("Replay") {
+            if armed { disarm() }
+            ask("repeat section", spoken: true)
+          }
+          Button("Resume") {
+            if armed { disarm() }
+            ask("resume briefing", spoken: true)
+          }
+          Button("End") {
+            if armed { disarm() }
+            ask("end briefing")
+          }
+        } else {
+          Button("Start briefing") {
+            if armed { disarm() }
+            ask("start briefing", spoken: true)
+          }
+        }
+        Spacer()
+        if reply.discreet { Text("Whisper · meeting").foregroundStyle(gold) }
+        Button("Conversation settings") {
+          disarm()
+          model.open(.studio)
+        }
+      }.buttonStyle(ControlStyle(tint: ice)).disabled(
+        saving || plan != nil || (voice.active && !armed))
       if !message.isEmpty { Text(message).foregroundStyle(ice) }
       if let item = plan {
         Text(item.summary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -526,7 +627,9 @@ struct Ask: View {
               if reply.talking { reply.stop() } else { reply.say(aloud) }
             }.disabled(aloud.isEmpty || (armed && !reply.talking))
           }.buttonStyle(ControlStyle(tint: ice))
-          Text(personality.style(agent.result)).textSelection(.enabled).font(
+          Text(Dialogue.style(agent.result, preference: personality, concise: false)).textSelection(
+            .enabled
+          ).font(
             .system(size: 16, weight: .medium, design: .rounded)
           ).fixedSize(horizontal: false, vertical: true)
         }.padding(13).background(mintLight.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
@@ -547,6 +650,9 @@ struct Ask: View {
       cancel()
       conversation = Conversation()
       disarm()
+    }
+    .onChange(of: reply.talking) {
+      if !reply.talking && armed && continuous { until = Date().addingTimeInterval(25) }
     }
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
       if armed { disarm() }

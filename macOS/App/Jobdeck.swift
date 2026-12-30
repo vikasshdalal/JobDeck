@@ -39,6 +39,7 @@ struct JobdeckApp: App {
           model.sentinel.start()
           model.learner.start(model)
           model.pulse.start(model)
+          model.reply.inMeeting = { [weak day = model.day] in (day?.plan?.ongoing(.now) ?? 0) > 0 }
           model.day.start()
           model.care.start(model)
           model.personal.start(model)
@@ -62,6 +63,9 @@ struct JobdeckApp: App {
             }
           }
           await model.refresh(minimumAge: 2)
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+          if model.reply.talking && (model.reply.discreet || model.care.covered) { model.reply.stop() }
         }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)) { _ in model.care.shield(); model.desk.layout() }
         .onReceive(

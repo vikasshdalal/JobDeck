@@ -137,6 +137,9 @@ struct Ambient: View {
   @AppStorage("orbit.private") var privateMode = false
   @AppStorage("orbit.still") var still = false
   @State var settings = false
+  @StateObject private var hands = OrbitGestures()
+  @State private var priority: String?
+  @AppStorage("orbit.alerts") private var alerts = true
   @StateObject var orbitWindow = OrbitWindow()
   @State private var controlsVisible = true
   @State private var hideControls: Task<Void, Never>?
@@ -156,12 +159,13 @@ struct Ambient: View {
   @State private var changed = Date()
   private var snapshot: OrbitData {
     let scene = privateMode || !adaptive ? SceneMode.auto : model.sceneMode(mode)
-    let useDay = adaptive ? [.morning,.meeting,.evening].contains(scene) : showDay
+    let useDay = adaptive ? [.morning, .meeting, .evening].contains(scene) : showDay
     var data = model.orbitSnapshot(privateMode: privateMode, today: useDay)
     data.theme = theme
+    data.adaptive = adaptive
     if adaptive && !privateMode {
       data.scene = scene.rawValue.uppercased()
-      data.summary = model.metrics(scene).map { ($0.0.uppercased(),$0.1) }
+      data.summary = model.metrics(scene).map { ($0.0.uppercased(), $0.1) }
     }
     data.index = data.signals.firstIndex(where: { $0.id == selection }) ?? 0
     return data
@@ -225,17 +229,54 @@ struct Ambient: View {
             advance(data, by: 1)
           }
         }
+      if let signal = data.selected, signal.id == priority, alerts, signal.level == .urgent {
+        VStack(spacing: 14) {
+          Label("PRIORITY   /   " + signal.label, systemImage: "exclamationmark.triangle").micro(15)
+            .foregroundStyle(gold)
+          Text(signal.headline).font(.title.bold())
+          Text(signal.detail).foregroundStyle(steel)
+          HStack {
+            Button("Dismiss") { priority = nil }
+            if !privateMode {
+              Button("Inspect") {
+                priority = nil
+                open(signal.target)
+              }
+            }
+          }.buttonStyle(ControlStyle(tint: gold))
+        }.padding(30).frame(maxWidth: 530).background(deck, in: RoundedRectangle(cornerRadius: 22))
+          .overlay(RoundedRectangle(cornerRadius: 22).stroke(gold.opacity(0.75)))
+          .shadow(color: gold.opacity(0.28), radius: 38).frame(
+            maxWidth: .infinity, maxHeight: .infinity
+          )
+          .background(.black.opacity(0.5)).transition(
+            motion ? .scale(scale: 0.94).combined(with: .opacity) : .identity)
+      }
+      if hands.active || !hands.problem.isEmpty {
+        Button(hands.active ? "Camera on · swipe to browse · Stop" : hands.problem + "  ×") {
+          hands.stop()
+          hands.problem = ""
+        }
+        .buttonStyle(ControlStyle(tint: gold)).padding(.top, 10).frame(
+          maxHeight: .infinity, alignment: .top)
+      }
       GeometryReader { geometry in
         let compact = geometry.size.width < 860
         HStack(spacing: compact ? 8 : 14) {
           Toggle("Private", isOn: $privateMode).help("Show only local device readings and insights")
           Menu {
-            Picker("Theme",selection:$theme) {
-              ForEach(OrbitTheme.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+            Picker("Theme", selection: $theme) {
+              ForEach(OrbitTheme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            Toggle("Adaptive",isOn:$adaptive)
-            Toggle("Today",isOn:$showDay).disabled(privateMode || adaptive)
-          } label: { Image(systemName:"slider.horizontal.3") }.fixedSize().help("Theme and layout")
+            Toggle("Adaptive", isOn: $adaptive)
+            Toggle("Priority spotlight", isOn: $alerts)
+            Button(hands.active ? "Stop camera" : "Start camera · swipe insights locally") {
+              if hands.active { hands.stop() } else { hands.start() }
+            }
+            Toggle("Today", isOn: $showDay).disabled(privateMode || adaptive)
+          } label: {
+            Image(systemName: "slider.horizontal.3")
+          }.fixedSize().help("Theme and layout")
           Toggle("Motion", isOn: Binding(get: { motion }, set: { still = !$0 })).disabled(reduced)
           Spacer(minLength: 2)
           HStack(spacing: 10) {
@@ -310,7 +351,31 @@ struct Ambient: View {
     .onChange(of: full) { revealControls() }
     .onChange(of: settings) { revealControls() }
     .onChange(of: voiceOver) { revealControls() }
-    .onDisappear { hideControls?.cancel() }
+    .task(id: alertIDs) {
+      guard alerts, let first = alertIDs.first else {
+        priority = nil
+        return
+      }
+      withAnimation(motion ? .easeOut(duration: 0.28) : nil) { priority = first }
+      do { try await Task.sleep(for: .seconds(8)) } catch { return }
+      withAnimation(motion ? .easeOut(duration: 0.35) : nil) { priority = nil }
+    }
+    .onChange(of: hands.movement) { old, new in
+      if hands.active {
+        advance(data, by: new > old ? 1 : -1)
+        revealControls()
+      }
+    }
+    .onReceive(model.care.$covered) { if $0 { hands.stop() } }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification))
+    { _ in hands.stop() }
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+      if hands.active { hands.stop() }
+    }
+    .onDisappear {
+      hideControls?.cancel()
+      hands.stop()
+    }
     .background(Color(red: 0.009, green: 0.024, blue: 0.059)).preferredColorScheme(.dark)
   }
 }

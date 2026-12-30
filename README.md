@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 6.5.1 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 6.6 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,15 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Voice and displays in 6.6
+
+- Open **⌘K → Studio** to set a recognition language, enable hands-free follow-ups or silence replies during calendar meetings.
+- Try **Start briefing**, ask a follow-up or review a multi-step request. Ask about a single reviewed window in **Intelligence → Screen**.
+- Explore **Devices**, **Timeline** and **Network** for the command galaxy, 48-hour timeline and world clocks. Studio also controls the desktop HUD and per-display dashboards.
+- Open **⇧⌘D** for adaptive Orbit, priority alerts and optional hand gestures. The separate device-only screen saver adds scene selection and low-power behavior.
+
+[Try all 19 features and review their permissions](docs/VoiceDisplays.md)
 
 ## AI improvements in 6.5.1
 

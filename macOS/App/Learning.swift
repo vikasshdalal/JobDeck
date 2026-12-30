@@ -99,9 +99,9 @@ struct LearningReport: Decodable {
     let data=try await call("/comparison",[:])
     return try JSONDecoder().decode(ModelTrial.self,from:data)
   }
-  func screenAdvice(_ text:String) async throws ->String {
+  func screenAdvice(_ text:String,question:String="") async throws ->String {
     struct Advice:Decodable {let text:String}
-    let data=try await call("/screen",["text":String(text.prefix(2400))])
+    let data=try await call("/screen",["text":String(text.prefix(2400)),"question":String(question.prefix(400))])
     return try JSONDecoder().decode(Advice.self,from:data).text
   }
   private func call(_ path: String, _ data: [String: Any]) async throws -> Data {

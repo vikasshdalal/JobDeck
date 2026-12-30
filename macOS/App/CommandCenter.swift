@@ -151,6 +151,7 @@ struct EnergyCore: View {
   @ObservedObject var reply: VoiceReply
   @ObservedObject var agent: LocalAgent
   var warning: Bool
+  var load: Double = 0
   @Environment(\.scenePhase) private var phase
   @AppStorage("studio.theme") var theme = OrbitTheme.orbital
   @Environment(\.accessibilityReduceMotion) var reduced
@@ -164,7 +165,8 @@ struct EnergyCore: View {
       voice.active
       ? mintLight : reply.talking ? lilac : agent.reasoning ? gold : warning ? danger : theme.tint
     let amplitude = voice.recording ? voice.level : reply.talking ? reply.beat : 0
-    let speed = agent.reasoning ? 2.3 : voice.active || reply.talking ? 1.2 : 0.38
+    let energy=min(1,max(0,load/100))
+    let speed = agent.reasoning ? 2.3 : voice.active || reply.talking ? 1.2 : 0.38 + energy*0.62
     let engaged = voice.active || reply.talking || agent.reasoning
     let rate: Double = ProcessInfo.processInfo.isLowPowerModeEnabled ? 5 : (engaged ? 20 : 10)
     TimelineView(.animation(minimumInterval: 1 / rate, paused: reduced || phase != .active)) { tick in
@@ -177,6 +179,13 @@ struct EnergyCore: View {
           with: .radialGradient(
             Gradient(colors: [hue.opacity(0.65), hue.opacity(0.10), .clear]), center: mid,
             startRadius: 0, endRadius: r * 1.3))
+        for rail in 0..<3 {
+          let a=Double(rail)*2.094+t*0.15
+          let radius=r*(1.02+Double(rail)*0.09)
+          var ring=Path()
+          ring.addArc(center:mid,radius:radius,startAngle:.radians(a),endAngle:.radians(a+0.25+energy*1.78),clockwise:false)
+          c.stroke(ring,with:.color(warning ? danger:hue.opacity(0.8)),lineWidth:rail==0 ? 2.4:1)
+        }
         let tilt = 0.6 + 0.45 * sin(t)
         for front in [false, true] {
           for i in 1..<19 {
@@ -217,7 +226,7 @@ struct CommandStrip: View {
     HStack(spacing: 16) {
       EnergyCore(
         voice: pulse.voice, reply: model.reply, agent: model.learner,
-        warning: pulse.reading.pressure || monitor.priorities > 0
+        warning: pulse.reading.pressure || monitor.priorities > 0, load:pulse.reading.cpu ?? 0
       ).frame(width: 108, height: 108)
       VStack(alignment: .leading, spacing: 10) {
         HStack {

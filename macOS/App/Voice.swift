@@ -198,7 +198,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     } else if let error {
       let code = (error as NSError).code
       stop(
-        "On-device recognition failed (\(code)). Check the English dictation model in Keyboard settings."
+        "On-device recognition failed (\(code)). Check the selected dictation model in Keyboard settings."
       )
     } else if !hasSignal {
       stop("No sound detected. Check the microphone mute switch and Sound → Input.")
@@ -242,7 +242,8 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
       stop("No microphone available. Check Sound → Input.")
       return
     }
-    status = "Preparing on-device English recognition…"
+    let language = UserDefaults.standard.string(forKey:"voice.locale") ?? "en-US"
+    status = "Preparing on-device \(language) recognition…"
     let mic = QuestionMicrophone()
     let text: (String) -> Void = { [weak self] words in
       guard let self, self.token == id, !words.isEmpty else { return }
@@ -255,7 +256,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     let ended: (Error?) -> Void = { [weak self] error in self?.complete(error, id: id) }
     if #available(macOS 26, *), SpeechTranscriber.isAvailable,
       let locale = await SpeechTranscriber.installedLocales.first(where: {
-        $0.identifier == "en_US" || $0.identifier == "en-US"
+        $0.identifier.replacingOccurrences(of:"_",with:"-") == language
       })
     {
       guard token == id else { return }
@@ -282,10 +283,10 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
         stop("Allow Jobdeck in Privacy & Security → Speech Recognition.")
         return
       }
-      guard let engine = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+      guard let engine = SFSpeechRecognizer(locale: Locale(identifier: language)),
         engine.supportsOnDeviceRecognition, engine.isAvailable
       else {
-        stop("On-device English recognition unavailable. Check Dictation in Keyboard settings.")
+        stop("On-device \(language) recognition unavailable. Check Dictation in Keyboard settings.")
         return
       }
       recognizer = engine

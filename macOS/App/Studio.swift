@@ -3,16 +3,28 @@ import SwiftUI
 @MainActor final class DisplayDesk: ObservableObject {
   enum Assignment: String, CaseIterable {
     case off = "Off"
+    case automatic = "Adaptive"
+    case travel = "Travel and network"
     case system = "System health"
     case day = "Daily intelligence"
     case security = "Security"
-    var mode: SceneMode { self == .day ? .morning : self == .security ? .security : .developer }
+    var mode: SceneMode {
+      self == .travel
+        ? .travel : self == .day ? .morning : self == .security ? .security : .developer
+    }
   }
   private(set) var island: NSPanel?
   private(set) var boards = [CGDirectDisplayID: NSWindow]()
   @Published var screens = [NSScreen]()
   @Published var assignments = [CGDirectDisplayID: Assignment]()
   @Published var expanded = false
+  @Published var hud = false
+  func toggleHUD(_ value: Bool) {
+    hud = value
+    let original = UserDefaults.standard.bool(forKey: "studio.island")
+    showIsland(value || original, remember: false)
+    resize()
+  }
   var present: (() -> Void)?
   private weak var model: Dashboard?
   static func key(_ screen: NSScreen) -> CGDirectDisplayID {
@@ -53,7 +65,7 @@ import SwiftUI
     w.contentView = NSHostingView(
       rootView: Board(
         model: model, pulse: model.pulse, day: model.day, monitor: model.sentinel, type: type
-      ) { [weak self] in self?.remove(id) }.modifier(PrivacyCover(care:model.care)))
+      ) { [weak self] in self?.remove(id) }.modifier(PrivacyCover(care: model.care)))
     w.setFrame(screen.visibleFrame, display: true)
     boards[id] = w
     assignments[id] = type
@@ -62,15 +74,18 @@ import SwiftUI
   func resize() {
     guard let panel = island, let screen = screens.first else { return }
     let f = screen.visibleFrame
-    let width = expanded ? 418.0 : 302.0
-    let height = expanded ? 160.0 : 38.0
+    let width = expanded || hud ? 418.0 : 302.0
+    let height = expanded ? 160.0 : hud ? 106.0 : 38.0
     panel.setFrame(
-      CGRect(x: f.midX - width / 2, y: f.maxY - height - 5, width: width, height: height),
+      CGRect(
+        x: hud ? f.maxX - width - 14 : f.midX - width / 2, y: f.maxY - height - (hud ? 14 : 5),
+        width: width, height: height),
       display: true)
   }
-  func showIsland(_ show: Bool) {
-    UserDefaults.standard.set(show, forKey: "studio.island")
+  func showIsland(_ show: Bool, remember: Bool = true) {
+    if remember { UserDefaults.standard.set(show, forKey: "studio.island") }
     island?.close()
+    if !show { hud = false }
     island = nil
     expanded = false
     guard show, let model else { return }
@@ -85,7 +100,8 @@ import SwiftUI
     w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
     w.contentView = NSHostingView(
       rootView: Island(
-        model: model, desk: self, pulse: model.pulse, day: model.day, monitor: model.sentinel).modifier(PrivacyCover(care:model.care)))
+        model: model, desk: self, pulse: model.pulse, day: model.day, monitor: model.sentinel
+      ).modifier(PrivacyCover(care: model.care)))
     island = w
     resize()
     w.orderFrontRegardless()
@@ -117,6 +133,22 @@ private struct Island: View {
           Image(systemName: desk.expanded ? "chevron.up" : "chevron.down")
         }.padding(.horizontal, 14).frame(height: 36).contentShape(Rectangle())
       }.buttonStyle(.plain)
+      if desk.hud && !desk.expanded {
+        HStack {
+          Text("FREE  " + (pulse.reading.free.map(capacity) ?? "—"))
+          Spacer()
+          Text("↓ " + rate(pulse.reading.down))
+          Text("↑ " + rate(pulse.reading.up))
+        }.font(.caption.monospacedDigit()).padding(.horizontal, 14)
+        Text(
+          monitor.priorities > 0
+            ? "\(monitor.priorities) Sentinel priorities"
+            : pulse.reading.pressure
+              ? "Review resource pressure"
+              : day.plan?.nextLabel(.now) ?? pulse.reading.temperatureText
+        ).foregroundStyle(theme.tint)
+        Spacer()
+      }
       if desk.expanded {
         ForEach(Array(model.metrics(mode).prefix(2).indices), id: \.self) { i in
           let row = model.metrics(mode)[i]
@@ -143,9 +175,11 @@ private struct Island: View {
         }.controlSize(.small).padding(.top, 6)
         Spacer()
       }
-    }.foregroundStyle(Color.white).background(space, in: RoundedRectangle(cornerRadius: 19))
-      .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(theme.tint.opacity(0.52)))
-      .preferredColorScheme(.dark)
+    }.foregroundStyle(Color.white).background(
+      space.opacity(desk.hud ? 0.72 : 1), in: RoundedRectangle(cornerRadius: 19)
+    )
+    .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(theme.tint.opacity(0.52)))
+    .preferredColorScheme(.dark)
   }
 }
 
@@ -170,10 +204,14 @@ private struct Board: View {
         Text(Date(), style: .time).font(.system(size: 54, weight: .thin, design: .rounded))
         EnergyCore(
           voice: pulse.voice, reply: model.reply, agent: model.learner,
-          warning: pulse.reading.pressure || monitor.priorities > 0
+          warning: pulse.reading.pressure || monitor.priorities > 0, load: pulse.reading.cpu ?? 0
         ).frame(maxHeight: 320)
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
-          ForEach(Array(model.metrics(type.mode).enumerated()), id: \.offset) { _, row in
+          ForEach(
+            Array(
+              model.metrics(type == .automatic ? model.sceneMode(.auto) : type.mode).enumerated()),
+            id: \.offset
+          ) { _, row in
             VStack(spacing: 10) {
               Text(row.0.uppercased()).micro(14).foregroundStyle(theme.tint)
               Text(row.1).font(.system(size: 44, weight: .light, design: .rounded)).lineLimit(1)
@@ -207,6 +245,9 @@ struct Studio: View {
       Toggle(
         "Show the floating command island on the main display",
         isOn: Binding(get: { island }, set: { desk.showIsland($0) }))
+      Toggle(
+        "Transparent desktop HUD · upper right for this session",
+        isOn: Binding(get: { desk.hud }, set: { desk.toggleHUD($0) }))
       Toggle("Show startup diagnostics", isOn: $boot)
       Toggle("Speak a greeting at launch", isOn: $greeting)
       Text(
@@ -221,6 +262,7 @@ struct Studio: View {
       Picker("Personality", selection: $personality) {
         ForEach(Personality.allCases, id: \.self) { Text($0.rawValue).tag($0) }
       }.pickerStyle(.segmented)
+      DialogueSettings()
       TextField("Wake phrase", text: $phrase)
       Text(
         "Choose 2–5 words. Turn on Hands-free in Briefing for each session. Recognition ends when you leave Briefing or Jobdeck loses focus."

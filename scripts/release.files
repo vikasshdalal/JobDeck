@@ -80,8 +80,10 @@ docs/Guide.md
 docs/Operations.md
 docs/Pocket.md
 docs/Setup.md
+docs/VoiceDisplays.md
 docs/WhatsApp.md
 docs/images/briefing.png
+docs/images/galaxy.png
 docs/images/intelligence.png
 docs/images/operations.png
 docs/images/orbit.png
@@ -90,6 +92,7 @@ docs/images/pocket.png
 docs/images/sentinel.png
 docs/images/shield.png
 docs/images/studio.png
+docs/images/timeline.png
 docs/images/voice.png
 docs/images/whatsapp.png
 job_manager.py
@@ -104,6 +107,7 @@ macOS/App/ControlRoom.swift
 macOS/App/Conversation.swift
 macOS/App/DayPanel.swift
 macOS/App/DeepClean.swift
+macOS/App/Dialogue.swift
 macOS/App/Display.swift
 macOS/App/EditJob.swift
 macOS/App/Foresight.swift
@@ -125,6 +129,7 @@ macOS/App/Nexus.swift
 macOS/App/OperationsView.swift
 macOS/App/Orbit.swift
 macOS/App/OrbitBrain.swift
+macOS/App/OrbitGestures.swift
 macOS/App/OrbitSignals.swift
 macOS/App/PermissionPanel.swift
 macOS/App/PersonalCenter.swift
@@ -145,6 +150,7 @@ macOS/App/ShadowLab.swift
 macOS/App/ShieldView.swift
 macOS/App/Studio.swift
 macOS/App/Telemetry.swift
+macOS/App/TimeTunnel.swift
 macOS/App/Today.swift
 macOS/App/Voice.swift
 macOS/App/WhatsApp.swift

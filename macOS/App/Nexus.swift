@@ -256,6 +256,7 @@ struct Nexus: View {
         && (filter == "All" || $0.group == filter)
     }
     return Group {
+      TimeTunnel(model:model,events:all)
       HStack {
         Picker("Period", selection: $range) {
           Text("24 hours").tag(24)
@@ -561,7 +562,7 @@ struct Nexus: View {
           "Optional external HEAD request. Timing covers this endpoint only. A failed probe can indicate an endpoint or network problem."
         ).foregroundStyle(steel)
       }
-      NetworkAtlas()
+      NetworkAtlas(center:model.personal)
       Panel("App connections · TCP and UDP") {
         Text(
           "Latest sample · " + (pulse.book.flowDate?.formatted() ?? "waiting")

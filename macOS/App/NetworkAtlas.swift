@@ -13,6 +13,20 @@ private struct RegionPin: Identifiable {
 }
 
 struct NetworkAtlas: View {
+  @ObservedObject var center: PersonalCenter
+  @AppStorage("studio.homeZone") var home = ""
+  @State private var destination = "Asia/Kolkata"
+  static let cities = [
+    "America/Los_Angeles": (-118.24, 34.05), "America/New_York": (-74.01, 40.71),
+    "Europe/London": (-0.13, 51.51), "Asia/Dubai": (55.27, 25.20), "Asia/Kolkata": (88.36, 22.57),
+    "Asia/Tokyo": (139.69, 35.68), "Australia/Sydney": (151.21, -33.87),
+  ]
+  func clock(_ zone: String, _ date: Date) -> String {
+    guard let tz = TimeZone(identifier: zone) else { return "—" }
+    var format = Date.FormatStyle().weekday(.abbreviated).hour().minute()
+    format.timeZone = tz
+    return date.formatted(format)
+  }
   @State private var angle = 0.0
   @GestureState private var drag = 0.0
   @State private var pins = [RegionPin]()
@@ -20,7 +34,24 @@ struct NetworkAtlas: View {
   @State private var busy = false
   @AppStorage("studio.theme") private var theme = OrbitTheme.orbital
   var body: some View {
-    Panel("Connection globe  /  Offline") {
+    Panel("Satellite  /  Connection globe") {
+      TimelineView(.periodic(from: .now, by: 30)) { tick in
+        Values(items: [
+          ("Home", clock(home, tick.date)),
+          ("Local", clock(TimeZone.current.identifier, tick.date)),
+          ("Destination", clock(destination, tick.date)),
+        ])
+      }
+      Picker("Locate city · cyan", selection: $destination) {
+        ForEach(Self.cities.keys.sorted(), id: \.self) {
+          Text($0.replacingOccurrences(of: "_", with: " ")).tag($0)
+        }
+      }.onChange(of: destination) { angle = -(Self.cities[destination]?.0 ?? 0) * .pi / 180 }
+        .onAppear { angle = -(Self.cities[destination]?.0 ?? 0) * .pi / 180 }
+      Text(
+        "Configured weather · " + center.weather + "    /    "
+          + (center.trip.map { "Leave " + $0.leave.formatted() } ?? "No trip set in Intelligence")
+      ).foregroundStyle(steel)
       HStack(spacing: 20) {
         Canvas { ctx, size in
           let spin = angle + drag
@@ -45,6 +76,15 @@ struct NetworkAtlas: View {
             }
           }
           ctx.fill(land, with: .color(theme.tint.opacity(0.8)))
+          if let city = Self.cities[destination] {
+            let lon = city.0 * .pi / 180
+            let lat = city.1 * .pi / 180
+            if let p = project(sin(lon) * cos(lat), sin(lat), cos(lon) * cos(lat)) {
+              ctx.stroke(
+                Path(ellipseIn: CGRect(x: p.x - 8, y: p.y - 8, width: 16, height: 16)),
+                with: .color(ice), lineWidth: 3)
+            }
+          }
           for pin in pins {
             let lat = Double(pin.lat) * Double.pi / 180
             let lon = Double(pin.lon) * Double.pi / 180

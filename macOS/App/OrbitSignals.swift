@@ -91,6 +91,7 @@ enum OrbitTheme:String,CaseIterable {
 }
 
 struct OrbitData {
+  var adaptive = false
   var theme = OrbitTheme.orbital
   var reading = Readout()
   var trace = [Readout]()

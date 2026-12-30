@@ -36,7 +36,7 @@ struct IntelligenceView: View {
       switch center.tab {
       case .day: DayIntelligence(model: model, center: center, day: day, reply: model.reply)
       case .sources: LibraryPane(center: center, model: model)
-      case .screen: WindowPane(agent: agent)
+      case .screen: WindowPane(voice:model.pulse.voice,care:model.care,agent:agent)
       case .activity: RoutinePane(recorder: center.recorder)
       case .models: ComparisonPane(agent: agent)
       }
@@ -387,6 +387,21 @@ private struct LibraryPane: View {
 }
 
 private struct WindowPane: View {
+  @ObservedObject var voice: VoiceInput
+  @ObservedObject var care: CareMonitor
+  @State private var question=""
+  @State private var expires=Date.distantFuture
+  func answer(_ prompt:String){
+    guard !care.covered,!busy,!text.isEmpty,Date()<expires else {return}
+    busy=true
+    advice=""
+    task=Task {
+      let result=(try? await agent.screenAdvice(text,question:prompt)) ?? "Local explanation unavailable. Check the MLX installation."
+      guard !Task.isCancelled,!care.covered,Date()<expires else {return}
+      advice=result
+      busy=false
+    }
+  }
   @ObservedObject var agent: LocalAgent
   @State private var text = ""
   @State private var advice = ""
@@ -396,6 +411,9 @@ private struct WindowPane: View {
   func clear() {
     task?.cancel()
     task = nil
+    voice.stop()
+    question=""
+    expires = .distantFuture
     text = ""
     advice = ""
     status = ""
@@ -413,6 +431,7 @@ private struct WindowPane: View {
         status = "Reading one window…"
         let result = try await WindowHelp.capture()
         guard !Task.isCancelled else { return }
+        expires=Date().addingTimeInterval(300)
         text = result
         advice = WindowHelp.suggest(result)
         status = "One window read locally. The image was discarded."
@@ -435,27 +454,30 @@ private struct WindowPane: View {
         Text(status).foregroundStyle(ice)
       }
       TextEditor(text: $text).font(.body.monospaced()).frame(height: 160).disabled(busy)
-        .onChange(of: text) { if !busy { advice = WindowHelp.suggest(text) } }
+        .onChange(of: text) { if !busy { expires=Date().addingTimeInterval(300); advice = WindowHelp.suggest(text) } }
       Text("Edit the text above or paste an error. Review it before using local Qwen.")
         .foregroundStyle(steel)
-      Button("Explain with local Qwen") {
-        busy = true
-        task = Task {
-          let result =
-            (try? await agent.screenAdvice(text))
-            ?? "Local explanation unavailable. Check the MLX installation."
-          if !Task.isCancelled {
-            advice = result
-            busy = false
+      Text("Ask about the first 2,400 characters. Each question uses the same reviewed text for five minutes. Answers stay on screen.").foregroundStyle(steel)
+      HStack {
+        TextField("What does this warning mean?",text:$question).onSubmit{answer(question)}
+        Button("Ask locally"){answer(question)}
+        Button(voice.active ? "Stop":"Speak question"){
+          if voice.active {voice.finish()} else {
+            task=Task {await voice.start(update:{question=$0},submit:{question=$0;answer($0)})}
           }
         }
+        Button("Explain with local Qwen"){answer("")}.disabled(voice.active)
       }.disabled(busy || text.isEmpty)
+      if !voice.status.isEmpty {Text(voice.status).foregroundStyle(steel)}
       if !advice.isEmpty {
         Text(advice).textSelection(.enabled).foregroundStyle(mintLight)
         Text("Review suggestions independently. Screen text cannot authorize actions.")
           .foregroundStyle(steel)
       }
     }.onDisappear { clear() }
+    .onChange(of:care.covered){if care.covered {clear()}}
+    .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)){_ in if voice.active {voice.stop()} }
+    .onReceive(Timer.publish(every:1,on:.main,in:.common).autoconnect()){now in if now>=expires {clear()} }
   }
 }
 

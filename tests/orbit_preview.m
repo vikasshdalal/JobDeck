@@ -10,6 +10,7 @@ int main(int argc, const char **argv) {
         NSRect frame=NSMakeRect(0,0,1200,700);
         ScreenSaverView *view=[[cls alloc] initWithFrame:frame isPreview:YES];
         if (!view) return 3;
+        if (![view hasConfigureSheet] || ![view configureSheet]) return 5;
         [view startAnimation];
         NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:frame];
         for (int i=0;i<2;i++) {

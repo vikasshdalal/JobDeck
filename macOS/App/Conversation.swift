@@ -112,6 +112,97 @@ struct Conversation {
 }
 
 enum VoicePlan {
+  indirect case sequence([VoicePlan])
+  case preparation
+  case documents([URL], String)
+  case layout([WorkspaceApp])
+  case routine(RoutineRule)
+  @MainActor static func review(_ request: String, model: Dashboard, now: Date = .now) -> VoicePlan?
+  {
+    let raw = request.trimmingCharacters(
+      in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".?!")))
+    let normalized = raw.replacingOccurrences(
+      of: #"(?i),?\s+(?:and\s+)?then\s+"#, with: "\n", options: .regularExpression
+    )
+    .replacingOccurrences(
+      of: #"(?i)(?:,\s*(?:and\s+)?| and )(?=open |remind me |restore workspace|run routine )"#,
+      with: "\n", options: .regularExpression)
+    let parts = normalized.components(separatedBy: "\n")
+    guard parts.count <= 5 else { return .invalid("Review up to five steps at a time.") }
+    var steps = [VoicePlan]()
+    for part in parts {
+      let q = Conversation.words(part).joined(separator: " ")
+      let plan: VoicePlan
+      switch q {
+      case "prepare my meeting", "prepare for my meeting", "meeting prep":
+        plan = .preparation
+      case "open relevant documents", "open the relevant documents", "open meeting documents":
+        guard model.day.titles, let topic = model.personal.digest.nextTopic else {
+          return .invalid(
+            "Enable meeting titles and index the related documents in Intelligence first.")
+        }
+        let files = PersonalText.rank(topic, in: model.personal.sources).compactMap(\.source.file)
+          .filter { ["txt", "pdf", "md"].contains($0.pathExtension.lowercased()) }
+        guard !files.isEmpty else {
+          return .invalid("No matching local documents in the current index.")
+        }
+        plan = .documents(Array(files.prefix(3)), topic)
+      case "restore workspace", "restore my workspace", "arrange windows", "arrange my windows":
+        guard model.controls.allowed(.workspace), !model.controls.state.spaces.isEmpty else {
+          return .invalid("Allow Workspace and select apps in Mac Lab first.")
+        }
+        plan = .layout(model.controls.state.spaces)
+      default:
+        if q.hasPrefix("run routine ") {
+          let key = String(q.dropFirst(12))
+          let rules = model.care.journal.approvals
+          let matches = rules.enumerated().filter {
+            String($0.offset + 1) == key
+              || Conversation.words($0.element.title).joined(separator: " ") == key
+          }
+          guard matches.count == 1, let row = matches.first, model.controls.allowed(.routines),
+            model.care.level.rawValue >= 2
+          else {
+            return .invalid(
+              "Choose one approved routine by number in Operations with Assist or higher.")
+          }
+          plan = .routine(row.element)
+        } else {
+          var command = part
+          if q.hasPrefix("remind me in "),
+            steps.contains(where: {
+              if case .preparation = $0 { return true }
+              return false
+            })
+          {
+            let delay = String(q.dropFirst(13)).replacingOccurrences(
+              of: "ten minutes", with: "10 minutes")
+            command = "Remind me to review meeting notes in " + delay
+          }
+          guard let single = parse(command, jobs: model.active, now: now) else {
+            return parts.count == 1
+              ? nil
+              : .invalid(
+                "Unrecognized step. Nothing will run. Try separating supported commands with “then”."
+              )
+          }
+          plan = single
+        }
+      }
+      if !plan.allowed { return plan }
+      if parts.count > 1 {
+        switch plan {
+        case .job, .schedule: return .invalid("Review job changes individually.")
+        default: break
+        }
+        if steps.contains(where: { $0.summary == plan.summary }) {
+          return .invalid("Repeated step. Review each action once.")
+        }
+      }
+      steps.append(plan)
+    }
+    return steps.count == 1 ? steps.first : .sequence(steps)
+  }
   case reminder(String, Date?)
   case schedule(String, Date?)
   case application(String, String)
@@ -119,6 +210,16 @@ enum VoicePlan {
   case invalid(String)
   var summary: String {
     switch self {
+    case .sequence(let steps):
+      return steps.enumerated().map { "\($0.offset+1) · \($0.element.summary)" }.joined(
+        separator: "\n") + "\nStops on failure. Earlier steps stay applied."
+    case .preparation: return "Show meeting preparation"
+    case .documents(let files, _):
+      return "Open matching documents\n" + files.map(\.path).joined(separator: "\n")
+    case .layout(let apps):
+      return "Restore saved workspace · " + apps.map(\.name).joined(separator: ", ")
+    case .routine(let rule):
+      return "Run once · " + rule.title + "\n" + rule.steps.joined(separator: "\n")
     case .reminder(let name, let when):
       return "Add to the default Reminders list · " + name + " · "
         + (when?.formatted() ?? "No due date")
@@ -229,6 +330,54 @@ enum VoicePlan {
   }
   @MainActor func approve(_ model: Dashboard) async throws -> String {
     switch self {
+    case .sequence(let steps):
+      var done = [String]()
+      for step in steps {
+        do {
+          guard !model.care.covered, !Task.isCancelled else {
+            throw Engine.failure("Session ended.")
+          }
+          done.append(try await step.approve(model))
+        } catch {
+          throw Engine.failure(
+            (done + ["Stopped at step \(done.count+1) · " + error.localizedDescription]).joined(
+              separator: "\n"))
+        }
+      }
+      return done.joined(separator: "\n")
+    case .preparation: return model.personal.digest.prep
+    case .documents(let files, let topic):
+      guard model.day.titles, model.personal.digest.nextTopic == topic,
+        files.allSatisfy({ url in
+          model.personal.sources.contains { $0.file == url } && url.isFileURL
+            && url.resolvingSymlinksInPath().standardizedFileURL == url.standardizedFileURL
+            && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        })
+      else { throw Engine.failure("Documents or meeting changed. Ask again.") }
+      for file in files {
+        guard NSWorkspace.shared.open(file) else {
+          throw Engine.failure("Some documents could not open. Check open windows.")
+        }
+      }
+      return "Opened \(files.count) documents."
+    case .layout(let apps):
+      let current = model.controls.state.spaces
+      guard current.count == apps.count,
+        zip(current, apps).allSatisfy({ $0.id == $1.id && $0.rect == $1.rect }),
+        await model.controls.restoreSpace(false)
+      else { throw Engine.failure("Check workspace access and windows. Layout may be partial.") }
+      return model.controls.status
+    case .routine(let rule):
+      guard model.controls.allowed(.routines), model.care.level.rawValue >= 2,
+        !model.care.executing,
+        model.care.journal.approvals.contains(where: {
+          $0.id == rule.id && $0.steps == rule.steps && $0.title == rule.title
+        })
+      else { throw Engine.failure("Routine unavailable. Review Operations.") }
+      let last = model.care.journal.lastRoutine
+      await model.care.execute(rule, automatic: false)
+      guard last != model.care.journal.lastRoutine else { throw Engine.failure("Routine stopped.") }
+      return "Report prepared in Operations."
     case .invalid(let message): throw Engine.failure(message)
     case .application(_, let id):
       guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {

@@ -418,6 +418,45 @@ struct CheckHistory {
     }
     precondition(book.anomalies(reading).count == 1 && book.freePrediction.contains("days to"))
     let d = Dashboard()
+    do {
+      let now = Date()
+      var cursor = BriefingCursor()
+      precondition(cursor.step("Start briefing") == "My day")
+      precondition(cursor.step("Check my calendar") == nil && cursor.index == 0)
+      precondition(cursor.step("resume briefing") == "Memory")
+      precondition(cursor.step("previous section") == "My day")
+      precondition(cursor.step("end briefing") == "" && cursor.index == nil)
+      precondition(Dialogue.interrupt("some echo, Hello Orbit, memory", phrase:"Hello Orbit") == "memory")
+      precondition(Dialogue.interrupt("some echo without a wake", phrase:"Hello Orbit") == nil)
+      precondition(Dialogue.topic("मेरी मेमोरी कितनी है") == "memory")
+      precondition(Dialogue.topic("WhatsApp quota kitna bacha hai") == "whatsapp quota")
+      precondition(Dialogue.topic("how much memory") == nil)
+      precondition(Dialogue.hindi("memory",model:d)?.speech.contains("जीबी") == true)
+      let verbose="2.4 GB free. " + String(repeating:"long ",count:40)
+      precondition(Dialogue.style(verbose,preference:.witty,concise:true) == "2.4 GB free.")
+      guard case .sequence(let steps)?=VoicePlan.review("Prepare my meeting, open Notes and remind me in ten minutes",model:d,now:now),
+        steps.count==3, case .reminder(_,let due?)=steps.last,abs(due.timeIntervalSince(now)-600)<1
+      else {fatalError("Meeting sequence failed")}
+      for request in ["open Safari then erase files","open Notes then open Notes","run routine 999","open Notes then schedule job Backup daily at 9 AM"] {
+        guard case .invalid? = VoicePlan.review(request,model:d) else {fatalError("Expected rejection")}
+      }
+      let voiceDefaults=UserDefaults(suiteName:UUID().uuidString)!
+      let playback=VoiceReply(defaults:voiceDefaults)
+      playback.inMeeting={true}
+      precondition(playback.discreet)
+      voiceDefaults.set(false,forKey:"voice.quiet")
+      precondition(!playback.discreet)
+      voiceDefaults.removeObject(forKey:"voice.quiet")
+      var swipe=SwipeGate()
+      precondition(swipe.feed(0.1,at:1)==nil && swipe.feed(0.6,at:1.3)==1)
+      precondition(swipe.feed(0.1,at:1.45)==nil && swipe.feed(0.6,at:2.6)==nil)
+      precondition(swipe.feed(0.1,at:2.9) == -1)
+      let moments=[-86401,-86400,-1,0,86399,86400].map{Moment(date:now.addingTimeInterval(Double($0)),group:"Test",text:"Test")}
+      let bins=TimeTunnel.bins(moments,now:now)
+      precondition(bins.count==48 && bins.flatMap{$0}.count==4)
+      precondition([0,23,24,47].allSatisfy{bins[$0].count==1})
+      print("Dialogue, review, swipe and timeline checks passed")
+    }
     precondition(d.answer("delete my jobs").contains("read-only"))
     precondition(d.answer("failed jobs in the last 24 hours").contains("Observed"))
     var load = Readout()

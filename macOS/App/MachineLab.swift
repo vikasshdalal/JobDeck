@@ -187,7 +187,10 @@ extension ControlRoom {
     }
   }
   func applySpace(_ undo: Bool) {
-    guard !busy, allowed(.workspace) else { return }
+    Task { _ = await restoreSpace(undo) }
+  }
+  func restoreSpace(_ undo: Bool) async -> Bool {
+    guard !busy, allowed(.workspace) else { return false }
     let rows = undo ? state.previous : state.spaces
     if !undo {
       state.previous = WindowLayout.capture().filter { app in
@@ -195,7 +198,7 @@ extension ControlRoom {
       }
     }
     busy = true
-    Task {
+    do {
       defer { busy = false }
       var ok = 0
       for row in rows {
@@ -205,6 +208,7 @@ extension ControlRoom {
       if undo && ok == rows.count { state.previous = [] }
       status = "Workspace · \(ok)/\(rows.count) applied. Check windows for partial changes."
       note(status)
+      return ok == rows.count
     }
   }
 }

@@ -99,10 +99,13 @@ struct SpeechProfile: Codable, Equatable {
   private var current: AVSpeechUtterance?
   @Published private(set) var talking = false
   @Published private(set) var beat = 0.0
-  nonisolated func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,willSpeakRangeOfSpeechString range:NSRange,utterance:AVSpeechUtterance) {
+  nonisolated func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString range: NSRange,
+    utterance: AVSpeechUtterance
+  ) {
     Task { @MainActor in
-      guard current === utterance else {return}
-      beat = min(1,0.18+Double(range.length)*0.12)
+      guard current === utterance else { return }
+      beat = min(1, 0.18 + Double(range.length) * 0.12)
     }
   }
   @Published private(set) var voices: [ReplyVoice] = []
@@ -120,32 +123,45 @@ struct SpeechProfile: Codable, Equatable {
     speaker.delegate = self
   }
   func refresh() { voices = ReplyVoice.installed() }
-  func say(_ text: String) {
-    guard !CareMonitor.isHidden else { return }
+  var inMeeting: () -> Bool = { false }
+  var discreet: Bool { (defaults.object(forKey: "voice.quiet") as? Bool ?? true) && inMeeting() }
+  private var completion: (() -> Void)?
+  func say(_ text: String, onFinish: (() -> Void)? = nil) {
     stop()
+    guard !CareMonitor.isHidden, !discreet else { return }
     guard !text.isEmpty else { return }
     if voices.isEmpty { refresh() }
     let utterance = profile.utterance(text, voices: voices)
+    if text.range(of: "[ऀ-ॿ]", options: .regularExpression) != nil {
+      guard let hindi = AVSpeechSynthesisVoice(language: "hi-IN"), hindi.language.hasPrefix("hi")
+      else { return }
+      utterance.voice = hindi
+    }
+    completion = onFinish
     current = utterance
     talking = true
     speaker.speak(utterance)
   }
   func stop() {
+    completion = nil
     current = nil
     talking = false
     speaker.stopSpeaking(at: .immediate)
   }
-  nonisolated private func finished(_ utterance: AVSpeechUtterance) {
+  nonisolated private func finished(_ utterance: AVSpeechUtterance, completed: Bool = false) {
     Task { @MainActor in
       if current === utterance {
         current = nil
         talking = false
+        let next = completion
+        completion = nil
+        if completed { next?() }
       }
     }
   }
   nonisolated func speechSynthesizer(
     _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
-  ) { finished(utterance) }
+  ) { finished(utterance, completed: true) }
   nonisolated func speechSynthesizer(
     _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
   ) { finished(utterance) }

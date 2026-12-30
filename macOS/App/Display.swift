@@ -5,6 +5,13 @@ struct Constellation: View {
   @ObservedObject var monitor: SentinelMonitor
   @ObservedObject var hub: Communications
   @ObservedObject var phone: PhoneHost
+  enum Layer: String, CaseIterable {
+    case devices = "Devices"
+    case apps = "Apps"
+    case projects = "Projects"
+    case links = "Relationships"
+  }
+  @State private var layer = Layer.devices
   @State var selected = 0
   @State var name = ""
   struct Node {
@@ -23,6 +30,31 @@ struct Constellation: View {
         color: monitor.priorities > 0 ? danger : ice,
         detail: "Latest Sentinel assessment · " + (monitor.state.last?.formatted() ?? "pending"))
     ]
+    switch layer {
+    case .apps:
+      list += model.controls.state.spaces.map {
+        Node(
+          name: $0.name, icon: "macwindow", status: $0.rect == nil ? "Launch" : "Position",
+          color: lilac, detail: "Saved workspace · " + $0.id)
+      }
+      return list
+    case .projects:
+      list += model.active.filter(\.managed).map { job in
+        Node(
+          name: job.name, icon: "folder",
+          status: job.running ? "Running" : job.enabled ? "Enabled" : "Paused",
+          color: job.issue ? gold : mintLight, detail: job.schedule + " · " + job.cwd)
+      }
+      return list
+    case .links:
+      list += Thought.unique(model.controls.state.memories).map {
+        Node(
+          name: $0.subject, icon: "link", status: $0.relation, color: ice,
+          detail: $0.subject + " → " + $0.relation + " → " + $0.object)
+      }
+      return list
+    case .devices: break
+    }
     for n in 1...2 {
       let a = hub.account[n]
       list.append(
@@ -66,6 +98,17 @@ struct Constellation: View {
     let page = max(0, selected - 1) / 8
     let indices = Array(values.indices.dropFirst(1 + 8 * page).prefix(8))
     return VStack(alignment: .leading, spacing: 14) {
+      HStack {
+        Text("COMMAND GALAXY").micro().foregroundStyle(ice)
+        Picker("Layer", selection: $layer) {
+          ForEach(Layer.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }.labelsHidden().pickerStyle(.segmented).onChange(of: layer) { selected = 0 }
+      }
+      if values.count == 1 {
+        Text(
+          "Add saved workspace apps, managed jobs or approved relationships to populate this layer."
+        ).foregroundStyle(steel)
+      }
       GeometryReader { g in
         let c = CGPoint(x: g.size.width / 2, y: g.size.height / 2)
         ZStack {
@@ -86,21 +129,34 @@ struct Constellation: View {
       }.frame(height: 350).panel()
       Panel(item.name) {
         Text(item.detail)
-        HStack {
-          TextField("Add device nickname", text: $name).textFieldStyle(.roundedBorder).frame(
-            maxWidth: 190)
-          Button("Track manually") {
-            monitor.addDevice(name)
-            name = ""
+        if layer != .devices {
+          Button(
+            layer == .projects
+              ? "Show jobs" : layer == .links ? "Review relationships" : "Review workspace"
+          ) {
+            if layer == .projects {
+              model.area = .jobs
+            } else {
+              model.open(layer == .links ? .foresight : .analysis)
+            }
           }
-          Button("Reports & devices") {
-            model.openDevices = true
-            model.area = .security
-          }
-          Button("Pair iPhone") { model.open(.phone) }
-        }.buttonStyle(ControlStyle(tint: ice))
+        } else {
+          HStack {
+            TextField("Add device nickname", text: $name).textFieldStyle(.roundedBorder).frame(
+              maxWidth: 190)
+            Button("Track manually") {
+              monitor.addDevice(name)
+              name = ""
+            }
+            Button("Reports & devices") {
+              model.openDevices = true
+              model.area = .security
+            }
+            Button("Pair iPhone") { model.open(.phone) }
+          }.buttonStyle(ControlStyle(tint: ice))
+        }
       }
-      Panel("Security matrix") {
+      Panel(layer == .devices ? "Security matrix" : layer.rawValue) {
         ForEach(values.indices, id: \.self) { i in
           Button {
             selected = i
@@ -187,11 +243,14 @@ struct Boot: View {
       space
       Lattice()
       VStack(spacing: 20) {
-        EnergyCore(voice:model.pulse.voice,reply:model.reply,agent:model.learner,warning:monitor.priorities>0).frame(width:152,height:152)
+        EnergyCore(
+          voice: model.pulse.voice, reply: model.reply, agent: model.learner,
+          warning: monitor.priorities > 0
+        ).frame(width: 152, height: 152)
           .shadow(color: ice, radius: 16)
           .scaleEffect(ready || reduced ? 1 : 0.65)
         Text("J O B D E C K    /    N E X U S").micro(14)
-        StartupReadings(pulse:model.pulse)
+        StartupReadings(pulse: model.pulse)
         Text(
           "JOBS " + (model.refreshed == nil ? "…" : "\(model.active.count)") + "    SENTINEL "
             + (monitor.stale ? "…" : "\(monitor.state.current.count)")
@@ -202,10 +261,13 @@ struct Boot: View {
   }
 }
 
-private struct StartupReadings:View {
-  @ObservedObject var pulse:Pulse
-  var body:some View {
+private struct StartupReadings: View {
+  @ObservedObject var pulse: Pulse
+  var body: some View {
     let r = pulse.reading
-    Text("CPU "+pct(r.cpu)+"    RAM "+pct(r.memory)+"    DISK FREE "+(r.free.map(capacity) ?? "—")).micro(11).foregroundStyle(ice)
+    Text(
+      "CPU " + pct(r.cpu) + "    RAM " + pct(r.memory) + "    DISK FREE "
+        + (r.free.map(capacity) ?? "—")
+    ).micro(11).foregroundStyle(ice)
   }
 }

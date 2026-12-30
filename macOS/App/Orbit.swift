@@ -482,19 +482,22 @@ import AppKit
     let write = speed(r.diskWrite)
     let peakDown = data.trace.compactMap(\.down).suffix(60).max()
     let peakUp = data.trace.compactMap(\.up).suffix(60).max()
+    let storageFirst=data.adaptive && (r.free ?? .infinity)<10e9
+    let heatFirst=data.adaptive && ["Serious","Critical"].contains(r.thermal)
+    let showMeeting=data.adaptive && data.scene=="MEETING" && data.summary.count>=2 && !heatFirst
     instrument(
-      44, 98 - lift, "PROCESSOR", percent(r.cpu),
+      44, storageFirst ? 376+lift : 98 - lift, "PROCESSOR", percent(r.cpu),
       "\(cores) cores   /   \(r.thermal)", \.cpu, cyan, true)
     instrument(44, 237, "MEMORY", percent(r.memory), used, \.memory, violet, true)
     instrument(
-      44, 376 + lift, "DISK FREE", bytes(r.free),
+      44, storageFirst ? 98-lift : 376 + lift, "DISK FREE", bytes(r.free),
       percent(r.diskPercent) + " used   /   " + bytes(r.total) + " total", \.free, mint)
     instrument(
-      968, 98 - lift, "DOWNLOAD", speed(r.down), "Recent peak   /   " + speed(peakDown), \.down,
+      968, heatFirst ? 376+lift : 98 - lift, showMeeting ? data.summary[0].0 : "DOWNLOAD", showMeeting ? data.summary[0].1 : speed(r.down), showMeeting ? "Down   /   "+speed(r.down) : "Recent peak   /   " + speed(peakDown), \.down,
       mint)
     instrument(968, 237, "UPLOAD", speed(r.up), "Recent peak   /   " + speed(peakUp), \.up, cyan)
     instrument(
-      968, 376 + lift, r.temperature == nil ? "THERMAL STATE" : "CHIP PEAK", r.temperatureText,
+      968, heatFirst ? 98-lift : 376 + lift, r.temperature == nil ? "THERMAL STATE" : "CHIP PEAK", r.temperatureText,
       r.temperature == nil ? "macOS thermal state" : "Thermal state   /   " + r.thermal,
       \.temperature, gold)
     for side in [-1.0, 1] {

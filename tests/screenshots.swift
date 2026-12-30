@@ -62,16 +62,29 @@
       model.care.journal.points = [CarePoint(date:now,health:96,charge:72,plugged:1,cycles:88,
         latency:22,loss:0,signal:-56,noise:-91)]
       for (name, area) in [
-        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("operations", .nexus), ("shield", .nexus), ("intelligence", .nexus), ("sentinel", .security),
+        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("galaxy", .nexus), ("timeline", .nexus), ("operations", .nexus), ("shield", .nexus), ("intelligence", .nexus), ("sentinel", .security),
         ("whatsapp", .whatsapp),
       ] {
         model.area = area
         model.panel = name == "operations" ? .operations : name == "shield" ? .shield : name == "studio" ? .studio : name == "intelligence" ? .personal : .brief
+        if name == "timeline" {
+          model.panel = .timeline
+          var history = [Moment]()
+          for i in 1...48 {
+            let stamp = now.addingTimeInterval(Double(i) * -1690.0)
+            let source = i % 3 == 0 ? "System" : "Jobs"
+            let message = source == "System" ? "Memory sample recorded" : "Build documentation finished"
+            history.append(Moment(date: stamp, group: source, text: message, warning: i == 13))
+          }
+          model.pulse.book.events = history
+        }
+        if name == "galaxy" {model.panel = .devices}
         let view = NSHostingView(
           rootView: Workspace(model: model).frame(width: 1280, height: 900).preferredColorScheme(
             .dark
           ).tint(ice))
         try capture(view, name: name)
+        if name == "timeline" {model.pulse.book.events=[]}
       }
       let voice = VoiceReply(defaults: UserDefaults(suiteName: UUID().uuidString)!)
       voice.refresh()

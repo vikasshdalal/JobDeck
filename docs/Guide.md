@@ -113,6 +113,8 @@ Clear library removes imported sources and suggestions. They also expire eight h
 
 ## Studio and context
 
+See the [6.6 voice and display guide](VoiceDisplays.md) for conversation controls, camera navigation and the interactive displays.
+
 Open **Studio** from Overview or **⌘K → Studio**. The command strip follows the selected context in Briefing, the island and adaptive Ambient. Choose a mode to pin it. Return to **Automatic** to follow local signals.
 
 | Mode | What triggers it in Automatic | What the strip shows |
@@ -130,7 +132,7 @@ The first matching row wins. A mode changes what appears on screen. It never cha
 
 - **Visuals** — Choose Orbital, Cyberpunk, Deep Space, Minimalist or Tactical. The palette changes panel highlights, the projected energy sphere and the Orbit instrument. The sphere responds to listening, processing, replies, resource pressure and Sentinel priorities. Reduce Motion and Reduce Transparency in macOS adjust the effects.
 - **Command island** — Enable the floating panel in Studio. Click the CPU and memory strip at the top of the primary display for two context readings and shortcuts. The × button turns it off. The island can appear over other apps and full-screen spaces.
-- **Dedicated displays** — Assign System health, Daily intelligence or Security to a connected monitor. Choose Off or Close display to dismiss a board. Assignments end on quit or disconnection. Displays show aggregate information. Hide the island and close boards before sharing sensitive screens.
+- **Dedicated displays** — Assign Adaptive, Travel and network, System health, Daily intelligence or Security to a connected monitor. Choose Off or Close display to dismiss a board. Assignments end on quit or disconnection. Displays show aggregate information. Hide the island and close boards before sharing sensitive screens.
 - **Startup** — The short launch overlay shows available resource readings and job, Sentinel and account counts. Missing readings can still be loading when it fades. Turn it off or enable an optional greeting in Studio. The greeting is independent of Speak answers.
 
 ### Offline connection globe
@@ -245,8 +247,8 @@ or low storage. Amber signals other job, bridge or monitoring issues.
   stay on screen. **Stop audio** interrupts playback. Capture ends after 18
   seconds, on leaving the page or on losing focus. If the meter stays
   flat, check mute and System Settings → Sound → Input. Allow Jobdeck
-  microphone access in Privacy & Security. Jobdeck uses the installed US
-  English speech model on macOS 26 and later when available. The older
+  microphone access in Privacy & Security. Jobdeck uses the selected on-device
+  speech model on macOS 26 and later when available. The older
   on-device recognizer also requires Speech Recognition access.
   Audio is never saved by Jobdeck.
 - **Today** on Overview opens Briefing. Connect Calendar, Mail or Reminders
@@ -347,7 +349,7 @@ English voice and reopen the panel. Available voices vary by Mac.
 If a voice is removed, Jobdeck falls back to an available one.
 
 **Speak answers** controls automatic playback for voice questions.
-A voice choice affects only playback. Recognition still uses US English.
+A voice choice affects only playback. Choose the recognition language separately in Studio.
 Jobdeck expands units and speaks aggregate summaries. Job names, phone
 numbers, meeting titles, message bodies and mail subjects stay out of
 these spoken answers. These preferences are separate from WhatsApp

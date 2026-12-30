@@ -4,7 +4,7 @@ import SwiftUI
   func horizon(at stamp: Date) -> HorizonReport {
     let model = self
     let hub = communications
-    var plan = day.notes[.calendar] == nil && DaySource.calendar.enabled ? day.plan : nil
+    var plan = day.fresh(.calendar) ? day.plan : nil
     var checked = hub.lastCheck
     var first = UserDefaults.standard.object(forKey: "life.start") as? Int ?? 9
     var last = UserDefaults.standard.object(forKey: "life.end") as? Int ?? 17
@@ -15,7 +15,7 @@ import SwiftUI
       last = 17
     #endif
     let tasks = controls.state.deadlines ?? []
-    let today = HorizonDay(now: stamp, plan: plan, start: first, end: last, tasks: tasks)
+    let today = HorizonDay(now: stamp, plan: plan, start: first, end: last, tasks: tasks, settings: controls.state.planner ?? PlanSettings(), learn: controls.allowed(.adapt))
     let accounts = (1...2).compactMap { slot in
       HorizonQuota(
         row: hub.errors[slot] == nil ? hub.account[slot] : nil, checked: checked, now: stamp,
@@ -205,6 +205,12 @@ struct HorizonView: View {
           ("Overlaps", "\(test.conflicts)"),
           ("Gaps ≥ \(minutes) min", "\(test.gaps.filter{$0.duration >= Double(minutes)*60}.count)"),
         ])
+        if let original = today.plan {
+          let plan = DayPlan(meetings:original.meetings + [.init(slot:test.extra)],allDay:original.allDay,range:original.range)
+          let settings = controls.state.planner ?? PlanSettings()
+          let simulated = HorizonDay(now:today.now,plan:plan,start:Calendar.current.component(.hour,from:today.window?.start ?? today.now),end:Calendar.current.component(.hour,from:today.window?.end ?? today.now),tasks:controls.state.deadlines ?? [],settings:settings,learn:controls.allowed(.adapt))
+          Text("Plan preview · \(simulated.atRisk.count) at risk plus \(simulated.overdue) overdue · no changes saved").foregroundStyle(ice)
+        }
         if test.extra.end > (today.plan?.range.end ?? today.now) {
           Text("Tomorrow’s conflicts are outside this preview.").foregroundStyle(gold)
         }
@@ -289,7 +295,7 @@ struct HorizonView: View {
         }
       }
       if !today.deadlines.isEmpty {
-        Text("Fit uses uninterrupted gaps in deadline order, excluding overdue work.").font(
+        Text((controls.state.planner ?? PlanSettings()).assumptions).font(
           .caption
         ).foregroundStyle(steel)
       }

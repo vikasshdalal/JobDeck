@@ -136,6 +136,7 @@ struct Ambient: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   @AppStorage("orbit.private") var privateMode = false
   @AppStorage("orbit.still") var still = false
+  @State private var timeReview = false
   @State var settings = false
   @StateObject private var hands = OrbitGestures()
   @State private var priority: String?
@@ -229,6 +230,18 @@ struct Ambient: View {
             advance(data, by: 1)
           }
         }
+      if !privateMode && !model.care.covered && !settings && priority == nil {
+        let alerts = data.alertCount
+        Button { timeReview = true } label: {
+          ZStack {
+            Circle().stroke(ice.opacity(0.18),lineWidth:3)
+            Circle().trim(from:0,to:min(1,Double(alerts)/8)).stroke(alerts > 0 ? gold : ice,lineWidth:3).rotationEffect(.degrees(-90))
+            Text(String(alerts)).font(.system(size:15,weight:.medium,design:.monospaced))
+          }.frame(width:44,height:44).background(deck.opacity(0.84),in:Circle())
+        }.buttonStyle(.plain).help("Review signals · Open Orbit preview and replay")
+          .accessibilityLabel("\(alerts) signals to review. Open time preview and replay.")
+          .padding(22).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing)
+      }
       if let signal = data.selected, signal.id == priority, alerts, signal.level == .urgent {
         VStack(spacing: 14) {
           Label("PRIORITY   /   " + signal.label, systemImage: "exclamationmark.triangle").micro(15)
@@ -263,6 +276,11 @@ struct Ambient: View {
       GeometryReader { geometry in
         let compact = geometry.size.width < 860
         HStack(spacing: compact ? 8 : 14) {
+          if !privateMode {
+            Button { timeReview = true } label: { Image(systemName:"clock.arrow.2.circlepath").accessibilityLabel("Time preview and incident replay") }
+              .help("Time preview and incident replay")
+              .sheet(isPresented:$timeReview) { OrbitReview(model:model,day:day,controls:model.controls,pulse:pulse,care:model.care) }
+          }
           Toggle("Private", isOn: $privateMode).help("Show only local device readings and insights")
           Menu {
             Picker("Theme", selection: $theme) {

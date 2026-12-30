@@ -148,7 +148,35 @@ final class WatchStatus: NSObject, WCSessionDelegate {
   @Published var paired = PairStore.read() != nil
   @Published var alerts = false
   @Published var busy = false
-  var authenticating = false
+  @Published var authenticating = false
+  @Published var review: String?
+  private var reviewRequest: NWConnection?
+  private var reviewID = UUID()
+  func concealReview() {
+    reviewID = UUID()
+    review = nil
+    reviewRequest = nil
+  }
+  func revealReview() async {
+    guard paired, !busy, !authenticating, summary?.access?.handoff == true else { return }
+    concealReview()
+    let token = reviewID
+    authenticating = true
+    defer { authenticating = false }
+    let auth = LAContext()
+    guard (try? await auth.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+        localizedReason:"View current Jobdeck review counts")) == true,
+      token == reviewID, UIApplication.shared.applicationState == .active,
+      paired, !busy, summary?.access?.handoff == true,
+      let packet = try? PocketRequest(kind:.reviewCard, clientBuild:11).packet()
+    else { result = "Review unavailable. Refresh and authenticate again."; return }
+    ask(.pocket, packet: packet)
+    reviewRequest = connection
+    Task {
+      try? await Task.sleep(for:.seconds(30))
+      if reviewID == token { concealReview() }
+    }
+  }
   private var lastAlert = ""
   private var connection: NWConnection?
   private var buffer = Data()
@@ -187,6 +215,7 @@ final class WatchStatus: NSObject, WCSessionDelegate {
   }
   private func failed(_ action: PhoneCommand) {
     cancel()
+    concealReview()
     status = "Offline · check Wi-Fi and Mac sharing"
     if action == .pair { status = "Pairing failed · request a fresh code" }
     if action == .pocket || action == .parcel {
@@ -233,6 +262,13 @@ final class WatchStatus: NSObject, WCSessionDelegate {
           self.file = file
           row.download = nil
         }
+        if let card = row.reviewCard, self.reviewRequest === c,
+           UIApplication.shared.applicationState == .active,
+           row.access?.handoff == true, abs(row.date.timeIntervalSinceNow) < 30 {
+          self.review = card
+        }
+        row.reviewCard = nil
+        if row.access?.handoff != true { self.concealReview() }
         self.summary = row
         self.publish(row)
         self.status = "Connected"
@@ -332,6 +368,18 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
           if pocket.paired {
             SatelliteView(pocket: pocket)
             EcosystemView(pocket: pocket)
+            if pocket.summary?.access?.macProtocol == 8 && pocket.summary?.access?.handoff == true {
+              Section("Orbit · private review") {
+                if let card = pocket.review, phase == .active {
+                  Text(card).privacySensitive()
+                  Button("Hide now") { pocket.concealReview() }
+                } else {
+                  Button("Unlock latest priorities") { Task { await pocket.revealReview() } }
+                    .disabled(pocket.busy || pocket.authenticating)
+                  Text("Biometrics required · counts only · hides after 30 seconds.").font(.caption)
+                }
+              }
+            }
             Section("WhatsApp") {
               if let row = pocket.summary {
                 ForEach(row.accounts.indices, id: \.self) { i in
@@ -425,6 +473,7 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
           .alert("Remove this Mac?", isPresented: $forget) {
             Button("Forget", role: .destructive) {
               pocket.cancel()
+              pocket.concealReview()
               if PairStore.remove() {
                 pocket.resetSession()
                 pocket.paired = false
@@ -458,8 +507,10 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
               return
             }
           #endif
+          if phase != .active && pocket.review != nil { pocket.concealReview() }
           guard phase == .active else {
             if phase == .background {
+              pocket.concealReview()
               pocket.radio.set(nil)
               pocket.file = nil
               pocket.cancel()

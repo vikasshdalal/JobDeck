@@ -7,6 +7,8 @@ import re
 import unicodedata
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .owner_facts import MissingOwnerFact, unresolved
+
 from .types import AssistantError, Candidate, Context, instant
 
 
@@ -197,6 +199,10 @@ def validate_candidate(candidate: Candidate, context: Context) -> None:
         or candidate.reply_to != context.reply_to
     ):
         raise AssistantError("candidate_identity_or_context_mismatch")
+    if candidate.intent == "missing_owner_fact" or (
+        isinstance(candidate.text, str) and unresolved(candidate.text)
+    ):
+        raise MissingOwnerFact()
     if candidate.intent == "visual_review":
         raise VisualReview("sensitive_visual_needs_owner")
     if candidate.intent == "authorship_review":

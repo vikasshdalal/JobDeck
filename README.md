@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 7.3 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 8.0 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,12 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## New in 8.0
+
+Open **Nexus → Today** to plan work across the Mac and Pocket. Review **Needs you** in Messages, scrub through Orbit, or try the private outcome review in **Safety → Policies**. Use **⌘K** to jump to any page.
+
+The [8.0 feature guide and component manifest](docs/Release8.md) covers the work inbox, optional connectors, reply safeguards, skill checks and recovery controls. Earlier screenshots show previous layouts with fictional data.
 
 ## Daily tools in 7.3
 
@@ -136,7 +142,7 @@ Open **⌘K → Intelligence** for the [personal intelligence guide](docs/Guide.
 - **Library** searches selected documents and highlights possible commitments, deadlines and replies in imported messages and notes.
 - **Screen** reads a single window on request. Review the text before asking the optional offline model for help.
 - **Routine** shows patterns and a searchable timeline from optional active app sampling.
-- **Models** compares local Qwen answers with fixed ChatGPT examples using fictional data.
+- **Shadow AI** tests skills with fictional challenges. Fixed examples remain diagnostics only.
 
 ![Jobdeck Intelligence displaying a fictional morning briefing and meeting preparation](docs/images/intelligence.png)
 

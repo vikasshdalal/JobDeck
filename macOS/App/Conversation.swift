@@ -386,7 +386,8 @@ enum VoicePlan {
       guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
         throw Engine.failure("App unavailable.")
       }
-      _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
+      let launched = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
+      guard launched.bundleIdentifier == id, !launched.isTerminated else { throw Engine.failure("App launch could not be verified.") }
       return "Opened the app."
     case .schedule(let title, let date):
       guard model.editor == nil, model.selection == nil else {
@@ -400,12 +401,17 @@ enum VoicePlan {
         current.cwd == j.cwd, current.schedule == j.schedule, current.status == j.status
       else { throw Engine.failure("Job changed. Ask again.") }
       try await model.mutate(["operation": "action", "id": j.id, "action": op])
-      return "Job request completed."
+      guard model.warning == nil, let updated = model.active.first(where: { $0.id == j.id }) else {
+        throw Engine.failure("Job request submitted. Could not verify its state. Check the job before retrying.")
+      }
+      let verified = op == "run" ? updated.running : op == "stop" ? !updated.enabled : op == "start" && updated.enabled
+      return verified ? "Verified job state · " + updated.status :
+        "Request submitted · current state " + updated.status + ". Check the run log before retrying."
     case .reminder(let title, let due):
       let store = EKEventStore()
       guard try await store.requestFullAccessToReminders(),
         let list = store.defaultCalendarForNewReminders()
-      else { throw Engine.failure("Check Reminders access and the default list.") }
+      else { throw Engine.failure("Reminder was not created. Check Reminders access and the default list.") }
       let item = EKReminder(eventStore: store)
       item.calendar = list
       item.title = title
@@ -416,8 +422,13 @@ enum VoicePlan {
         item.addAlarm(EKAlarm(absoluteDate: due))
       }
       try store.save(item, commit: true)
+      guard let saved = store.calendarItem(withIdentifier:item.calendarItemIdentifier) as? EKReminder,
+        saved.title == title, saved.calendar.calendarIdentifier == list.calendarIdentifier,
+        saved.dueDateComponents == item.dueDateComponents else {
+        throw Engine.failure("Reminder submitted but unverified. Check Reminders before retrying.")
+      }
       model.day.refresh()
-      return "Reminder saved."
+      return "Reminder saved and verified."
     }
   }
 }

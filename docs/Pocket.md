@@ -1,4 +1,6 @@
-# Jobdeck Pocket 7.0
+# Jobdeck Pocket 8.0
+
+[Private review, sharing limits and compatibility](Release8.md)
 
 [Widget, Siri, Watch, proximity, file handoff and briefing setup](Connected.md#pocket-70)
 

@@ -346,7 +346,6 @@ def status(state):
                 ),
             )
         )
-    transitions = state["transitions"].get(state.get("last"), {})
     a = state.get("actionScore", [0, 0, 0, 0])
     return dict(
         comparison=compare(state["models"].values()),
@@ -357,7 +356,7 @@ def status(state):
         routes=state.get("routes", {}),
         accounts=cards,
         actions=sum(state["actions"].values()),
-        next=best(transitions) if sum(transitions.values()) >= 5 else None,
+        next=None,
         positive=state["positive"],
         negative=state["negative"],
         ready=(ROOT / "qwen/tokenizer.json").is_file(),
@@ -410,18 +409,7 @@ def update(path, data, root=ROOT):
         key = data["event"]
         if key not in ACTIONS:
             raise ValueError()
-        if "last" in state:
-            before = state["transitions"].get(state["last"], {})
-            if sum(before.values()) >= 5:
-                ranked = sorted(before, key=before.get, reverse=True)
-                score = state.setdefault("actionScore", [0, 0, 0, 0])
-                score[0] += 1
-                score[1] += key == ranked[0]
-                score[2] += key in ranked[:3]
-                score[3] += key == best(state["actions"])
-            add(state["transitions"], state["last"], key)
         state["actions"][key] = state["actions"].get(key, 0) + 1
-        state["last"] = key
     elif path == "/rate":
         if type(data.get("helpful")) != bool:
             raise ValueError()
@@ -619,6 +607,19 @@ def complete_local(instruction, content, limit=96):
     return answer.split("</think>")[-1].strip()
 
 
+def skill_batch(payload, generate=complete_local):
+    import resource
+    import time
+    prompts = payload["examples"]
+    if (not isinstance(prompts, list) or not 1 <= len(prompts) <= 16
+            or any(type(p) is not str or len(p) > 220 for p in prompts)):
+        raise ValueError("Invalid challenge set")
+    start = time.monotonic()
+    answers = [generate(payload["instruction"], prompt, 24) for prompt in prompts]
+    return dict(answers=answers, ms=round(1000*(time.monotonic()-start)),
+                memory=int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576))
+
+
 def score_case(case, text):
     _, _, _, fact, clues, useful = case
     low = text.lower()
@@ -684,7 +685,9 @@ def main():
         try:
             data = json.loads(packet.get("body", "{}"))
             path = packet["path"]
-            if path == "/comparison":
+            if path == "/challenges":
+                result["value"] = skill_batch(data)
+            elif path == "/comparison":
                 result["value"] = comparison()
             elif path == "/screen":
                 result["value"] = dict(text=explain_screen(data["text"], data.get("question", "")))

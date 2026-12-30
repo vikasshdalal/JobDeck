@@ -12,6 +12,14 @@ import SwiftUI
     let target: Target
     var ticket: PocketTicket
   }
+  @Published var clientBuild: Int?
+  @Published var reviewBaseline: [String:Int]?
+  static func changes(since before:[String:Int], current:[String:Int]) -> [String] {
+    Set(before.keys).union(current.keys).sorted().compactMap { label in
+      guard before[label] != current[label] else {return nil}
+      return label + " · " + (before[label].map(String.init) ?? "—") + " → " + (current[label].map(String.init) ?? "—")
+    }
+  }
   @Published var diagnostics = false
   @Published var morning = false { didSet { if !morning { clear() } } }
   @Published var outgoing: PocketFile?
@@ -37,17 +45,23 @@ import SwiftUI
     return true
   }
   func brief(_ model: Dashboard) -> String {
-    let day = model.day
-    let meetings = day.plan.map { String($0.pending(.now)) } ?? "—"
+    let report = model.horizon(at:.now)
+    let meetings = report.counts.meetings.map(String.init) ?? "—"
     let tasks =
       model.controls.state.deadlines?.filter {
         $0.completed == nil
           && $0.due < (Calendar.current.dateInterval(of: .day, for: .now)?.end ?? Date())
       }.count ?? 0
     return
-      "\(meetings) appointments left · \(day.due.map(String.init) ?? "—") reminders due · \(day.unread.map(String.init) ?? "—") unread · \(tasks) deadlines due or overdue"
+      "\(meetings) appointments left · \(report.counts.due.map(String.init) ?? "—") reminders due · \(report.counts.unread.map(String.init) ?? "—") unread · \(tasks) deadlines due or overdue · " + model.makePlan(report).brief
   }
-  @Published var handoff = false { didSet { if !handoff { clear() } } }
+  private var shareUntil = Date.distantPast
+  @Published var handoff = false {
+    didSet {
+      if handoff && !oldValue { shareUntil = Date().addingTimeInterval(300) }
+      if !handoff { shareUntil = .distantPast; clear() }
+    }
+  }
   @Published var acceptHealth = false { didSet { if !acceptHealth { wellness = nil } } }
   @Published var wellness: Wellness?
   @Published var proposed: Data?
@@ -59,11 +73,13 @@ import SwiftUI
   private var context = Conversation()
   private var running = false
   func clear() {
+    reviewBaseline = nil
     context = Conversation()
     turns = []
     expiry = .distantPast
   }
   func reset() {
+    clientBuild = nil
     revoke()
     diagnostics = false
     morning = false
@@ -81,6 +97,7 @@ import SwiftUI
     proposed = nil
   }
   func update(now: Date = Date()) {
+    if handoff && (now >= shareUntil || now < shareUntil.addingTimeInterval(-300)) { handoff = false }
     if fileExpiry <= now && (incoming != nil || outgoing != nil || receiveID != nil) {
       discardFiles()
     }
@@ -141,8 +158,8 @@ import SwiftUI
   }
   // Only publish canonical topics and locally generated aggregate answers.
   func question(_ raw: String, model: Dashboard, fromPhone: Bool) -> String? {
-    guard handoff else { return nil }
     update()
+    guard handoff else { return nil }
     var next = context
     let resolved = next.resolve(raw)
     let topic = next.topic
@@ -175,13 +192,14 @@ import SwiftUI
     default: return nil
     }
     context = next
-    expiry = Date().addingTimeInterval(300)
+    expiry = min(shareUntil,Date().addingTimeInterval(300))
     turns = Array(
       (turns + [(fromPhone ? "Pocket" : "Mac") + " · " + canonical + "\n" + answer]).suffix(4))
     return resolved
   }
   func handle(_ req: PocketRequest, model: Dashboard) async -> String {
     switch req.kind {
+    case .reviewCard: return "Authenticate in Pocket to request a current review."
     case .fetch: return "Check the transfer on Mac."
     case .diagnose:
       guard diagnostics, !CareMonitor.isHidden, model.controls.allowed(.pocket),
@@ -289,7 +307,7 @@ struct PocketControls: View {
   @State private var confirm = false
   var body: some View {
     PocketExchange(model: model, session: session, controls: model.controls)
-    Toggle("Share aggregate assistant topics for five minutes", isOn: $session.handoff)
+    Toggle("Share aggregate assistant topics and review counts for five minutes", isOn: $session.handoff)
     Toggle("Accept today’s step and exercise totals in Briefing", isOn: $session.acceptHealth)
     if let key = session.proposed {
       Text("Compare this fingerprint in Pocket before trusting it.").foregroundStyle(gold)
@@ -361,6 +379,8 @@ struct PocketControls: View {
 }
 
 struct HandoffStrip: View {
+  @ObservedObject var model:Dashboard
+  @ObservedObject var hub:Communications
   @ObservedObject var session: PocketSession
   var body: some View {
     if let h = session.wellness, h.valid {
@@ -370,6 +390,11 @@ struct HandoffStrip: View {
       Panel("Pocket  /  Shared briefing") {
         Text("Only aggregate system topics sync. Last four answers · five minutes.")
           .foregroundStyle(steel)
+        if let before = session.reviewBaseline {
+          let changes = PocketSession.changes(since:before,current:model.reviewCounts())
+          Text(changes.isEmpty ? "No count changes since Pocket review." : "Since Pocket review · — means unavailable")
+          Lines(changes)
+        }
         Lines(session.turns)
         Button("Clear shared context") { session.clear() }
       }

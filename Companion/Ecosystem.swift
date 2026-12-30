@@ -110,7 +110,9 @@ extension Pocket {
     healthTotals = nil
     alerts = false
   }
-  func submit(_ request: PocketRequest) {
+  func submit(_ input: PocketRequest) {
+    var request = input
+    request.clientBuild = 11
     guard !busy, paired, let data = try? request.packet() else {
       result = "Busy or request too long. Refresh and retry."
       return

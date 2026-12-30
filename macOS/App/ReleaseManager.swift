@@ -5,6 +5,23 @@ import UniformTypeIdentifiers
 struct ReleaseStamp: Codable, Equatable {
   let path, version, digest: String
   let build: Int
+  // A reverse exchange needs to stage one more copy of the previous app.
+  static func rollbackBytes(_ app:URL) throws -> Int64 {
+    let fm = FileManager.default
+    let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .fileAllocatedSizeKey]
+    var failed = false
+    guard let entries = fm.enumerator(at:app,includingPropertiesForKeys:Array(keys),
+      errorHandler:{ _,_ in failed = true; return false }) else { throw CocoaError(.fileReadUnknown) }
+    var bytes:Int64 = 0
+    for case let url as URL in entries {
+      let values = try url.resourceValues(forKeys:keys)
+      if values.isRegularFile == true {
+        bytes += Int64(max(values.fileSize ?? 0,values.fileAllocatedSize ?? 0))
+      }
+    }
+    guard !failed, bytes > 0 else {throw CocoaError(.fileReadUnknown)}
+    return bytes
+  }
   static func validPin(_ value: String) -> Bool {
     value.utf8.count == 64
       && value.utf8.allSatisfy {
@@ -95,6 +112,12 @@ extension ControlRoom {
           try fm.createDirectory(
             at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
           guard DeepClean.direct(parent) else { throw CocoaError(.fileWriteNoPermission) }
+          let reserve = try ReleaseStamp.rollbackBytes(Bundle.main.bundleURL)
+          let incoming = try ReleaseStamp.rollbackBytes(URL(fileURLWithPath:candidate.path))
+          let available = try fm.attributesOfFileSystem(forPath:parent.path)[.systemFreeSize] as? NSNumber
+          guard let available, available.int64Value >= reserve + incoming else {
+            throw CocoaError(.fileWriteOutOfSpace)
+          }
           let next = parent.appendingPathComponent(UUID().uuidString + ".app")
           try fm.copyItem(at: URL(fileURLWithPath: candidate.path), to: next)
           let check = try ReleaseStamp.inspect(next)
@@ -131,6 +154,8 @@ extension ControlRoom {
           throw error
         }
         NSApp.terminate(nil)
+      } catch CocoaError.fileWriteOutOfSpace {
+        releaseStatus = "Insufficient free space to stage this app and preserve room for rollback."
       } catch { releaseStatus = "Could not stage the update. The installed app was left in place." }
     }
   }
@@ -157,6 +182,7 @@ struct ReleasePanel: View {
       if !digest.isEmpty && !ReleaseStamp.validPin(digest) {
         Text("Enter exactly 64 hexadecimal characters.").foregroundStyle(gold)
       }
+      Text("Before staging, Jobdeck checks free space for the new copy and one rollback copy.").foregroundStyle(steel)
       Text(center.releaseStatus).foregroundStyle(ice)
       if let offer = center.offered {
         Button("Install \(offer.version) and reopen") { pending = offer }

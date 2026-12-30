@@ -11,7 +11,7 @@ import secrets
 import unicodedata
 from zoneinfo import ZoneInfo
 
-from . import away
+from . import away, owner_facts
 from .policy import triage
 from .types import AssistantError, instant
 
@@ -279,6 +279,8 @@ def reply(rule, texts, *, group, prior):
     """Use only recent incoming text from one speaker. Never echo any of it."""
     if not texts or not eligible_text(rule, texts[-1], group=group):
         return None
+    if owner_facts.requested(texts[-1]):
+        return None
     value = normalize(texts[-1])
     when = availability(rule)
     intro = opening(rule, group=group) if prior == 0 else ""
@@ -290,7 +292,7 @@ def reply(rule, texts, *, group, prior):
         answer = JOKES[prior % len(JOKES)]
     elif ACTION.search(value):
         answer = "I can chat here, but I can’t take actions or make commitments. You can leave a note in this chat."
-    elif AVAILABILITY.search(value):
+    elif AVAILABILITY.search(value) or value == "time?":
         answer = when if normalize(when).rstrip(".") not in normalize(intro) else ""
     elif re.search(
         r"\b(who are you|are you (a )?(bot|real|human|ai)|is this (a )?(bot|ai|sassy))\b",
@@ -345,14 +347,14 @@ def reply(rule, texts, *, group, prior):
                 r"\b(bye|goodbye|good night|see you|later)\b", value
             ):
                 answer = "Take care 😊"
+            elif "?" in value:
+                return None
             elif prior and not re.fullmatch(
                 r"(ok|k|okay|cool|alright|sounds good|got it|lol|haha|👍|😂)[! .]*",
                 value,
             ):
                 answer = (
-                    "I’ll leave that one for a personal reply."
-                    if "?" in value
-                    else "Anything you’d like to add while you’re here?"
+                    "Anything you’d like to add while you’re here?"
                     if prior == 1
                     else ""
                 )
@@ -401,6 +403,11 @@ def visitors(worker, rule):
             body = opening(rule, group=turn["group"])
         else:
             body = reply(rule, texts, group=turn["group"], prior=turn["prior"])
+        if not opted_out and (
+            owner_facts.requested(" ".join(texts))
+            or (body and owner_facts.unresolved(body))
+        ):
+            continue
         if not body and not opted_out:
             continue
         nonce = secrets.token_hex(16)

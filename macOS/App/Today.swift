@@ -131,6 +131,11 @@ enum MailCounter {
 }
 
 @MainActor final class DayCenter: ObservableObject {
+  private(set) var fetched = [DaySource: Date]()
+  func fresh(_ source: DaySource, at date: Date = .now) -> Bool {
+    guard source.enabled, notes[source] == nil, let time = fetched[source] else { return false }
+    return (-5...180).contains(date.timeIntervalSince(time))
+  }
   @Published private(set) var plan: DayPlan?
   @Published private(set) var tomorrow: DayPlan?
   @Published private(set) var completedToday: Int?
@@ -184,6 +189,7 @@ enum MailCounter {
     notes[s] ?? (loading.contains(s) ? "Updating…" : "Connect " + s.rawValue)
   }
   func clear(_ s: DaySource) {
+    fetched[s] = nil
     switch s {
     case .calendar:
       plan = nil
@@ -278,6 +284,7 @@ enum MailCounter {
           guard let count, Date() < end else { throw MailCounter.Status.unavailable }
           due = count
         }
+        fetched[s] = Date()
         if connect { UserDefaults.standard.set(true, forKey: s.key) }
         now = Date()
       } catch MailCounter.Status.denied {
@@ -304,16 +311,16 @@ enum MailCounter {
     return "I can’t reach \(source.rawValue) right now."
   }
   var calendarAnswer: String {
-    guard let plan else { return missing(.calendar) }
+    guard fresh(.calendar), let plan else { return missing(.calendar) }
     return plan.briefing(now)
   }
   var mailAnswer: String {
-    guard let unread else { return missing(.inbox) }
+    guard fresh(.inbox), let unread else { return missing(.inbox) }
     if unread == 0 { return "You’re all caught up in Apple Mail." }
     return "You have \(unread) unread \(unread == 1 ? "message" : "messages") in Apple Mail."
   }
   var reminderAnswer: String {
-    guard let due else { return missing(.reminders) }
+    guard fresh(.reminders), let due else { return missing(.reminders) }
     if due == 0 { return "You have no reminders due today or overdue." }
     return "You have \(due) \(due == 1 ? "reminder" : "reminders") due today or overdue."
   }

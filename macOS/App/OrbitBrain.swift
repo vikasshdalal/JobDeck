@@ -148,14 +148,9 @@ import Foundation
           "forecast", .info, .storage, "DISK TREND", pulse.book.freePrediction,
           "Based on observed free space over the last week, assuming the same pace."))
     }
-    if learner.learning, learner.issue == nil, let report = learner.report, report.actionTests > 0,
-      let accuracy = report.actionTop
-    {
-      extra.append(
-        .init(
-          "learning", .info, .learning, "LOCAL AI",
-          "\(Int(accuracy.rounded()))% next-action accuracy",
-          "\(report.actionTests.formatted()) predictions checked   ·   Shadow mode only"))
+    let waits = accounts.compactMap(\.needsOwner)
+    if waits.count == 2, waits.reduce(0,+) > 0 {
+      extra.append(.init("review",.review,.wa,"PRIVATE HANDOFF","\(waits.reduce(0,+)) conversations need you","Unlock the review card in Pocket or check WhatsApp triage."))
     }
     data.signals = OrbitSignal.ordered(extra + data.signals)
     return data

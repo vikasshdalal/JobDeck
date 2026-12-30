@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
 import fcntl
-from . import local_vision
+from . import local_vision, owner_facts
 import re
 import secrets
 from zoneinfo import ZoneInfo
@@ -95,6 +95,7 @@ def validate_live_candidate(candidate, context):
         else candidate,
         context,
     )
+    owner_facts.check_answer(candidate.text, context)
     if candidate.intent == "invite":
         if context.memory.get("assistant_mode"):
             raise AssistantError("assistant_cannot_issue_personal_invitation")
@@ -183,6 +184,7 @@ class LiveWorker:
             event for event in events if event["kind"] == "live_send_reserved"
         ]
         result["authorship_review_target"] = None
+        result["fact_wait"] = None
         result["recovered_block"] = 0
         baselines = {}
         for event in events:
@@ -270,6 +272,8 @@ class LiveWorker:
                 result["generations"].append(event)
             elif kind == "live_incoming_owner_review":
                 result["processed"].add(p["reply_to"])
+                if p.get("reason") == "missing_owner_fact":
+                    result["fact_wait"] = p.get("wait_for") or p["reply_to"]
                 if p.get("reason") == "contact_requested_personal_reply":
                     result["authorship_review_target"] = p["reply_to"]
             elif kind in {"live_authorship_question_skipped", "live_away_skipped"}:
@@ -277,6 +281,9 @@ class LiveWorker:
             elif kind == "live_send_reserved":
                 result["reserved"].add(p["nonce"])
             elif kind == "live_send_verified":
+                # Also protect a conversation whose last automated reply used an old template.
+                if p.get("message_id") and owner_facts.prior_template(p.get("text")):
+                    result["fact_wait"] = p["message_id"]
                 result["reserved"].discard(p["nonce"])
                 result["processed"].add(p["reply_to"])
                 result["sends"].append(event)
@@ -292,6 +299,41 @@ class LiveWorker:
                 result["failure_until"] = p["until"]
                 result["failure_target"] = p.get("reply_to")
         return result
+
+    def _waiting_for_owner(self, cid, state):
+        anchor = state.get("fact_wait")
+        if not anchor:
+            return False
+        sources = owner_facts.sources(self.store.events(cid))
+        after = False
+        for row in self.archive.ordered(cid):
+            if row["source_message_id"] == anchor:
+                after = True
+            elif after and row.get("message_timestamp"):
+                if owner_facts.manual(row, *sources):
+                    return False
+                if (
+                    row.get("direction") == "outgoing"
+                    and row.get("kind") == "audio"
+                    and row.get("source") == "whatsapp_headless_bridge"
+                    and row["source_message_id"] not in sources[0]
+                ):
+                    return False
+        return True
+
+    def _owner_needed(self, cid, target, *, checkin=None, rehearsal=False):
+        if not rehearsal:
+            anchor = checkin["last_message_id"] if checkin else target["id"]
+            self.store.append(
+                cid,
+                "live_incoming_owner_review",
+                {
+                    "reason": "missing_owner_fact",
+                    "reply_to": target["id"],
+                    "wait_for": anchor,
+                },
+            )
+        return {"status": "needs_owner", "reason": "missing_owner_fact"}
 
     def context(
         self,
@@ -434,6 +476,12 @@ class LiveWorker:
                 if fact.get("source_ids") and set(fact["source_ids"]) <= visible
             ]
         events = self.store.events(identity.contact_id)
+        sources = owner_facts.sources(events)
+        for message in history:
+            if owner_facts.manual(
+                records[message["id"]], *sources
+            ) and owner_facts.current(records[message["id"]], self.clock()):
+                message["owner_source"] = True
         profile = preferences(events, self.contact_limit)
         learn_style = profile["learn_style"] and not assistant_mode
         if assistant_mode:
@@ -528,6 +576,7 @@ Leave irrelevant alternatives empty, including when the question is unrelated.
 Do not assume who is pictured or infer their feelings. For sensitive or risky
 requests use visual_review with empty text. Keep authorship and safety rules.
 """
+        instructions += owner_facts.RULE
         data = {
             "contact_id": identity.contact_id,
             "account": identity.account,
@@ -720,6 +769,8 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                 "status": "no_new_unanswered_message",
                 "reason": "capture_recovered_waiting_for_new_input",
             }
+        if self._waiting_for_owner(cid, state):
+            return {"status": "needs_owner", "reason": "missing_owner_fact"}
         meaningful = [
             m
             for m in snapshot["messages"]
@@ -874,6 +925,17 @@ requests use visual_review with empty text. Keep authorship and safety rules.
             0
         ) <= now - sent_at < timedelta(seconds=2):
             return {"status": "collecting_messages"}
+        topics = owner_facts.requested(turn_text)
+        if topics:
+            sources = owner_facts.sources(self.store.events(cid))
+            statements = [
+                {"text": row["text"], "owner_source": True}
+                for row in self.archive.ordered(cid)
+                if owner_facts.manual(row, *sources)
+                and owner_facts.current(row, self.clock())
+            ]
+            if any(not owner_facts.evidence(statements, topic) for topic in topics):
+                return self._owner_needed(cid, target, rehearsal=rehearsal)
         rule = away.active(self, cid)
         followup_rule = None
         if rule:
@@ -1492,6 +1554,8 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                 assistant_intro.INTRODUCTION,
                 "reply",
             )
+        except owner_facts.MissingOwnerFact:
+            return self._owner_needed(cid, target, checkin=checkin)
         except (AuthorshipReview, VisualReview) as review:
             self.store.append(
                 cid,
@@ -1599,6 +1663,15 @@ requests use visual_review with empty text. Keep authorship and safety rules.
         followup_rule=None,
     ):
         cid = identity.contact_id
+        if not away_rule and not still_current and not introduced:
+            try:
+                owner_facts.check_answer(candidate.text, context)
+            except owner_facts.MissingOwnerFact:
+                return self._owner_needed(cid, target, checkin=checkin)
+        if owner_facts.unresolved(candidate.text):
+            return self._owner_needed(cid, target, checkin=checkin)
+        if self._waiting_for_owner(cid, state):
+            return {"status": "needs_owner", "reason": "missing_owner_fact"}
         if not self.ready() or self.store.controls()["paused"]:
             return {"status": "paused_or_transport_unavailable_before_send"}
         if checkin and (
@@ -1634,6 +1707,8 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                     if not away.prior_notices(self, identity, fresh, followup_rule):
                         return False
                 elif current_away and still_current is None:
+                    return False
+                if fresh.get("fact_wait") != state.get("fact_wait"):
                     return False
                 if still_current and not still_current():
                     return False

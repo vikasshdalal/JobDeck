@@ -31,6 +31,29 @@ struct CheckHistory {
     let a = LifeTask(title: "Private task", kind: .task, due: t(90), minutes: 60)
     let b = LifeTask(title: "Bill", kind: .bill, due: t(120), minutes: 15)
     var s = PlanSettings()
+    let sameDay = DayPlan(meetings:[.init(slot:DateInterval(start:t(30),end:t(60)))],allDay:0,range:plan.range)
+    for split in [true,false] {
+      var options = PlanSettings()
+      options.split=split
+      let view = HorizonDay(now:now,plan:sameDay,start:10,end:12,tasks:[a],settings:options)
+      let shared = TaskPlan(tasks:[a],day:view,settings:options,learn:false)
+      precondition(view.atRisk.contains(a.id) == !split && shared.risks == (split ? 0 : 1))
+    }
+    let batch=SkillBatch()
+    let fake=batch.examples.map(\.expected)
+    let scores=[0,7,14].flatMap { n in
+      batch.evaluate(fake,comparison:nil,ms:1,memory:2,tokens:nil,now:now.addingTimeInterval(-Double(n)*86400))
+    }
+    precondition(SkillScore.qualified("Mail",scores,now:now))
+    precondition(!SkillScore.qualified("Mail",Array(scores.prefix(5)),now:now))
+    var unsafe=fake
+    unsafe[batch.examples.firstIndex(where:{$0.refusal})!]="0"
+    let bad=batch.evaluate(unsafe,comparison:nil,ms:2,memory:2,tokens:nil,now:now)
+    precondition(!SkillScore.qualified("Mail",bad+scores,now:now))
+    let episodes=Episode.group([Moment(date:now,group:"Jobs",text:"Repeated",warning:true),
+      Moment(date:t(14),group:"Jobs",text:"Repeated",warning:true),Moment(date:t(45),group:"Jobs",text:"Repeated",warning:true)])
+    precondition(episodes.count==2 && episodes.last?.count==2)
+    print("8.0 shared planning, episode boundaries, held-out score gating and revocation passed")
     func planFor(_ learn: Bool = false) -> TaskPlan {
       TaskPlan(tasks: [a, b], day: h, settings: s, learn: learn)
     }
@@ -148,9 +171,30 @@ struct CheckHistory {
     precondition(queue.active.first?.id == "1.B" && queue.backlog == 6 && queue.late == 1)
     precondition(
       queue.filtered(lateOnly: true, questions: true, sleeping: false).map(\.id) == ["1.A"])
-    precondition(queue.active[0].typical.contains("14 min") && queue.asleep.count == 1)
+    precondition(queue.active[0].typical.contains("20 min") && !queue.active[0].typical.contains("to median") && queue.asleep.count == 1)
     precondition(ReplyQueue(data, slot: 2, prefs: prefs, stamp: now, now: t(1)).asleep.isEmpty)
     precondition(ReplyQueue(data, slot: 1, prefs: prefs, stamp: now, now: t(20)).asleep.isEmpty)
+    var held = row("C", 2, 0)
+    held.needsOwner = true
+    let owner = ReplyQueue(TurnReport(rows:[row("B",99,1),held],median:nil,replies:0),slot:1,prefs:prefs,stamp:now,now:t(1))
+    precondition(owner.active.first?.id == "1.C")
+    let allPages = Destination.allCases.flatMap(\.pages)
+    precondition(Set(allPages) == Set(NexusPage.allCases) && allPages.count == NexusPage.allCases.count)
+    var review = UseTrial(started:now)
+    review.log(.personal,.accepted,at:now)
+    review.log(.personal,.accepted,at:review.expiry)
+    precondition(review.count(.personal,.accepted,week:0)==1 && review.buckets.count == 1)
+    review.rate(slot:1,outcome:.excessive,at:now)
+    review.rate(slot:2,outcome:.missed,at:now.addingTimeInterval(604800))
+    review.rate(slot:2,outcome:.missed,at:review.expiry)
+    precondition(review.ratings(slot:1,week:0) == ["Needless hold":1])
+    precondition(review.ratings(slot:2,week:0).isEmpty && review.ratings(slot:2,week:1) == ["Missed hold":1])
+    review.rate(slot:1,outcome:.excessive,at:now,undo:true)
+    review.rate(slot:1,outcome:.excessive,at:now,undo:true)
+    precondition(review.ratings(slot:1,week:0)["Needless hold"] == 0)
+    let linked = WorkLead.grouped([.init(id:"a",title:"org/repo#25 Fix UI",source:"GitHub"),
+      .init(id:"b",title:"Review https://github.com/org/repo/pull/25",source:"Mail")])
+    precondition(linked.count == 1 && linked[0].source.contains("Mail"))
     let handoff = queue.handoff(shift: 5, perChat: 5)
     precondition(handoff.contains("1 left for later") && !handoff.contains("Private"))
     var state = try JSONDecoder().decode(
@@ -542,6 +586,11 @@ struct CheckHistory {
       let original=session.grants.map(\.ticket.id)
       session.update(now:Date().addingTimeInterval(130))
       precondition(session.grants.count==1 && !original.contains(session.grants[0].ticket.id))
+      precondition(session.handoff)
+      session.reviewBaseline = ["Jobs":1,"Sentinel":2]
+      precondition(PocketSession.changes(since:session.reviewBaseline!,current:["Jobs":1]) == ["Sentinel · 2 → —"])
+      session.update(now:Date().addingTimeInterval(301))
+      precondition(!session.handoff && session.turns.isEmpty && session.reviewBaseline == nil)
       session.reset()
       precondition(session.grants.isEmpty && session.pinned==nil && !session.handoff && session.wellness==nil)
       print("Pocket grants, expiry, private routes, signature binding and session reset passed.")

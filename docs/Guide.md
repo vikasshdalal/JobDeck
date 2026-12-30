@@ -1,5 +1,7 @@
 # Using Jobdeck
 
+[Jobdeck 8.0 workflows, compatibility and safeguards](Release8.md)
+
 [Connected tools and approved workflows](Connected.md) · Pocket 7.0 and Mac workflow setup
 
 [Life planning, conversation radar and weekly review](Life.md) · Setup, data boundaries and all 19 additions in 6.9.
@@ -42,7 +44,7 @@ Open **⌘K → Briefing → Planning and focus commands** for examples. Type a 
 | V32 | Please pause my focus | Pause the active timer with a new count-only bookmark. Clear any previous bookmark first. |
 | V33 | Resume focus | Review resuming the remaining time and clearing the bookmark. If it does not fit, review Horizon. |
 | V34 | Return briefing | Compare available counts with the bookmark. The private note stays off voice. |
-| V35 | Deadlines at risk | Hear Horizon’s uninterrupted deadline estimate. The planner can differ when tasks are split or deferred. |
+| V35 | Deadlines at risk | Hear the shared plan’s deadline estimate with your chosen split and deferral settings. |
 | V36 | Mac workload | Check present resource readings before a heavy task. |
 | V37 | WhatsApp pace | Hear current account totals and estimates when available. |
 
@@ -86,7 +88,7 @@ In **Nexus → WhatsApp**, choose the account and **Triage → Analyze 30 days**
 | --- | --- |
 | W26, W27 | Set a 15–1440 minute wait target per account. Filter overdue chats measured from the first unanswered incoming message. |
 | W28, W29 | Filter likely questions. Compare the total message backlog and chat count, including snoozed chats. |
-| W30 | Compare the current wait with the contact’s median from at least three observed replies. This estimate cannot predict an actual reply. |
+| W30 | Compare the current wait with the contact’s median from at least three observed replies. Review sample size and elapsed wait. The historical countdown has been retired. |
 | W31 | Choose batches of 1–20 and page through the filtered list. **Review** opens the selected chat. |
 | W32 | Snooze for 15, 60 or 240 minutes. **Snoozed** shows hidden chats and lets you wake one early. Snoozing also hides new activity from that contact during the interval. |
 | W33 | Prioritize contacts within the account. Reset priority and snoozes separately for each account. |
@@ -107,7 +109,7 @@ Open **Nexus → Horizon** or press **⇧⌘J**. Choose your working hours in **
 | F4 · Focus countdown | Start a quiet session to see remaining time on the dial. This shares the Life timer and silences routine Jobdeck notices and speech. Meeting and travel alerts retain their existing settings. Check conflicts before using **Start anyway**. |
 | F5 · Interruption bookmark | Enter an optional note of up to 180 characters. **Pause & bookmark** holds the remaining time. Outside focus, use **Bookmark now** to record the current counts. One bookmark is kept in memory until cleared, resumed or Jobdeck quits. |
 | F6 · Return briefing | Compare counts since the bookmark. A dash means a reading was unavailable. Upcoming meetings fall as time passes. Combined attempts require two fresh, active accounts and can reset at local midnight. Resume the paused time or clear the bookmark. |
-| F7 · Deadline radar | Manage tasks in Life. The radar lists overdue items separately and considers remaining tasks due today in deadline order. Each needs one continuous opening before its deadline. This is an estimate that leaves overdue work unscheduled. |
+| F7 · Deadline radar | Manage tasks in Life. Check the shared schedule against deadlines with the current split, buffer, energy and time-budget settings. |
 | F8 · WhatsApp quota | Compare today's pace or comparable-day estimate with an hourly allowance after reserving attempts per account. The reserve changes this view only. Refresh for readings older than five minutes. Estimates use each account’s time zone and include no message content. |
 | F9 · Mac workload | Check CPU spikes and recent average, memory use, free storage and thermal conditions before heavy work. These rules give suggestions only. No process is stopped or file removed. |
 | F10 · Spoken recap | Select **Speak recap** to hear available totals and a workload suggestion using the Briefing voice. Review the text below. Speech stops within about a minute, when leaving Horizon or when the app loses focus. Quiet mode, privacy cover and active voice input suppress it. Titles, message text and bookmark notes are excluded. |
@@ -217,7 +219,7 @@ Clear library removes imported sources and suggestions. They also expire eight h
 
 ### Model comparison
 
-**Models (A17)** requires the [local Qwen runtime](Setup.md#local-ai). Run five fictional prompts and expand each result to inspect both answers. The ChatGPT answers are fixed examples supplied with this release. No request is made to ChatGPT. Both answers face the same checks for expected facts, explanation cues, omission of a fictional marker and concise wording. These small deterministic checks can miss mistakes. Review the text before drawing conclusions. Reset scores clears the last counts. The test never changes providers, trains on personal text or sends WhatsApp messages.
+**Shadow AI** uses [fictional skill challenges](Release8.md) with an optional API comparison. The fixed examples in diagnostics are regression fixtures. They do not qualify a skill or change the writer.
 
 ## Studio and context
 

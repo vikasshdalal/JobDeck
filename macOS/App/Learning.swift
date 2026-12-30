@@ -68,8 +68,9 @@ struct LearningReport: Decodable {
     guard !started else { return }
     started = true
     model.communications.controlEvent = { [weak self] kind in self?.record(kind) }
-    model.sentinel.event = { [weak self] kind in self?.record(kind) }
-    model.pulse.event = { [weak self] kind in self?.record(kind) }
+    model.sentinel.event = { [weak self] kind in if kind != "assessment" { self?.record(kind) } }
+    // Background observations belong to Pulse, never to the user decision stream.
+    model.pulse.event = nil
     Task {
       await update("/status", [:])
       try? await Task.sleep(for: .seconds(6))
@@ -94,6 +95,14 @@ struct LearningReport: Decodable {
     guard started && learning else { return }
     let key = epoch
     Task { if learning && key == epoch { await update("/action", ["event": name]) } }
+  }
+  struct Evaluation: Decodable {
+    let answers:[String]
+    let ms,memory:Int
+  }
+  func skillAnswers(_ batch:SkillBatch) async throws -> Evaluation {
+    let content=try await call("/challenges",["instruction":SkillBatch.instruction,"examples":batch.examples.map(\.question)])
+    return try JSONDecoder().decode(Evaluation.self,from:content)
   }
   func compareAnswers() async throws -> ModelTrial {
     let data=try await call("/comparison",[:])
@@ -223,7 +232,7 @@ struct LearningView: View {
       HStack {
         Image(systemName: "brain.head.profile").font(.largeTitle).foregroundStyle(ice)
         VStack(alignment: .leading) {
-          Button("Compare local answers with ChatGPT examples"){model.personal.tab = .models;model.open(.personal)}
+          Button("Evaluate read-only skills"){model.open(.lab)}
           Text("ChatGPT remains the WhatsApp writer").font(.title3.bold())
           Text(
             agent.report?.ready == true
@@ -236,12 +245,11 @@ struct LearningView: View {
       }
       if let error = agent.issue { Text(error).foregroundStyle(gold) }
       Values(items: [
-        ("Action patterns", "\(agent.report?.actions ?? 0)"),
+        ("Recorded categories · includes legacy events", "\(agent.report?.actions ?? 0)"),
         ("Rated helpful", "\(agent.report?.positive ?? 0)"),
         ("Rated unhelpful", "\(agent.report?.negative ?? 0)"),
       ])
-      Text("Next likely action · " + (agent.report?.next ?? "collecting transitions"))
-        .foregroundStyle(ice)
+
       Text(
         "Only action categories, timing buckets, recent activity counts and outcomes train the local predictor. No message text, identity, typed question, audio or command is saved by this agent. The Qwen weights stay fixed."
       ).foregroundStyle(steel)

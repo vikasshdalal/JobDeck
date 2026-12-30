@@ -87,6 +87,7 @@ struct OperationsView: View {
         Text("Waiting for local measurements.")
       }
     }
+    if b["health"] != nil || (b["cycles"] ?? 0) > 0 || (b["charge"] ?? 0) > 0 {
     Panel("Power  /  Battery intelligence") {
       Text(pulse.reading.battery)
       let samples = points.suffix(480).compactMap(\.plugged)
@@ -104,6 +105,7 @@ struct OperationsView: View {
           care.journal.incidents.filter { $0.group == "Power" }.prefix(3).map {
             $0.date.formatted() + " · " + $0.text
           }))
+    }
     }
     Panel("Internet quality  /  Local Wi-Fi") {
       let tests = points.suffix(480).filter { $0.loss != nil }

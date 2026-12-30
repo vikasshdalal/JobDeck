@@ -153,6 +153,7 @@ struct AccountHealth: Decodable {
   let ending, away: String
   let connected, verified, running, paused: Bool
   let latency: Int?
+  var needsOwner, beforeHolds, afterHolds, safeguards: Int?
   let usage: DailyUsage?
   var today: DailyUsage? { usage.flatMap { $0.current(at: Date()) ? $0 : nil } }
   var operational: Bool { connected && verified && running && !paused }
@@ -164,6 +165,7 @@ struct AccountHealth: Decodable {
   }
 }
 struct QueueHealth: Decodable {
+  var queueProtocol: Int?
   let armed, count: Int
   let enabled, paused: Bool
   let tick: Double?

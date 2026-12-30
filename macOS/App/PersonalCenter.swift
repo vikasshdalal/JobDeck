@@ -22,13 +22,14 @@ enum IntelligenceTab: String, CaseIterable {
   case sources = "Library"
   case screen = "Screen"
   case activity = "Routine"
-  case models = "Models"
+  case models = "Diagnostics"
 }
 
 struct LocalTravel {
   var destination: Date
   var travel: Int
   var buffer: Int
+  var fromCalendar = false
   var leave: Date { destination.addingTimeInterval(-60 * Double(travel + buffer)) }
   static func estimate(distance: Double, speed: Double) -> Int? {
     guard distance.isFinite, speed.isFinite, distance > 0, distance <= 3000, speed >= 1,
@@ -325,6 +326,10 @@ struct PersonalDigest {
           if lastPrep == matchKey { matches = Array(result.prefix(4)) }
         }
       }
+    }
+    if let trip, trip.fromCalendar, !(plan?.meetings.contains(where:{$0.slot.start == trip.destination}) ?? false) {
+      self.trip=nil
+      d.alert.append("Meeting changed or unavailable · confirm your route again.")
     }
     if let trip {
       if now > trip.destination {

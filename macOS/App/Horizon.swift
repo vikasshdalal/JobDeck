@@ -8,10 +8,10 @@ struct HorizonDay {
   let busy: [DateInterval]
   let gaps: [DateInterval]
   let deadlines: [LifeTask]
-  let atRisk: Set<UUID>
+  private(set) var atRisk = Set<UUID>()
   var known: Bool { plan != nil && window != nil }
 
-  init(now: Date, plan source: DayPlan?, start: Int, end: Int, tasks: [LifeTask]) {
+  init(now: Date, plan source: DayPlan?, start: Int, end: Int, tasks: [LifeTask], settings: PlanSettings? = nil, learn: Bool = false) {
     self.now = now
     let window = LifePlanner.window(now, start, end)
     self.window = window
@@ -26,25 +26,16 @@ struct HorizonDay {
     let pending = tasks.filter { $0.completed == nil && $0.due < tomorrow }
       .sorted { $0.due < $1.due }
     deadlines = pending
-    var remaining = slots
-    var risk = Set<UUID>()
-    for task in pending where task.due > now && plan != nil && window != nil {
-      let duration = Double(max(task.minutes, 1)) * 60
-      guard
-        let i = remaining.firstIndex(where: {
-          $0.start.addingTimeInterval(duration) <= min(task.due, $0.end)
-        })
-      else {
-        risk.insert(task.id)
-        continue
-      }
-      let slot = remaining.remove(at: i)
-      if slot.duration > duration {
-        remaining.insert(
-          DateInterval(start: slot.start.addingTimeInterval(duration), end: slot.end), at: i)
-      }
+    var options = settings ?? PlanSettings()
+    if settings == nil {
+      // Legacy uninterrupted projections for callers without planner preferences.
+      options.split = false
+      options.buffer = 0
+      options.strategy = .deadline
+      options.budget = 720
     }
-    atRisk = risk
+    let shared = TaskPlan(tasks: settings == nil ? pending.filter { $0.due > now } : tasks, day:self, settings:options,learn:learn)
+    atRisk = Set(shared.items.filter { $0.risk && $0.task.due > now }.map(\.id))
   }
   static func open(_ now: Date, _ window: DateInterval?, _ busy: [DateInterval]?) -> [DateInterval]
   {

@@ -128,44 +128,9 @@ struct Nexus: View {
   }
   var body: some View {
     HStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 8) {
-        Button {
-          model.navigate(.overview)
-        } label: {
-          Label("Overview", systemImage: "chevron.left")
-        }.buttonStyle(ControlStyle(tint: ice))
-        Text("N E X U S").font(.system(size: 19, weight: .semibold, design: .rounded)).padding(
-          .vertical, 8)
-        ScrollView {
-          VStack(spacing: 4) {
-            ForEach(NexusPage.allCases, id: \.self) { p in
-              Button {
-                model.panel = p
-              } label: {
-                HStack {
-                  Image(systemName: p.symbol).frame(width: 20)
-                  Text(p.rawValue)
-                  Spacer()
-                }.padding(10).contentShape(Rectangle()).background(
-                  model.panel == p ? ice.opacity(0.12) : .clear,
-                  in: RoundedRectangle(cornerRadius: 9))
-              }.buttonStyle(.plain).foregroundStyle(
-                model.panel == p ? ice : Color.white.opacity(0.84))
-            }
-          }
-        }
-      }.padding(18).padding(.top, 22).frame(width: 205).background(deck.opacity(0.68))
-      VStack(alignment: .leading, spacing: 14) {
-        HStack {
-          Label(model.panel.rawValue, systemImage: model.panel.symbol).font(
-            .system(size: 25, weight: .semibold, design: .rounded))
-          Spacer()
-          Button("Sentinel") { model.area = .security }
-          Button("WhatsApp controls") {
-            hub.open(.overview)
-            model.area = .whatsapp
-          }
-        }.buttonStyle(ControlStyle(tint: ice))
+      ReviewNavigation(model:model,controls:model.controls)
+      VStack(alignment:.leading,spacing:14) {
+        ReviewHeader(model:model,hub:hub,controls:model.controls,host:pulse.phone)
         if let problem = pulse.problem { Text(problem).foregroundStyle(gold) }
         ScrollViewReader { proxy in
           ScrollView {
@@ -210,7 +175,9 @@ struct Nexus: View {
     case .analysis: MachineLab(center:model.controls,model:model,care:model.care,pulse:pulse)
     case .clean: CleanRoom(center:model.controls,pulse:pulse)
     case .privacy: PrivacyDesk(center:model.controls,model:model,monitor:monitor,phone:pulse.phone)
-    case .rules: RuleBook(center:model.controls,model:model)
+    case .rules:
+      ValueReview(controls:model.controls)
+      RuleBook(center:model.controls,model:model)
     case .learning: LearningView(agent: model.learner, model: model)
     case .personal: IntelligenceView(model:model,center:model.personal,day:model.day,agent:model.learner)
     case .studio: Studio(model: model, desk: model.desk)
@@ -226,8 +193,13 @@ struct Nexus: View {
     case .security: security
     case .remedy: remediation
     case .network: network
-    case .wa: ConversationStats(model: model, pulse: pulse, hub: hub)
-    case .phone: PairPanel(host: pulse.phone)
+    case .wa:
+      AccountRatings(controls:model.controls)
+      ComponentReview(hub:hub,host:pulse.phone,session:pulse.phone.session)
+      ConversationStats(model: model, pulse: pulse, hub: hub)
+    case .phone:
+      ComponentReview(hub:hub,host:pulse.phone,session:pulse.phone.session)
+      PairPanel(host: pulse.phone)
     }
   }
   var briefing: some View {
@@ -235,7 +207,15 @@ struct Nexus: View {
     return Group {
       CommandStrip(model: model, day: model.day, pulse: pulse, monitor: monitor)
       Ask(model: model, voice: pulse.voice, agent: model.learner, reply: model.reply)
-      HandoffStrip(session:pulse.phone.session)
+      ForEach((model.controls.state.promoted ?? []).sorted(),id:\.self){ name in
+        if SkillScore.qualified(name,model.controls.state.skills ?? [],now:.now) {
+          Button("Local · " + name) {
+            let command = ["Mail":"unread mail","Jobs":"how many jobs","Travel":"when should i leave","Quota":"whatsapp quota"][name]
+            if let command { Task {await model.learner.classify(command,model:model)} }
+          }
+        }
+      }
+      HandoffStrip(model:model,hub:hub,session:pulse.phone.session)
       DailyStrip(model:model,center:model.personal)
       DayPanel(day: model.day)
       Panel("Daily briefing  /  " + Date().formatted(date: .long, time: .omitted)) {
@@ -268,6 +248,7 @@ struct Nexus: View {
         && (filter == "All" || $0.group == filter)
     }
     return Group {
+      Panel("Incident replay  /  History") { IncidentReplay(model:model,pulse:pulse,care:model.care) }
       TimeTunnel(model:model,events:all)
       HStack {
         Picker("Period", selection: $range) {

@@ -58,6 +58,7 @@ struct PhoneSummary: Codable {
   var routineDate: Date? = nil
   var access: PocketAccess? = nil
   var download: PocketFile? = nil
+  var reviewCard: String? = nil
 }
 
 enum PairStore {
@@ -114,9 +115,10 @@ struct PocketHealth {
 
 struct PocketRequest: Codable {
   enum Kind: String, Codable {
-    case enroll, approve, decline, ask, clear, wellness, diagnose, fetch
+    case enroll, approve, decline, ask, clear, wellness, diagnose, fetch, reviewCard
   }
   var kind: Kind
+  var clientBuild: Int? = nil
   var id: UUID?
   var bytes: Data?
   var text: String?
@@ -161,6 +163,7 @@ struct PocketTicket: Identifiable, Codable, Equatable {
   }
 }
 struct PocketAccess: Codable {
+  var macProtocol: Int? = nil
   var tickets = [PocketTicket]()
   var enrolled: String?
   var handoff = false

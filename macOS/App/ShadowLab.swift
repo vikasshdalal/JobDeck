@@ -221,7 +221,8 @@ struct ShadowLab: View {
     }.onDisappear { key = "" }.onChange(of: center.allowed(.cloud)) {
       if !center.allowed(.cloud) { key = "" }
     }
-    Panel("Graduation  /  Per capability") {
+    SkillPanel(center:center,key:$key)
+    Panel("Routing only  /  Per capability") {
       Text(
         "A local pass needs six correct classifications, no false positives and every unsupported example rejected. A paired pass also requires a live reference run. Scores measure routing only. No provider changes."
       )

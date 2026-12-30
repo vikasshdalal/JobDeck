@@ -84,7 +84,8 @@ class LearningTests(TestCase):
                 call("/action", event="job")
                 call("/action", event="pin")
             report = call("/action", event="job", text="secret")
-            self.assertEqual(report["next"], "pin")
+            self.assertIsNone(report["next"])
+            self.assertEqual(report["actionTests"], 0)
             self.assertEqual([r["review"] for r in report["accounts"]], [30, 0])
             path = root / "policy.json"
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)

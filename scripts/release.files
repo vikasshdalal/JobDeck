@@ -42,6 +42,7 @@ Integrations/WhatsAppConversationAssistant/conversation_assistant/live_cli.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/live_service.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/live_worker.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/local_vision.py
+Integrations/WhatsAppConversationAssistant/conversation_assistant/owner_facts.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/policy.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/relink.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/reply_preferences.py
@@ -83,6 +84,7 @@ docs/Guide.md
 docs/Life.md
 docs/Operations.md
 docs/Pocket.md
+docs/Release8.md
 docs/Setup.md
 docs/VoiceDisplays.md
 docs/WhatsApp.md
@@ -156,6 +158,7 @@ macOS/App/OperationsView.swift
 macOS/App/Orbit.swift
 macOS/App/OrbitBrain.swift
 macOS/App/OrbitGestures.swift
+macOS/App/OrbitReview.swift
 macOS/App/OrbitSignals.swift
 macOS/App/PermissionPanel.swift
 macOS/App/PersonalCenter.swift
@@ -171,6 +174,7 @@ macOS/App/Readout.swift
 macOS/App/Redaction.swift
 macOS/App/ReleaseManager.swift
 macOS/App/ReplyQueue.swift
+macOS/App/ReviewCenter.swift
 macOS/App/ReviewEvidence.swift
 macOS/App/Routine.swift
 macOS/App/Sentinel.swift
@@ -178,6 +182,7 @@ macOS/App/SentinelMonitor.swift
 macOS/App/SentinelReviews.swift
 macOS/App/ShadowLab.swift
 macOS/App/ShieldView.swift
+macOS/App/SkillReview.swift
 macOS/App/Studio.swift
 macOS/App/TaskPlanner.swift
 macOS/App/Telemetry.swift
@@ -186,6 +191,7 @@ macOS/App/Today.swift
 macOS/App/Voice.swift
 macOS/App/WhatsApp.swift
 macOS/App/Widget.swift
+macOS/App/WorkInbox.swift
 macOS/App/Workflow.swift
 macOS/App/WorkspaceSummary.swift
 macOS/Exchange.swift
@@ -234,6 +240,7 @@ tests/test_nexus.py
 tests/test_operations.py
 tests/test_overview_usage.py
 tests/test_portable.py
+tests/test_release8.py
 tests/test_sentinel.py
 tests/test_startup.py
 tests/test_strategy.py

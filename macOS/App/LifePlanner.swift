@@ -14,6 +14,7 @@ struct LifeTask: Codable, Identifiable {
   var due: Date
   var minutes: Int
   var completed: Date?
+  var sourceToken: String? = nil
 }
 
 enum LifePlanner {

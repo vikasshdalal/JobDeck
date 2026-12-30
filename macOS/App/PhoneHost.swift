@@ -248,6 +248,26 @@ import SwiftUI
             return
           }
           self.last = Date()
+          self.session.clientBuild = req.clientBuild
+          if req.kind == .reviewCard {
+            self.session.update()
+            guard self.session.handoff, model.controls.allowed(.pocket), !CareMonitor.isHidden else {
+              conn.cancel()
+              return
+            }
+            var snapshot = model.snapshot(nil)
+            let totals = model.reviewCounts()
+            self.session.reviewBaseline = totals
+            let counts = (1...2).map { slot -> String in
+              let key = "Account \(slot) waiting for you"
+              return key + " · " + (totals[key].map(String.init) ?? "unavailable")
+            }
+            let plan = self.session.morning ? "\n" + model.makePlan(model.horizon(at:.now)).brief : ""
+            snapshot.reviewCard = (counts + ["Job issues · " + (snapshot.issues.map(String.init) ?? "—"),
+              "Sentinel priorities · " + (snapshot.priority.map(String.init) ?? "—")]).joined(separator:"\n") + plan
+            self.respond(conn,(try? JSONEncoder().encode(snapshot)) ?? Data()) {}
+            return
+          }
           if req.kind == .fetch, let file = self.session.outgoing, req.id == file.id,
             self.session.fileExpiry > Date(), model.controls.allowed(.handoffFiles),
             !CareMonitor.isHidden
@@ -282,6 +302,19 @@ import SwiftUI
 }
 
 extension Dashboard {
+  func reviewCounts(now: Date = Date()) -> [String:Int] {
+    var totals = [String:Int]()
+    if refreshed.map({(0..<120).contains(now.timeIntervalSince($0))}) == true, warning == nil {
+      totals["Job issues"] = active.filter(\.issue).count
+    }
+    if !sentinel.stale && !sentinel.state.paused { totals["Sentinel priorities"] = sentinel.priorities }
+    if (0..<120).contains(now.timeIntervalSince(communications.lastCheck)) {
+      for slot in 1...2 where communications.errors[slot] == nil {
+        totals["Account \(slot) waiting for you"] = communications.account[slot]?.needsOwner
+      }
+    }
+    return totals
+  }
   func snapshot(_ result: String?) -> PhoneSummary {
     let m = pulse.reading
     let current = refreshed.map { Date().timeIntervalSince($0) < 120 } == true && warning == nil
@@ -296,6 +329,7 @@ extension Dashboard {
         ($0.paused ? "Paused" : $0.enabled ? "Enabled" : "Disabled") + " · \($0.armed) armed"
       } ?? "Unavailable"
     var sharing = pulse.phone.enabled ? pulse.phone.session.access() : nil
+    sharing?.macProtocol = 8
     if pulse.phone.session.morning { sharing?.briefing = pulse.phone.session.brief(self) }
     return PhoneSummary(
       running: current ? active.filter(\.running).count : nil,

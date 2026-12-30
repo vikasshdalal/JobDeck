@@ -7,6 +7,9 @@ struct PlanSettings: Codable {
     case deadline = "Earliest due"
     case short = "Quick wins"
   }
+  var assumptions: String {
+    "\(strategy.rawValue) · \(split ? "split blocks" : "uninterrupted") · \(budget) min budget · \(buffer) min buffer · energy \(energy)/3 · Mac local time"
+  }
   var strategy = Strategy.priority
   var budget = 120, buffer = 5, energy = 3
   var split = true
@@ -121,7 +124,7 @@ struct TaskPlan {
       list[i].risk =
         t.due <= now
         || (list[i].blocks.last.map { $0.end > t.due }
-          ?? (day.known && t.due <= (day.plan?.range.end ?? now)))
+          ?? (day.known && t.due < (day.plan?.range.end ?? now)))
     }
     booked = used
     left = remaining
@@ -148,6 +151,7 @@ struct PlannerView: View {
     var s = settings
     change(&s)
     s.prune(controls.state.deadlines ?? [], now: day.now)
+    controls.observe(.planner,.edited)
     controls.state.planner = s
     controls.note("Updated local task planning preferences")
   }

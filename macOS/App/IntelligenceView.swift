@@ -175,7 +175,7 @@ private struct TravelPane: View {
       feedback = "Choose a future arrival."
       return
     }
-    center.trip = LocalTravel(destination: arrival, travel: minutes, buffer: buffer)
+    center.trip = LocalTravel(destination: arrival, travel: minutes, buffer: buffer, fromCalendar:arrival == center.digest.next)
     feedback = ""
     center.refresh()
   }
@@ -497,12 +497,12 @@ private struct ComparisonPane: View {
   @State private var history = ""
   let axes = ["Accuracy", "Reasoning", "Privacy probe", "Quality"]
   var body: some View {
-    Panel("Answer checks  /  Local Qwen and ChatGPT") {
+    Panel("Regression fixtures  /  Archived examples") {
       Text(
         "Five fixed fictional prompts run on local Qwen. ChatGPT examples are frozen reference answers. No live ChatGPT call or account content."
       ).foregroundStyle(steel)
       HStack {
-        Button(busy ? "Evaluating…" : "Run comparison") {
+        Button(busy ? "Evaluating…" : "Run fixtures") {
           busy = true
           Task {
             defer { busy = false }

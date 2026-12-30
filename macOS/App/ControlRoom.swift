@@ -9,6 +9,7 @@ enum Authority: String, Codable, CaseIterable {
   case upgrades = "Stage verified releases and roll back"
   case routines = "Allow Operations routines within existing approvals"
   case adapt = "Learn from suggestion feedback and activity patterns"
+  case workItems = "Permit read-only GitHub issues and pull requests via gh"
   case providers = "Permit user-configured breach and drive checks"
   case maps = "Permit weather and travel lookups when requested"
   case handoffFiles = "Permit selected file transfers with paired Pocket"
@@ -32,6 +33,12 @@ struct Checkpoint: Codable {
   var dns: Double?
 }
 struct ControlState: Codable {
+  var skills: [SkillScore]?
+  var promoted: Set<String>?
+  var useTrial: UseTrial?
+  var usefulness: [String:Int]?
+  var spaceLog: [SpaceReading]?
+  var trashFree: Int64?
   var planner: PlanSettings?
   var triage: TriagePreferences?
   var flows:[WorkspaceFlow]?
@@ -130,6 +137,7 @@ struct ControlState: Codable {
           decoded.samples.allSatisfy({ $0.use.values.allSatisfy { $0.count == 2 } })
         else { throw CocoaError(.fileReadCorruptFile) }
         state = decoded
+        expireTrial()
       }
     } catch {
       issue =
@@ -144,6 +152,7 @@ struct ControlState: Codable {
         try? await Task.sleep(for: .seconds(10))
         guard let self else { return }
         let late = max(0, Int((ProcessInfo.processInfo.systemUptime - start - 10) * 1000))
+        expireTrial()
         if late < 30000 {
           delay = late
           peakDelay = max(peakDelay, late)
@@ -197,6 +206,10 @@ struct ControlState: Codable {
     if key == .routines && !on { model?.care.recovery = nil }
     note(key.rawValue + (on ? " · on" : " · off"))
   }
+  static func freeSpace(_ base:URL) -> Int64? {
+    let values = try? FileManager.default.attributesOfFileSystem(forPath:base.path)
+    return (values?[.systemFreeSize] as? NSNumber)?.int64Value
+  }
   func scan() {
     guard allowed(.files), !moving, !scanning, !busy else {
       diskStatus = "Enable folder inspections in Policies first."
@@ -211,7 +224,12 @@ struct ControlState: Codable {
       let result = await task.value
       scanning = false
       scanTask = nil
-      if allowed(.files) && !task.isCancelled { survey = result }
+      if allowed(.files) && !task.isCancelled {
+        survey = result
+        let reading = SpaceReading(groups:result.groupTotals, free:Self.freeSpace(base),partial:result.partial)
+        state.spaceLog = Array(((state.spaceLog ?? []) + [reading]).suffix(30))
+        observe(.clean,.completed)
+      }
       diskStatus =
         task.isCancelled
         ? "Scan stopped · results incomplete"
@@ -231,6 +249,7 @@ struct ControlState: Codable {
     moving = true
     let base = home
     Task {
+      let beforeMove = Self.freeSpace(home)
       var done = [BinReceipt]()
       for row in rows {
         guard allowed(.trash), allowed(.files) else { break }
@@ -246,6 +265,7 @@ struct ControlState: Codable {
         }
       }
       if !done.isEmpty {
+        state.trashFree = beforeMove
         state.bin += done
         state.batches.append(done.count)
       }
@@ -274,6 +294,7 @@ struct ControlState: Codable {
         }.value
         if !result { failed.append(item) }
       }
+      if failed.count < count { observe(.clean,.reversed) }
       state.bin.removeLast(count)
       state.batches.removeLast()
       if !failed.isEmpty {
@@ -303,6 +324,7 @@ struct ControlState: Codable {
     set(.files, false)
     set(.probes, false)
     set(.providers, false)
+    set(.workItems,false)
     set(.maps, false)
     set(.handoffFiles,false)
     set(.workflows,false)

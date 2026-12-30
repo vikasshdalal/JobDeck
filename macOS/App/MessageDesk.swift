@@ -12,6 +12,7 @@ struct TurnReport: Decodable {
     let token: String
     let recent, prior: Int
     let delayed: Bool
+    var needsOwner: Bool? = nil
   }
   let rows: [Row]
   let median: Int?

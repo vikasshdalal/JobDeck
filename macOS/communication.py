@@ -454,6 +454,36 @@ def check_reply(worker, api, data):
 ARM_LOCK = threading.Lock()
 
 
+def awaiting_owner(worker, cid):
+    if not hasattr(worker, "_waiting_for_owner"):
+        return None
+    return worker._waiting_for_owner(cid, worker.state(cid))
+
+
+def handoff_metrics(worker, api):
+    """Keep owner-only turns separate from generation attempts and outcomes."""
+    if not hasattr(worker, "_waiting_for_owner"):
+        return {}
+    waiting = before = after = 0
+    cutoff = api.instant(worker.clock()) - timedelta(days=7)
+    for cid in worker.identities:
+        waiting += int(awaiting_owner(worker, cid))
+        generated = set()
+        for event in worker.store.events(cid):
+            payload = event.get("payload") or {}
+            key = payload.get("reply_to")
+            if event["kind"] == "live_generation_started":
+                generated.add(key)
+            elif (event["kind"] == "live_incoming_owner_review"
+                  and payload.get("reason") == "missing_owner_fact"
+                  and api.instant(event["recorded_at"]) >= cutoff):
+                if key in generated:
+                    after += 1
+                else:
+                    before += 1
+    return dict(needsOwner=waiting, beforeHolds=before, afterHolds=after)
+
+
 def priorities(worker, api):
     """Transient rules over captured turns. Return counts only alongside contact keys."""
     import statistics
@@ -494,12 +524,12 @@ def priorities(worker, api):
         prior = sum(t[0] >= now-timedelta(days=14) for t in turns) - recent
         typical = round(statistics.median(waits)) if len(waits) >= 3 else None
         rows.append(dict(id=cid, label=identity.label, score=score, minutes=minutes,
-                         token=opaque(identity, cid), last=int(last.timestamp()) if last else None,
+                         needsOwner=awaiting_owner(worker,cid), token=opaque(identity, cid), last=int(last.timestamp()) if last else None,
                          recent=recent, prior=prior, typical=typical,
                          delayed=minutes >= (max(120, typical*2) if typical is not None else 1440),
                          pending=pending, questions=questions, commitment=bool(promise),
                          incoming=inbound, outgoing=len(turns)-inbound, replies=replies))
-    rows.sort(key=lambda r: (-r["score"], -r["incoming"], r["label"]))
+    rows.sort(key=lambda r: (not r.get("needsOwner"), -r["score"], -r["incoming"], r["label"]))
     return dict(rows=rows, median=round(statistics.median(response_times)) if response_times else None,
                 replies=len(response_times))
 
@@ -644,6 +674,8 @@ class Assistant:
                 paused=worker.store.controls()["paused"],
                 contacts=len(worker.identities),
                 usage=usage,
+                safeguards=getattr(sys.modules.get("conversation_assistant.owner_facts"), "HANDOFF_VERSION", 0),
+                **handoff_metrics(worker, self.api),
                 away="Active"
                 if active
                 else "Scheduled"
@@ -755,6 +787,7 @@ class Schedules:
         if path == "/api/summary":
             rows = s.messages()
             return dict(
+                queueProtocol=1 if callable(getattr(s, "execution_ready", None)) else 0,
                 armed=sum(r["state"] == "armed" for r in rows),
                 count=len(rows),
                 paused=s.get_setting("paused", True),

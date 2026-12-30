@@ -152,15 +152,6 @@ struct RoutingPanel: View {
   let report: LearningReport
   var body: some View {
     Panel("Dashboard intelligence") {
-      Values(items: [
-        ("Next event", pct(report.actionTop)), ("Top three", pct(report.actionThree)),
-        ("Frequency baseline", pct(report.actionBaseline)),
-        ("Events tested", String(report.actionTests)),
-      ])
-      Text(
-        "After five transitions from an event, each new action tests the previous forecast. Background checks are included."
-      ).foregroundStyle(steel)
-      Divider()
       Button("Routing tests and readiness → Shadow AI") { model.open(.lab) }
       if !report.routes.isEmpty {
         DisclosureGroup("Feedback by topic") {

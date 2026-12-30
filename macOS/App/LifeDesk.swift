@@ -27,6 +27,8 @@ struct LifeDesk: View {
         minutes: 25), from: id)
   }
   func save(_ item: LifeTask) {
+    let prior = tasks.first { $0.id == item.id }
+    controls.decision(.personal, prior == nil ? .accepted : item.completed != nil && prior?.completed == nil ? .completed : .edited)
     var list = tasks.filter { $0.id != item.id }
     list.append(item)
     controls.state.deadlines = list
@@ -56,7 +58,9 @@ struct LifeDesk: View {
       switch page {
       case 0: plan
       case 1: deadlines
-      case 2: inbox
+      case 2:
+        WorkInbox(model:model,controls:controls,care:model.care,day:day,center:center)
+        inbox
       case 3: MeetingReview(care: model.care, propose: { propose($0) })
       case 4: week
       default: FocusDesk(model: model, center: center)
@@ -70,14 +74,23 @@ struct LifeDesk: View {
   }
   var plan: some View {
     let plans = [day.plan, day.tomorrow].compactMap { $0 }.filter { $0.range.end > now }
-    let schedule = LifePlanner.schedule(
-      now: now, plans: plans, tasks: pending, start: start, end: end)
+    let projection = model.horizon(at: now)
+    let shared = model.makePlan(projection)
+    var schedule = LifePlanner.schedule(
+      now: now, plans: projection.day.known ? plans : [], tasks: [], start: start, end: end)
+    schedule.booked = shared.booked
+    schedule.available = projection.day.free ?? 0
+    schedule.tasks = shared.items.map { item in
+      let extra = item.blocks.dropFirst().map { LifePlanner.clock($0.start) + "–" + LifePlanner.clock($0.end) }
+      return LifePlanner.Proposal(title:item.task.title + (extra.isEmpty ? "" : " · continued " + extra.joined(separator:", ")),
+        slot:item.blocks.first, warning:item.hold.isEmpty ? (item.risk ? "Past deadline" : "") : item.hold)
+    }
     let deferred = schedule.tasks.filter { $0.slot == nil }.count
     return Group {
       Panel("Daily mission  /  " + now.formatted(date: .complete, time: .omitted)) {
         Values(items: [
-          ("Busy today", "\(schedule.occupied) min"),
-          ("Open from now", "\(schedule.available) min"), ("Planned", "\(schedule.booked) min"),
+          ("Busy today", shared.known ? "\(schedule.occupied) min" : "—"),
+          ("Open from now", shared.known ? "\(schedule.available) min" : "—"), ("Planned", "\(schedule.booked) min"),
           ("No room", "\(deferred)"),
         ])
         HStack {
@@ -87,8 +100,9 @@ struct LifeDesk: View {
           Stepper("Start \(start):00", value: $start, in: 0...max(0, end - 1)).fixedSize()
           Stepper("End \(end):00", value: $end, in: min(start + 1, 23)...23).fixedSize()
         }
-        if (day.plan?.range.end ?? .distantPast) <= now {
-          Text("Calendar unavailable · tentative plan without meetings.").foregroundStyle(gold)
+        Text((controls.state.planner ?? PlanSettings()).assumptions).foregroundStyle(ice)
+        if !shared.known {
+          Text("Calendar unavailable · no task blocks assumed.").foregroundStyle(gold)
         }
         if let count = day.plan?.allDay, count > 0 {
           Text(
@@ -117,7 +131,7 @@ struct LifeDesk: View {
         }
         ForEach(schedule.changes) { item in proposal(item) }
         Text(
-          "Suggestions reserve the next matching gap today or tomorrow. Review before making changes in Calendar."
+          "Meeting alternatives are previews and do not change your plan. Review before making changes in Calendar."
         ).foregroundStyle(steel)
         HStack {
           Button("Open Calendar") { DaySource.calendar.launch() }
@@ -208,7 +222,7 @@ struct LifeDesk: View {
         Text(lead.sentence).lineLimit(3)
         HStack {
           Button("Review as task") { propose(lead.sentence, from: lead.id) }
-          Button("Dismiss") { center.dismissed.insert(lead.id) }
+          Button("Dismiss") { controls.decision(.personal,.dismissed); center.dismissed.insert(lead.id) }
         }
       }
     }

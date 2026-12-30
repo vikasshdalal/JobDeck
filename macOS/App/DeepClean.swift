@@ -20,6 +20,7 @@ struct BinReceipt: Codable, Identifiable {
 }
 struct StorageSurvey {
   var items = [DiskCandidate]()
+  var groupTotals = [String:Int64]()
   var examined = 0, skipped = 0
   var partial = false
   var notes = [String]()
@@ -119,6 +120,7 @@ enum DeepClean {
           out.skipped += 1
           continue
         }
+        out.groupTotals[part, default:0] += row.allocated
         if row.disposable {
           guard allowed(url, group: group, home: home),
             now.timeIntervalSince1970 - Double(row.seconds) >= 30 * 86400,
@@ -188,6 +190,7 @@ struct CleanRoom: View {
       fromByteCount: rows.reduce(Int64(0)) { $0 + $1.allocated }, countStyle: .file)
   }
   var body: some View {
+    StorageReview(controls:center,pulse:pulse)
     Panel("Deep Clean  /  Local storage") {
       Values(items: [
         ("Free now", pulse.reading.free.map(capacity) ?? "—"),

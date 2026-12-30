@@ -50,7 +50,14 @@ SCHEMA = {
 }
 SCHEMA["properties"]["intent"] = {
     "type": "string",
-    "enum": ["reply", "invite", "reaction", "authorship_review", "skip_authorship"],
+    "enum": [
+        "reply",
+        "invite",
+        "reaction",
+        "authorship_review",
+        "skip_authorship",
+        "missing_owner_fact",
+    ],
 }
 
 
@@ -147,6 +154,8 @@ class CodexSubscriptionProvider:
                     k: original[k] for k in ("direction", "text", "timestamp", "kind")
                 }
                 message["id"] = alias("message", original["id"])
+                if original.get("owner_source") and original["direction"] == "outgoing":
+                    message["owner_source"] = True
                 if original.get("current_turn") and original["direction"] == "incoming":
                     message["current_turn"] = True
                     current[original["id"]] = message

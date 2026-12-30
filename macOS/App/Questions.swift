@@ -616,7 +616,12 @@ struct Ask: View {
               saving = true
               reply.stop()
               Task { @MainActor in
-                do { message = try await item.approve(model) } catch {
+                do {
+                  message = try await item.approve(model)
+                  model.controls.observe(.brief,.accepted)
+                  if !model.care.covered && !reply.discreet { reply.say("Review the action result on screen.") }
+                } catch {
+                  model.controls.observe(.brief,.missed)
                   message = error.localizedDescription
                 }
                 saving = false
@@ -626,6 +631,7 @@ struct Ask: View {
             }
           }
           Button("Cancel") {
+            model.controls.observe(.brief,.dismissed)
             cancel()
             input = ""
           }

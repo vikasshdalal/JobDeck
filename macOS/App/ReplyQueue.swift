@@ -17,8 +17,7 @@ struct ReplyQueue {
     var late: Bool { wait >= target }
     var typical: String {
       guard let typical = row.typical else { return "Need 3 replies" }
-      return "Typical \(typical) min · "
-        + (typical > wait ? "~\(typical-wait) min to median" : "past median")
+      return "Historical median \(typical) min · \(row.replies) answered turns"
     }
   }
   let open: [Item]
@@ -27,13 +26,14 @@ struct ReplyQueue {
   init(_ data: TurnReport, slot: Int, prefs: TriagePreferences, stamp: Date, now: Date) {
     let target = max(1, prefs.targets[slot] ?? 60)
     let elapsed = max(0, Int(now.timeIntervalSince(stamp) / 60))
-    let rows = data.rows.filter { $0.pending > 0 }.map { row -> Item in
+    let rows = data.rows.filter { $0.pending > 0 || $0.needsOwner == true }.map { row -> Item in
       let key = TriagePreferences.key(slot, row)
-      let until = prefs.snoozed[key].flatMap { $0 > now ? $0 : nil }
+      let until = row.needsOwner == true ? nil : prefs.snoozed[key].flatMap { $0 > now ? $0 : nil }
       return Item(
         row: row, id: key, wait: row.minutes + elapsed, target: target,
         priority: prefs.pinned.contains(key), until: until)
     }.sorted { a, b in
+      if (a.row.needsOwner == true) != (b.row.needsOwner == true) { return a.row.needsOwner == true }
       if a.priority != b.priority { return a.priority }
       if a.late != b.late { return a.late }
       if a.wait != b.wait { return a.wait > b.wait }
@@ -95,6 +95,7 @@ struct TriageView: View {
         ).fixedSize()
       }
       Values(items: [
+        ("Needs you", "\(queue.open.filter { $0.row.needsOwner == true }.count)"),
         ("Waiting chats", "\(queue.open.count)"), ("Messages", "\(queue.backlog)"),
         ("Over target", "\(queue.late)"), ("Snoozed", "\(queue.asleep.count)"),
       ])
@@ -118,6 +119,7 @@ struct TriageView: View {
       ForEach(Array(items.dropFirst(current * batchSize).prefix(batchSize))) { item in
         VStack(alignment: .leading, spacing: 8) {
           HStack {
+            if item.row.needsOwner == true { Label("Needs you · missing fact",systemImage:"person.crop.circle.badge.questionmark").foregroundStyle(gold) }
             Text(item.row.label).font(.headline).lineLimit(1)
             Spacer()
             Text("\(item.wait) min · \(item.row.pending) pending · \(item.row.questions) questions")
@@ -131,7 +133,7 @@ struct TriageView: View {
                 if item.priority { $0.pinned.remove(item.id) } else { $0.pinned.insert(item.id) }
               }
             }
-            if let until = item.until {
+            if item.row.needsOwner == true { Text("Reply manually in WhatsApp").foregroundStyle(gold) } else if let until = item.until {
               Button("Wake · " + LifePlanner.clock(until)) { change { $0.snoozed[item.id] = nil } }
             } else {
               Menu("Snooze") {

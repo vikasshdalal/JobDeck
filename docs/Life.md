@@ -8,7 +8,7 @@ Open **⌘K → Intelligence → Life**. Start with **New task** and set a deadl
 
 | Tool | How it works |
 | --- | --- |
-| L1 · Plan | Set a daily start and end hour in local time. Earliest deadlines get first choice of uninterrupted gaps. The resulting list follows the clock. A warning identifies late or unscheduled work. |
+| L1 · Plan | Set a daily start and end hour in local time. The shared Task planner chooses gaps using your current priority and splitting settings. The resulting list follows the clock. A warning identifies late or unscheduled work. |
 | L2 · Conflict resolution | Check busy timed appointments today and tomorrow. Each overlapping meeting gets the next available gap of equal length when one exists. Suggested moves reserve space in the proposed plan. Check all-day commitments separately. Only you can move the event in Calendar. |
 | L3 · Time accounting | Enable optional app sampling in **Routine**, then open **Life → Week**. Working-hour totals cover today and the prior six days, including weekends. Meeting minutes overlap app minutes. Unobserved intervals have no activity classification. |
 | L4 · Meeting notes | Paste a transcript you have permission to use, one statement per line. **Extract notes** uses English cues for decisions and actions. Review a candidate, edit the title and due date and explicitly save it as a task. The first 40,000 characters are considered. No recording starts. |

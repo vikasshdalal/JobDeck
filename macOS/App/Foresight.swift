@@ -322,13 +322,6 @@ struct Foresight: View {
           "Enable Routine in Intelligence and adaptive suggestions in Policies for activity predictions."
         )
       }
-      if agent.learning, let r = agent.report {
-        Text(
-          "Likely next event · \(r.next ?? "collecting evidence") · \(r.actionTests) transition checks"
-        )
-        Text("Includes background events. A predicted event is not a command.").foregroundStyle(
-          steel)
-      }
       Lines(
         center.state.feedback.keys.sorted().map {
           "\($0) · ranking adjustment \(center.state.feedback[$0,default:0]*5)"

@@ -60,17 +60,14 @@ struct JobdeckApp: App {
               }
             }
           }
-          while !Task.isCancelled {
-            await model.refresh()
-            try? await Task.sleep(for: .seconds(NSApp.isActive ? 6 : 30))
-          }
+          await model.refresh(minimumAge: 2)
         }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)) { _ in model.care.shield(); model.desk.layout() }
         .onReceive(
           NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
         ) { _ in
           model.login = SMAppService.mainApp.status
-          Task { await model.refresh() }
+          Task { await model.refresh(minimumAge: 2) }
         }
     }.windowStyle(.hiddenTitleBar).defaultSize(width: 1240, height: 820)
       .commands {

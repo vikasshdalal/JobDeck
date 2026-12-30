@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 6.4 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 6.4.1 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,14 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Stability update in 6.4.1
+
+- Jobdeck checks jobs less often in the background. Manual refresh stays available. The WhatsApp workspace and Pocket share status checks, without changing message delivery or schedule timing.
+- Hardware sampling and history writes run off the main thread. The overview dial pauses when the app is inactive, in Low Power Mode or with Reduce Motion enabled.
+- Invalid launchd files produce a warning while healthy jobs stay visible. If an inventory request fails, the last successful list remains on screen.
+- The local learner skips repeat training when the ordered numeric inputs and outcomes match for that account. It stores a fingerprint alongside the model. Reset clears it. Message text stays out of training.
+- A local adapter reply over 32 MiB closes the control connection. Check the current state before repeating a command after a disconnect or timeout. Jobdeck never automatically resends that command.
 
 ## New in 6.4
 

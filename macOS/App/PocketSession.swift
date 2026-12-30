@@ -43,7 +43,9 @@ import SwiftUI
   func update(now: Date = Date()) {
     if expiry <= now && !turns.isEmpty { clear() }
     if let wellness, !wellness.valid { self.wellness = nil }
-    grants.removeAll { $0.ticket.pending && $0.ticket.expires <= now }
+    if grants.contains(where: { $0.ticket.pending && $0.ticket.expires <= now }) {
+      grants.removeAll { $0.ticket.pending && $0.ticket.expires <= now }
+    }
     for i in grants.indices where grants[i].ticket.expires <= now {
       grants[i].ticket = PocketTicket(title: grants[i].ticket.title, pending: false)
     }

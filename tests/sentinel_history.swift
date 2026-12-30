@@ -22,6 +22,42 @@ struct CheckHistory {
   }
   @MainActor static func main() async throws {
     do {
+      precondition(RefreshPolicy.jobs(active: true, jobsVisible: true) == 6)
+      precondition(RefreshPolicy.jobs(active: true, jobsVisible: false) == 15)
+      precondition(RefreshPolicy.jobs(active: false, jobsVisible: true) == 30)
+      precondition(RefreshPolicy.accounts(active: false, workspace: false, linked: false) == 90)
+      precondition(RefreshPolicy.accounts(active: false, workspace: false, linked: true) == 30)
+      precondition(RefreshPolicy.accounts(active: true, workspace: true, linked: true) == 15)
+      var frames = LocalFrames(limit: 4)
+      var rows = [Data]()
+      for part in ["ab", "cd\nx\n12", "34", "\n"] {
+        try frames.append(Data(part.utf8)) { rows.append($0) }
+      }
+      precondition(rows == ["abcd", "x", "1234"].map { Data($0.utf8) })
+      try frames.append(Data("abc".utf8)) { _ in preconditionFailure() }
+      do {
+        try frames.append(Data("de\n".utf8)) { _ in preconditionFailure() }
+        preconditionFailure("oversized frame accepted")
+      } catch CocoaError.fileReadTooLarge {}
+      let fm = FileManager.default
+      let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      try fm.createDirectory(at: folder, withIntermediateDirectories: false,
+                             attributes: [.posixPermissions: 0o700])
+      defer { try? fm.removeItem(at: folder) }
+      let file = folder.appendingPathComponent("book.json")
+      let writer = HistoryWriter(url: file)
+      var book = RecordBook()
+      for n in 1...3 {
+        book.identity["test"] = n
+        writer.submit(book) { preconditionFailure("save failed") }
+      }
+      writer.finish()
+      let saved = try JSONDecoder().decode(RecordBook.self, from: Data(contentsOf: file))
+      precondition(saved.identity["test"] == 3)
+      let attrs = try fm.attributesOfItem(atPath: file.path)
+      precondition((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    }
+    do {
       let key=P256.Signing.PrivateKey()
       let ticket=PocketTicket(title:"Run local report",pending:true)
       let sig=try key.signature(for:ticket.proof(true)).derRepresentation

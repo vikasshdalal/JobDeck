@@ -34,7 +34,7 @@ import SwiftUI
   func update(_ r: Readout) {
     guard let button = item?.button else { return }
     let mode = UserDefaults.standard.integer(forKey: "widget.mode")
-    button.title =
+    let title =
       mode == 1
       ? "CPU " + pct(r.cpu)
       : mode == 2
@@ -42,9 +42,11 @@ import SwiftUI
         : mode == 3
           ? (r.free.map(capacity) ?? "—") + " free"
           : "CPU " + pct(r.cpu) + "  MEM " + pct(r.memory) + "  " + r.temperatureText
-    button.toolTip =
+    if button.title != title { button.title = title }
+    let tooltip =
       "Jobdeck resources · " + (r.free.map(capacity) ?? "—") + " free · ↓ " + rate(r.down) + " ↑ "
       + rate(r.up)
+    if button.toolTip != tooltip { button.toolTip = tooltip }
   }
   @objc func show() {
     if popover.isShown {

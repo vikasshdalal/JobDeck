@@ -19,7 +19,7 @@ struct WorkspaceSummary: View {
     .frame(height: compact ? 131 : 153)
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
     { _ in
-      Task { await hub.check() }
+      Task { await hub.check(minimumAge: 10) }
     }
   }
 

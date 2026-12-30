@@ -84,10 +84,7 @@ struct WhatsAppWorkspace: View {
       }
     }.background(space).ignoresSafeArea()
       .task {
-        while !Task.isCancelled {
-          await hub.check()
-          try? await Task.sleep(for: .seconds(NSApp.isActive ? 15 : 45))
-        }
+        await hub.check(minimumAge: 3)
       }
       .onChange(of: hub.pane) { if hub.pane == .overview { Task { await hub.check() } } }
   }

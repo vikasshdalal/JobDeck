@@ -2,7 +2,7 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-struct Schedule: Codable {
+struct Schedule: Codable, Equatable {
   var type: String
   var seconds: Int?
   var time: String?
@@ -10,7 +10,7 @@ struct Schedule: Codable {
   var expression: String?
 }
 
-struct Job: Decodable, Identifiable {
+struct Job: Decodable, Identifiable, Equatable {
   let id, name, kind, scope, command, cwd, status, schedule: String
   let scheduleData: Schedule
   let stdout, stderr: String
@@ -150,8 +150,22 @@ enum Engine {
       process.standardInput = send
       process.standardOutput = receive
       try process.run()
-      try send.fileHandleForWriting.write(contentsOf: input)
-      try send.fileHandleForWriting.close()
+      // Only read-only inventory and log children may be interrupted. Never
+      // retry or kill a job mutation just because its response is late.
+      let watchdog = DispatchWorkItem { [weak process] in
+        if let process, process.isRunning { process.terminate() }
+      }
+      if let op = payload["operation"] as? String, ["inventory","logs"].contains(op) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 45, execute: watchdog)
+      }
+      defer { watchdog.cancel() }
+      do {
+        try send.fileHandleForWriting.write(contentsOf: input)
+        try send.fileHandleForWriting.close()
+      } catch {
+        try? send.fileHandleForWriting.close()
+        throw error
+      }
       let data = receive.fileHandleForReading.readDataToEndOfFile()
       process.waitUntilExit()
       guard process.terminationStatus == 0 else {
@@ -273,7 +287,11 @@ final class Dashboard: ObservableObject {
     await refresh()
   }
 
-  func refresh() async {
+  // Automatic callers share a freshness gate. User refreshes and confirmed
+  // mutations bypass the gate so an explicit change is visible immediately.
+  func refresh(minimumAge: TimeInterval = 0) async {
+    if minimumAge > 0, warning == nil, let refreshed,
+      (0..<minimumAge).contains(Date().timeIntervalSince(refreshed)) { return }
     guard !loading && !busy else { return }
     let token = revision
     loading = true
@@ -281,7 +299,8 @@ final class Dashboard: ObservableObject {
     do {
       let r = try await Engine.request(["operation": "inventory"])
       guard token == revision else { return }
-      jobs = r.jobs ?? []
+      guard let inventory = r.jobs else { throw Engine.failure("Missing job inventory.") }
+      if jobs != inventory { jobs = inventory }
       if r.warning == nil { pulse.jobs(active) }
       warning = r.warning
       refreshed = Date()

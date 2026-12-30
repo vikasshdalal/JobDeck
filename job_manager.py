@@ -18,6 +18,7 @@ import time
 import threading
 import uuid
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from process_state import matches_process
 
@@ -46,6 +47,7 @@ class JobManager:
         self._action_lock = threading.RLock()
         self._cron_children = []
         self.desktop = desktop
+        self.skipped_agents = 0
         self.cron_warning = None
         self.cron_launcher = cron_launcher or [
             sys.executable,
@@ -134,6 +136,61 @@ class JobManager:
             return "Keep alive"
         return "On demand / other trigger"
 
+    @staticmethod
+    def _service_table(text):
+        """Use only the service section. Fall back on unknown or truncated output."""
+        rows = {}
+        inside = False
+        for line in text.splitlines():
+            if not inside:
+                inside = line.strip() == "services = {"
+                continue
+            if line.strip() == "}":
+                return rows
+            fields = line.split(maxsplit=2)
+            if not fields:
+                continue
+            if len(fields) != 3 or not re.fullmatch(r"[0-9]{1,10}", fields[0]):
+                return {}
+            pid, _, label = fields
+            if label in rows:
+                return {}
+            rows[label] = int(pid) or None
+        return {}
+
+    def _system_services(self):
+        try:
+            result = self._launchctl("print", "system", check=False, timeout=4)
+        except (JobError, UnicodeError):
+            return {}
+        return self._service_table(result.stdout) if not result.returncode else {}
+
+    @staticmethod
+    def _valid_agent(plist):
+        if not isinstance(plist, dict) or not isinstance(plist.get("Label"), str):
+            return False
+        if not plist["Label"] or "\x00" in plist["Label"]:
+            return False
+        argv = plist.get("ProgramArguments", [])
+        if not isinstance(argv, list) or not all(isinstance(v, str) for v in argv):
+            return False
+        if not isinstance(plist.get("EnvironmentVariables", {}), dict):
+            return False
+        if any(not isinstance(plist.get(k, ""), str) for k in
+               ("Program", "StandardOutPath", "StandardErrorPath", "WorkingDirectory")):
+            return False
+        if "StartInterval" in plist:
+            value = plist["StartInterval"]
+            if type(value) is not int or not 0 < value < 2**63:
+                return False
+        schedule = plist.get("StartCalendarInterval")
+        if isinstance(schedule, dict):
+            for k, limit in (("Hour", 23), ("Minute", 59), ("Weekday", 7)):
+                value = schedule.get(k, 0)
+                if type(value) is not int or not 0 <= value <= limit:
+                    return False
+        return True
+
     def list_launchd(self):
         loaded = self._loaded_jobs()
         disabled = self._disabled_jobs()
@@ -144,36 +201,53 @@ class JobManager:
             ("system-daemon", Path("/Library/LaunchDaemons")),
         )
         jobs = []
+        services = None
+        self.skipped_agents = 0
         for scope, directory in locations:
             if not directory.is_dir():
                 continue
             for path in sorted(directory.glob("*.plist")):
                 try:
+                    if not path.is_file():
+                        self.skipped_agents += 1
+                        continue
                     with path.open("rb") as file:
                         plist = plistlib.load(file)
-                    label = plist.get("Label")
-                    if not isinstance(label, str) or not label:
+                    # These directories can also contain metadata plists.
+                    if isinstance(plist, dict) and "Label" not in plist:
                         continue
-                except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
+                    if not self._valid_agent(plist):
+                        self.skipped_agents += 1
+                        continue
+                    label = plist["Label"]
+                except (OSError, ValueError, TypeError, OverflowError, RecursionError,
+                        plistlib.InvalidFileException, ExpatError):
+                    self.skipped_agents += 1
                     continue
                 state = loaded.get(label, {}) if scope != "system-daemon" else {}
                 is_disabled = label in disabled if scope != "system-daemon" else False
                 if scope == "system-daemon":
-                    detail = self._launchctl("print", f"system/{label}", check=False)
-                    if detail.returncode == 0:
-                        pid_match = re.search(
-                            r"^\s*pid = (\d+)", detail.stdout, re.MULTILINE
-                        )
-                        state = {"pid": int(pid_match[1]) if pid_match else None}
-                        status = (
-                            "running"
-                            if re.search(
-                                r"^\s*state = running$", detail.stdout, re.MULTILINE
-                            )
-                            else "loaded"
-                        )
+                    if services is None:
+                        services = self._system_services()
+                    if label in services:
+                        state = {"pid": services[label]}
+                        status = "running" if state["pid"] else "loaded"
                     else:
-                        status = "stopped"
+                        detail = self._launchctl("print", f"system/{label}", check=False)
+                        if detail.returncode == 0:
+                            pid_match = re.search(
+                                r"^\s*pid = (\d+)", detail.stdout, re.MULTILINE
+                            )
+                            state = {"pid": int(pid_match[1]) if pid_match else None}
+                            status = (
+                                "running"
+                                if re.search(
+                                    r"^\s*state = running$", detail.stdout, re.MULTILINE
+                                )
+                                else "loaded"
+                            )
+                        else:
+                            status = "stopped"
                 else:
                     status = (
                         "disabled"
@@ -350,6 +424,9 @@ class JobManager:
                 raise
             self.cron_warning = f"Cron unavailable. {exc}"
             cron = []
+        if self.skipped_agents:
+            message = f"Skipped {self.skipped_agents} unreadable or invalid launchd definitions."
+            self.cron_warning = " ".join(filter(None, (self.cron_warning, message)))
         active = [job for job in agents + cron if job["id"] not in archives]
         archived = [
             dict(

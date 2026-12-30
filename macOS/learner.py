@@ -1,5 +1,6 @@
 """Private stdio worker. Train only on fixed numeric categories, never message content."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -395,9 +396,14 @@ def update(path, data, root=ROOT):
         key = str(data["slot"])
         if key not in ("1", "2") or len(data["samples"]) > 20000:
             raise ValueError()
-        model = train(data["samples"])
-        if model == state["models"].get(key):
+        # The version covers the feature schema and training algorithm. Bump it
+        # whenever either changes. Retain no rows, labels or conversation text.
+        encoded = json.dumps(data["samples"], separators=(",", ":"), allow_nan=False)
+        digest = hashlib.sha256(("policy-v1:" + encoded).encode()).hexdigest()
+        if state["models"].get(key, {}).get("inputDigest") == digest:
             return status(state)
+        model = train(data["samples"])
+        model["inputDigest"] = digest
         state["models"][key] = model
     elif path == "/action":
         key = data["event"]

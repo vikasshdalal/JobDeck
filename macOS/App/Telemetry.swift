@@ -69,7 +69,6 @@ func clockTime(_ date: Date, seconds: Bool = false) -> String {
 struct Dial: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scene
-  @State private var rotate = false
   let jobs: [Job]
   var tone = ice
   var body: some View {
@@ -124,26 +123,27 @@ struct Dial: View {
           start += sweep
         }
       }.shadow(color: tone.opacity(0.32), radius: 5)
-      if !reduceMotion && scene != .background && !ProcessInfo.processInfo.isLowPowerModeEnabled {
-        Circle().trim(from: 0.02, to: 0.19)
-          .stroke(
-            AngularGradient(
-              colors: [.clear, tone], center: .center, startAngle: .degrees(7),
-              endAngle: .degrees(69)), style: StrokeStyle(lineWidth: 2, lineCap: .round)
-          )
-          .scaleEffect(0.842).shadow(color: tone, radius: 4)
-          .rotationEffect(.degrees(rotate ? 360 : 0))
-          .onAppear {
-            rotate = false
-            withAnimation(.linear(duration: 14).repeatForever(autoreverses: false)) {
-              rotate = true
-            }
-          }.onDisappear { rotate = false }
+      let moving = !reduceMotion && scene == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled
+      TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !moving)) { tick in
+        let elapsed = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 14)
+        let angle = moving ? elapsed * 360 / 14 : 0
+        ZStack {
+          if moving {
+            Circle().trim(from: 0.02, to: 0.19)
+              .stroke(
+                AngularGradient(
+                  colors: [.clear, tone], center: .center, startAngle: .degrees(7),
+                  endAngle: .degrees(69)), style: StrokeStyle(lineWidth: 2, lineCap: .round)
+              )
+              .scaleEffect(0.842).shadow(color: tone, radius: 4)
+              .rotationEffect(.degrees(angle))
+          }
+          Circle().trim(from: 0.06, to: 0.97)
+            .stroke(tone.opacity(0.55), style: StrokeStyle(lineWidth: 4, dash: [2, 8]))
+            .scaleEffect(0.49).rotationEffect(.degrees(-angle))
+            .shadow(color: tone, radius: 6)
+        }
       }
-      Circle().trim(from: 0.06, to: 0.97)
-        .stroke(tone.opacity(0.55), style: StrokeStyle(lineWidth: 4, dash: [2, 8]))
-        .scaleEffect(0.49).rotationEffect(.degrees(rotate ? -360 : 0))
-        .shadow(color: tone, radius: 6)
       VStack(spacing: 1) {
         Text("\(jobs.count)").font(.system(size: 43, weight: .medium, design: .rounded))
           .monospacedDigit()

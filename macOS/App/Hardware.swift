@@ -25,7 +25,13 @@ import IOKit
       if info { return result[7] == 4 && result[8] == 0x666c_7420 ? key : nil }
       return result[12]
     }
-    static func peak() -> Double? {
+    // Probe the supported keys once per sampler. Rediscover on a failed
+    // read and periodically to pick up additional sensors.
+    struct Discovery {
+      var keys: [UInt32] = []
+      var nextProbe = 0.0
+    }
+    static func peak(using cache: inout Discovery) -> Double? {
       let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
       guard service != 0 else { return nil }
       defer { IOObjectRelease(service) }
@@ -34,13 +40,18 @@ import IOKit
         return nil
       }
       defer { IOServiceClose(connection) }
-      return candidates.compactMap { key -> Double? in
-        guard read(connection, key: key, info: true) != nil,
-          let bits = read(connection, key: key, info: false)
-        else { return nil }
+      let now = ProcessInfo.processInfo.systemUptime
+      if now >= cache.nextProbe {
+        cache.keys = candidates.filter { read(connection, key: $0, info: true) != nil }
+        cache.nextProbe = now + 600
+      }
+      let peak = cache.keys.compactMap { key -> Double? in
+        guard let bits = read(connection, key: key, info: false) else { return nil }
         let value = Double(Float(bitPattern: bits))
         return (12...125).contains(value) ? value : nil
       }.max()
+      if peak == nil && !cache.keys.isEmpty { cache.nextProbe = 0 }
+      return peak
     }
   }
 

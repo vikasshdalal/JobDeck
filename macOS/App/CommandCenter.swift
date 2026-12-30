@@ -151,6 +151,7 @@ struct EnergyCore: View {
   @ObservedObject var reply: VoiceReply
   @ObservedObject var agent: LocalAgent
   var warning: Bool
+  @Environment(\.scenePhase) private var phase
   @AppStorage("studio.theme") var theme = OrbitTheme.orbital
   @Environment(\.accessibilityReduceMotion) var reduced
   var state: String {
@@ -164,7 +165,9 @@ struct EnergyCore: View {
       ? mintLight : reply.talking ? lilac : agent.reasoning ? gold : warning ? danger : theme.tint
     let amplitude = voice.recording ? voice.level : reply.talking ? reply.beat : 0
     let speed = agent.reasoning ? 2.3 : voice.active || reply.talking ? 1.2 : 0.38
-    TimelineView(.animation(minimumInterval: 1 / 20, paused: reduced)) { tick in
+    let engaged = voice.active || reply.talking || agent.reasoning
+    let rate: Double = ProcessInfo.processInfo.isLowPowerModeEnabled ? 5 : (engaged ? 20 : 10)
+    TimelineView(.animation(minimumInterval: 1 / rate, paused: reduced || phase != .active)) { tick in
       Canvas { c, s in
         let t = reduced ? 0 : tick.date.timeIntervalSinceReferenceDate * speed
         let r = min(s.width, s.height) * 0.385

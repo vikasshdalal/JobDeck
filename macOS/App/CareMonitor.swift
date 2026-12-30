@@ -211,10 +211,10 @@ enum CareMath {
       return false
     }
   }
-  func incident(_ group: String, _ text: String, _ warning: Bool = false) {
+  func incident(_ group: String, _ text: String, _ warning: Bool = false, persist: Bool = true) {
     journal.incidents.insert(Moment(group: group, text: text, warning: warning), at: 0)
     journal.incidents = Array(journal.incidents.prefix(240))
-    save()
+    if persist { save() }
     if warning { notify(group, "Open Jobdeck to review a \(group.lowercased()) change.") }
   }
   func notify(_ key: String, _ message: String) {
@@ -356,13 +356,13 @@ enum CareMath {
       ])
       guard model?.sentinel.state.paused != true, bundle == journal.watched else { return }
       if let old = journal.last {
-        for row in CareMath.changes(sample, old).prefix(8) { incident("Applications", row, true) }
+        for row in CareMath.changes(sample, old).prefix(8) { incident("Applications", row, true, persist: false) }
       }
       if let devices = sample.usb, model?.sentinel.state.paused != true {
         if journal.initialUSB && journal.last?.usb != nil {
           for (key, label) in devices
           where journal.last?.usb?[key] == nil && !journal.devices.contains(key) {
-            incident("Devices", "Unfamiliar USB device · " + label, true)
+            incident("Devices", "Unfamiliar USB device · " + label, true, persist: false)
           }
         }
         journal.initialUSB = true
@@ -376,13 +376,13 @@ enum CareMath {
         cycles: b["cycles"], latency: sample.latency, loss: sample.loss, signal: r == 0 ? nil : r,
         noise: n == 0 ? nil : n)
       if point.loss == 100 && journal.points.last?.loss != 100 {
-        incident("Network", "No replies to the fixed ICMP test. Filtering is possible.", true)
+        incident("Network", "No replies to the fixed ICMP test. Filtering is possible.", true, persist: false)
       }
       if let last = journal.points.last, last.plugged != point.plugged, let power = point.plugged {
-        incident("Power", power == 1 ? "External power connected" : "On battery")
+        incident("Power", power == 1 ? "External power connected" : "On battery", persist: false)
       }
       journal.points.append(point)
-      journal.points = Array(journal.points.suffix(20000))
+      if journal.points.count > 20000 { journal.points.removeFirst(journal.points.count - 20000) }
       journal.last = sample
       save()
     } catch { self.error = "Machine measurements unavailable. Try Refresh." }

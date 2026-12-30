@@ -66,6 +66,43 @@ struct RecordBook: Codable {
   }
 }
 
+// One scheduler owns automatic refreshes. The menu, an active Pocket link
+// and a Dashboard window can all be present at once.
+enum RefreshPolicy {
+  static func jobs(active: Bool, jobsVisible: Bool) -> Int {
+    active ? (jobsVisible ? 6 : 15) : 30
+  }
+  static func accounts(active: Bool, workspace: Bool, linked: Bool) -> Int {
+    if workspace { return active ? 15 : (linked ? 30 : 45) }
+    return active || linked ? 30 : 90
+  }
+}
+
+// Only the history book is buffered. Mutations, access grants and approvals
+// continue to be persisted synchronously by their respective owners.
+final class HistoryWriter {
+  private let queue = DispatchQueue(label: "local.jobdeck.history", qos: .utility)
+  private let url: URL
+  init(url: URL) { self.url = url }
+
+  func submit(_ snapshot: RecordBook, failure: @escaping @MainActor () -> Void) {
+    queue.async { [url] in
+      do {
+        let fm = FileManager.default
+        let attrs = try fm.attributesOfItem(atPath: url.deletingLastPathComponent().path)
+        guard attrs[.type] as? FileAttributeType == .typeDirectory,
+          (attrs[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+          (attrs[.posixPermissions] as? NSNumber)?.intValue == 0o700 else {
+          throw CocoaError(.fileWriteNoPermission)
+        }
+        try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+      } catch { DispatchQueue.main.async { failure() } }
+    }
+  }
+  func finish() { queue.sync {} }
+}
+
 @MainActor
 final class Pulse: ObservableObject {
   @Published var reading = Readout()
@@ -85,12 +122,21 @@ final class Pulse: ObservableObject {
     FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
       ".local/share/mac-job-dashboard/sentinel/pulse.json")
   }
+  private lazy var historyWriter = HistoryWriter(url: path)
+  private var pendingSave: Task<Void, Never>?
+  private var termination: NSObjectProtocol?
   func save() {
-    guard saveAllowed else { return }
-    do {
-      try JSONEncoder().encode(book).write(to: path, options: .atomic)
-      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)
-    } catch { problem = "History could not be saved." }
+    guard saveAllowed, pendingSave == nil else { return }
+    // Coalesce bursts without extending the deadline on every new event.
+    pendingSave = Task { [weak self] in
+      do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+      self?.flush()
+    }
+  }
+  private func flush() {
+    guard pendingSave != nil else { return }
+    pendingSave = nil
+    historyWriter.submit(book) { [weak self] in self?.problem = "History could not be saved." }
   }
   func log(_ group: String, _ text: String, _ warning: Bool = false) {
     let kind = [
@@ -129,6 +175,15 @@ final class Pulse: ObservableObject {
       saveAllowed = false
       problem = "Local history unavailable · session only"
     }
+    termination = NotificationCenter.default.addObserver(
+      forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.pendingSave?.cancel()
+        self?.flush()
+        self?.historyWriter.finish()
+      }
+    }
     model.communications.updated = { [weak self] hub in self?.links(hub) }
     phone.model = model
     Task { await monitor(model) }
@@ -136,8 +191,12 @@ final class Pulse: ObservableObject {
     Task {
       var lastProbe = Date.distantPast
       while !Task.isCancelled {
-        var next = reading
-        next.sample()
+        let previous = reading
+        let next = await Task.detached(priority: .utility) {
+          var sample = previous
+          sample.sample()
+          return sample
+        }.value
         trace = Array(trace.suffix(59)) + [next]
         reading = next
         widget.update(next)
@@ -181,11 +240,19 @@ final class Pulse: ObservableObject {
     }
     Task {
       while !Task.isCancelled {
-        if Date().timeIntervalSince(model.refreshed ?? .distantPast) > 35 { await model.refresh() }
-        if Date().timeIntervalSince(model.communications.lastCheck) > 22 {
-          await model.communications.check()
-        }
-        try? await Task.sleep(for: .seconds(NSApp.isActive || phone.enabled ? 30 : 90))
+        let interval = RefreshPolicy.jobs(active: NSApp.isActive, jobsVisible: model.area == .jobs)
+        await model.refresh(minimumAge: TimeInterval(interval) - 0.5)
+        try? await Task.sleep(for: .seconds(interval), tolerance: .milliseconds(300))
+      }
+    }
+    Task {
+      while !Task.isCancelled {
+        let interval = RefreshPolicy.accounts(active: NSApp.isActive,
+          workspace: model.area == .whatsapp, linked: phone.enabled)
+        let age = Date().timeIntervalSince(model.communications.lastCheck)
+        if age >= Double(interval) || age < 0 { await model.communications.check() }
+        // Re-evaluate on workspace or device changes even during a long idle interval.
+        try? await Task.sleep(for: .seconds(5), tolerance: .milliseconds(500))
       }
     }
   }

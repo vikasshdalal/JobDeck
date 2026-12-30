@@ -10,6 +10,9 @@ struct Readout {
   var cpu: Double?, memory: Double?, free: Double?, total: Double?, swap: Double?
   var down: Double?, up: Double?
   var temperature: Double?, diskRead: Double?, diskWrite: Double?
+  #if !SAVER
+    var sensors = ChipSensor.Discovery()
+  #endif
   var previousDisk: (Double, Double, Double)?
   var temperatureText: String { temperature.map { String(Int($0.rounded())) + "°C" } ?? thermal }
   var diskPercent: Double? {
@@ -35,7 +38,7 @@ struct Readout {
       previousDisk = (counts.read, counts.write, stamp)
     }
     #if !SAVER
-      temperature = ChipSensor.peak()
+      temperature = ChipSensor.peak(using: &sensors)
     #endif
     let host = mach_host_self()
     defer { mach_port_deallocate(mach_task_self_, host) }

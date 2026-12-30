@@ -1,5 +1,25 @@
 import Foundation
 
+// Scan only new bytes. An unterminated line must not grow without bound.
+struct LocalFrames {
+  private var pending = Data()
+  private let limit: Int
+  init(limit: Int = 32 * 1024 * 1024) { self.limit = limit }
+  mutating func append(_ bytes: Data, emit: (Data) throws -> Void) throws {
+    var rest = bytes
+    while !rest.isEmpty {
+      let end = rest.firstIndex(of: 10) ?? rest.endIndex
+      let piece = rest[..<end]
+      guard piece.count <= limit - pending.count else { throw CocoaError(.fileReadTooLarge) }
+      pending.append(piece)
+      if end == rest.endIndex { return }
+      try emit(pending)
+      pending = Data()
+      rest = rest[rest.index(after: end)...]
+    }
+  }
+}
+
 // The conversation models cache verified journals. Keep each in a dedicated
 // child of Jobdeck, with an immutable account and no network control server.
 @MainActor
@@ -44,24 +64,23 @@ final class LocalChannel {
     writer = input.fileHandleForWriting
     let source = output.fileHandleForReading
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      var buffer = Data()
-      while true {
-        let part = source.availableData
-        if part.isEmpty { break }
-        buffer.append(part)
-        while let index = buffer.firstIndex(of: 10) {
-          let line = buffer.prefix(upTo: index)
-          guard let packet = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-            let id = packet["id"] as? String
-          else {
-            DispatchQueue.main.async { self?.disconnected(service) }
-            return
-          }
-          buffer.removeSubrange(...index)
-          DispatchQueue.main.async { self?.receive(id, packet) }
-        }
+      defer {
+        try? source.close()
+        DispatchQueue.main.async { self?.disconnected(service) }
       }
-      DispatchQueue.main.async { self?.disconnected(service) }
+      var frames = LocalFrames()
+      do {
+        while true {
+          let part = source.availableData
+          if part.isEmpty { return }
+          try frames.append(part) { line in
+            guard let packet = try JSONSerialization.jsonObject(with: line) as? [String: Any],
+              let id = packet["id"] as? String
+            else { throw CocoaError(.fileReadCorruptFile) }
+            DispatchQueue.main.async { self?.receive(id, packet) }
+          }
+        }
+      } catch { return }
     }
   }
 
@@ -203,7 +222,8 @@ final class Communications: ObservableObject {
     pane = target
     revision = UUID()
   }
-  func check() async {
+  func check(minimumAge: TimeInterval = 0) async {
+    if minimumAge > 0, (0..<minimumAge).contains(Date().timeIntervalSince(lastCheck)) { return }
     #if JOBDECK_SCREENSHOTS
       return
     #else
@@ -300,7 +320,9 @@ extension Communications {
       for await result in group { results.append(result) }
     }
     Task {
-      while checking { try? await Task.sleep(for: .milliseconds(200)) }
+      while checking {
+        do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+      }
       await check()
     }
     return results.sorted().joined(separator: " · ") + ". In-flight actions may finish."

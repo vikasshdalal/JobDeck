@@ -176,6 +176,7 @@ tests/test_atlas.py
 tests/test_communication.py
 tests/test_desktop.py
 tests/test_developer_mirror.py
+tests/test_efficiency.py
 tests/test_intelligence.py
 tests/test_job_manager.py
 tests/test_learning.py

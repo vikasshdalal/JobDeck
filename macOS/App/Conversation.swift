@@ -288,7 +288,11 @@ struct ActivityWave: View {
     }.frame(width: 156, height: 28).contentShape(Rectangle()).onTapGesture {
       if reply.talking { reply.stop() } else if voice.recording { voice.finish() }
     }.help("Click to finish recording or stop playback").accessibilityLabel("Voice activity")
-      .task {
+      .task(id: voice.recording || reply.talking) {
+        guard voice.recording || reply.talking else {
+          if samples.contains(where: { $0 != 0 }) { samples = Array(repeating: 0, count: 52) }
+          return
+        }
         while !Task.isCancelled {
           let value = voice.recording ? sqrt(max(0, voice.level)) : reply.beat
           samples = Array(samples.dropFirst()) + [value]

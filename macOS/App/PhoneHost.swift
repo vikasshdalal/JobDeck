@@ -176,7 +176,7 @@ extension Dashboard {
       issues: current ? active.filter(\.issue).count : nil,
       priority: sentinel.stale || sentinel.state.paused ? nil : sentinel.priorities,
       cpu: m.cpu, ram: m.memory, free: m.free, accounts: values,
-      queue: recent ? queue : "Waiting for fresh data", result: result)
+      queue: recent ? queue : "Waiting for fresh data", result: result ?? (care.journal.pocket.map{Date().timeIntervalSince($0)<86400} == true ? "Maintenance report ready on Mac":nil),routineDate:care.journal.pocket)
   }
 }
 struct PairPanel: View {

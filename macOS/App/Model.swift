@@ -183,6 +183,7 @@ final class Dashboard: ObservableObject {
   let desk = DisplayDesk()
   let reply = VoiceReply()
   let day = DayCenter()
+  let care = CareMonitor()
   let personal = PersonalCenter()
   @Published var panel = NexusPage.brief
   func open(_ target: NexusPage) {

@@ -1,5 +1,7 @@
 # Installing and configuring Jobdeck
 
+[Operations, Shield and WhatsApp conversation tools](Operations.md) · Includes routine approval, local privacy settings and optional language support.
+
 [Home](../README.md) · [Guide](Guide.md) · [WhatsApp](WhatsApp.md) · [Privacy](../SECURITY.md)
 
 ## Prepare the Mac

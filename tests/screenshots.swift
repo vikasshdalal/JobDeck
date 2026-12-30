@@ -55,12 +55,18 @@
         prep:"In 40 min · 30 min scheduled. Review the agenda and open commitments.",
         alert:["Two busy appointments overlap. Review your calendar."],
         next:model.day.plan?.next(model.day.now))
+      model.care.journal.last = MachineCheck(
+        crashes:["Video Editor":2],crashSources:2,
+        resources:["Preview":[8,231],"Video Editor":[44,1700],"Music":[5,192]],
+        battery:["health":96,"cycles":88,"charging":1])
+      model.care.journal.points = [CarePoint(date:now,health:96,charge:72,plugged:1,cycles:88,
+        latency:22,loss:0,signal:-56,noise:-91)]
       for (name, area) in [
-        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("intelligence", .nexus), ("sentinel", .security),
+        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("operations", .nexus), ("shield", .nexus), ("intelligence", .nexus), ("sentinel", .security),
         ("whatsapp", .whatsapp),
       ] {
         model.area = area
-        model.panel = name == "studio" ? .studio : name == "intelligence" ? .personal : .brief
+        model.panel = name == "operations" ? .operations : name == "shield" ? .shield : name == "studio" ? .studio : name == "intelligence" ? .personal : .brief
         let view = NSHostingView(
           rootView: Workspace(model: model).frame(width: 1280, height: 900).preferredColorScheme(
             .dark

@@ -7,6 +7,8 @@ enum NexusPage: String, CaseIterable {
   case personal = "Intelligence"
   case studio = "Studio"
   case timeline = "Timeline"
+  case operations = "Operations"
+  case shield = "Shield"
   case health = "Mac health"
   case storage = "Storage"
   case devices = "Devices"
@@ -24,6 +26,8 @@ enum NexusPage: String, CaseIterable {
     case .studio: return "slider.horizontal.3"
     case .brief: return "sparkles"
     case .timeline: return "point.3.connected.trianglepath.dotted"
+    case .operations: return "gauge.with.dots.needle.67percent"
+    case .shield: return "lock.shield"
     case .health: return "waveform.path.ecg"
     case .storage: return "internaldrive"
     case .devices: return "circle.hexagongrid"
@@ -181,6 +185,8 @@ struct Nexus: View {
     case .studio: Studio(model: model, desk: model.desk)
     case .brief: briefing
     case .timeline: timeline
+    case .operations: OperationsView(care:model.care,model:model,pulse:pulse,monitor:monitor)
+    case .shield: ShieldView(care:model.care,model:model,pulse:pulse,monitor:monitor,providers:model.providers)
     case .health: health
     case .storage: storage
     case .devices: Constellation(model: model, monitor: monitor, hub: hub, phone: pulse.phone)

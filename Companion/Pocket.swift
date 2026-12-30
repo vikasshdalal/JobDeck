@@ -167,6 +167,14 @@ final class WatchStatus: NSObject, WCSessionDelegate {
           try? await UNUserNotificationCenter.current().add(
             .init(identifier: "jobdeck.alert", content: message, trigger: nil))
         }
+        if self.alerts, let date = row.routineDate, (0..<86400).contains(Date().timeIntervalSince(date)),
+          UserDefaults.standard.object(forKey:"lastRoutine") as? Date != date {
+          let note = UNMutableNotificationContent()
+          note.title = "Jobdeck"
+          note.body = "Your maintenance report is ready on the Mac."
+          try? await UNUserNotificationCenter.current().add(.init(identifier:"jobdeck.report",content:note,trigger:nil))
+          UserDefaults.standard.set(date,forKey:"lastRoutine")
+        }
         self.lastAlert = alert
       }
     }

@@ -19,6 +19,7 @@ struct JobdeckApp: App {
               .allowsHitTesting(false)
           }
         }
+        .modifier(PrivacyCover(care:model.care))
         .preferredColorScheme(.dark)
         .tint(ice)
         .onOpenURL { url in
@@ -38,6 +39,7 @@ struct JobdeckApp: App {
           model.learner.start(model)
           model.pulse.start(model)
           model.day.start()
+          model.care.start(model)
           model.personal.start(model)
           let open = openWindow
           model.desk.setup(model) {
@@ -53,7 +55,7 @@ struct JobdeckApp: App {
             withAnimation(.easeOut(duration: 0.36)) { boot = false }
             if !greeted {
               greeted = true
-              if UserDefaults.standard.bool(forKey:"studio.greet"),NSApp.isActive,!model.pulse.voice.active,!model.reply.talking {
+              if !model.care.covered,UserDefaults.standard.bool(forKey:"studio.greet"),NSApp.isActive,!model.pulse.voice.active,!model.reply.talking {
                 model.reply.say((Personality(rawValue:UserDefaults.standard.string(forKey:"studio.personality") ?? "") ?? .professional).greeting)
               }
             }
@@ -63,7 +65,7 @@ struct JobdeckApp: App {
             try? await Task.sleep(for: .seconds(NSApp.isActive ? 6 : 30))
           }
         }
-        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)) { _ in model.desk.layout() }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)) { _ in model.care.shield(); model.desk.layout() }
         .onReceive(
           NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
         ) { _ in
@@ -94,6 +96,7 @@ struct JobdeckApp: App {
             "r")
         }
         CommandGroup(after: .appSettings) {
+          Button("Conceal dashboard") { model.care.conceal() }.keyboardShortcut("p",modifiers:[.command,.shift])
           Button(loginTitle(model.login)) { model.toggleLogin() }
         }
       }
@@ -102,6 +105,7 @@ struct JobdeckApp: App {
         model: model, pulse: model.pulse, monitor: model.sentinel, hub: model.communications,
         agent: model.learner, day: model.day
       )
+      .modifier(PrivacyCover(care:model.care))
       .frame(minWidth: 700, minHeight: 540)
     }.defaultSize(width: 1180, height: 754).windowStyle(.hiddenTitleBar)
     MenuBarExtra("Jobdeck", systemImage: "bolt.circle") {
@@ -216,6 +220,7 @@ struct Rail: View {
         }
         Spacer(minLength: 0)
         Menu {
+          Button("Conceal dashboard") { model.care.conceal() }.keyboardShortcut("p",modifiers:[.command,.shift])
           Button(loginTitle(model.login)) { model.toggleLogin() }
           Button("Show logs in Finder") { revealLogs() }
           Button("Show LaunchAgents in Finder") {
@@ -342,7 +347,7 @@ struct Workspace: View {
         } else if let job = model.selected {
           Inspector(model: model, job: job).id(job.id)
         }
-      }.preferredColorScheme(.dark).tint(ice).interactiveDismissDisabled(
+      }.modifier(PrivacyCover(care:model.care)).preferredColorScheme(.dark).tint(ice).interactiveDismissDisabled(
         model.busy || model.editor != nil)
     }
   }

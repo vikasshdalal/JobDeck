@@ -121,6 +121,7 @@ struct SpeechProfile: Codable, Equatable {
   }
   func refresh() { voices = ReplyVoice.installed() }
   func say(_ text: String) {
+    guard !CareMonitor.isHidden else { return }
     stop()
     guard !text.isEmpty else { return }
     if voices.isEmpty { refresh() }

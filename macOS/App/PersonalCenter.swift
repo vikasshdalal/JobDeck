@@ -352,7 +352,7 @@ struct PersonalDigest {
           "risk", "Review \(risks.count) schedule or system signals in Intelligence.", now: now)
       }
     }
-    if NSApp.isActive && !busy && !model.pulse.voice.active && !model.reply.talking
+    if !model.care.covered && NSApp.isActive && !busy && !model.pulse.voice.active && !model.reply.talking
       && (start..<12).contains(hour) && UserDefaults.standard.bool(forKey: "personal.spoken")
       && !seen.contains("spoken")
       && UserDefaults.standard.object(forKey: "personal.spokenDay") as? Date != today

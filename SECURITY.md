@@ -38,3 +38,9 @@ Screen help takes one capture after a countdown. Leave the pane to clear the vis
 Sentinel shows the evidence it can observe. Unknown results, protected permissions, gaps while asleep and incomplete breach records limit its coverage. A passed check applies only to that check. Jobdeck cannot certify that all accounts, devices or online information are safe.
 
 If you find a security issue, use a private reporting channel provided by the repository owner. Share the affected version, expected behavior and a minimal reproduction using synthetic data. Keep logs, device identifiers, phone numbers, contacts, pairing codes, conversation exports, signing material and real service credentials out of public issues and pull requests. If a secret was exposed, revoke it at the provider and replace it before continuing.
+
+## Operations data and consent
+
+The [Operations guide](docs/Operations.md) explains the scope and limits of each check. Operations stores local settings and sampling history in `~/.local/share/mac-job-dashboard/operations/state.json`. Treat it as private. It can contain selected paths, app and device labels, permission summaries, USB identifier digests, routine approvals, local measurements and sampled changes. Close Jobdeck and move the file aside to reset that history and those approvals. The presentation preference also uses macOS defaults.
+
+Device reports and heuristics can miss short events and produce false alarms. Shield cannot prevent capture by another application. Conceal the interface before sharing. A manual reminder can put a contact label into the default Reminders account. Apple speech and translation depend on available on-device models. The separate background messaging workers retain their existing controls. Jobdeck does not send message text to its learning system.

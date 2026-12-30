@@ -280,11 +280,12 @@ struct Ask: View {
     armed = true
     listening = Task { @MainActor in
       while armed && !Task.isCancelled && NSApp.isActive {
+        if model.care.covered { disarm(); return }
         if !voice.active && !reply.talking && !agent.reasoning && plan == nil && !saving {
           await voice.start(
             update: { _ in },
             submit: { text in
-              guard armed, NSApp.isActive else { return }
+              guard armed, !model.care.covered, NSApp.isActive else { return }
               let wake = Conversation.wake(text, phrase: phrase)
               guard let question = wake ?? (Date() < until ? text : nil) else { return }
               until = .distantPast
@@ -323,6 +324,7 @@ struct Ask: View {
     agent.clearQuestion()
   }
   private func ask(_ value: String, spoken: Bool = false, preview: Bool = false) {
+    guard !model.care.covered else { return }
     cancel()
     input = value
     let raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -340,6 +342,12 @@ struct Ask: View {
     {
       disarm()
       message = "Microphone off"
+      return
+    }
+    if !preview && ["every ", "daily "].contains(where: { raw.lowercased().hasPrefix($0) }) {
+      if armed { disarm() }
+      model.care.prompt = raw
+      model.open(.operations)
       return
     }
     if let destination = LocalDestination.resolve(question) {

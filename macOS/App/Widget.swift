@@ -60,7 +60,7 @@ import SwiftUI
           self?.popover.performClose(nil)
           self?.launch?(id)
           if id == "dashboard" { self?.dashboard?.open(.health) }
-        }))
+        }).modifier(PrivacyCover(care:dashboard.care)))
     popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
   }
 }

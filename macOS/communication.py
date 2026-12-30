@@ -331,6 +331,48 @@ def analytics(worker, api, scheduled=None, outbox=None):
     )
 
 
+def priorities(worker, api):
+    """Transient rules over captured turns. Return counts only alongside contact keys."""
+    import statistics
+    now = api.instant(worker.clock())
+    rows, response_times = [], []
+    for cid, identity in worker.identities.items():
+        history, _ = api.captured_history(worker.store.events(cid))
+        turns = []
+        for item in history.values():
+            stamp = api.message_time(item)
+            direction = item.get("direction")
+            if (stamp is not None and now - timedelta(days=30) <= stamp <= now
+                    and direction in ("incoming", "outgoing")
+                    and item.get("kind") not in ("reaction", "system", "deleted")):
+                turns.append((stamp, direction, str(item.get("text") or "")))
+        pending = questions = inbound = replies = 0
+        promise = first = None
+        for stamp, direction, text in sorted(turns, key=lambda row: row[0]):
+            if direction == "incoming":
+                if not pending:
+                    first = stamp
+                inbound += 1
+                pending += 1
+                questions += int(bool(re.search(r"[?？؟]|\b(?:could you|please|can you|let me know)\b", text, re.I)))
+            else:
+                if pending:
+                    replies += 1
+                    response_times.append((stamp-first).total_seconds()/60)
+                pending = questions = 0
+                promise = stamp if re.search(
+                    r"\b(?:i['’]ll|i will|let me|i can|i promise to)\s+(?:check|reply|send|call|confirm|share|look|follow|ask|get back)\b",
+                    text, re.I) else None
+        minutes = int((now-first).total_seconds()/60) if pending else 0
+        score = (30 if pending else 0) + min(30, minutes//60) + min(30, questions*15) + (10 if promise else 0)
+        rows.append(dict(id=cid, label=identity.label, score=score, minutes=minutes,
+                         pending=pending, questions=questions, commitment=bool(promise),
+                         incoming=inbound, outgoing=len(turns)-inbound, replies=replies))
+    rows.sort(key=lambda r: (-r["score"], -r["incoming"], r["label"]))
+    return dict(rows=rows, median=round(statistics.median(response_times)) if response_times else None,
+                replies=len(response_times))
+
+
 def account_usage(worker, api):
     """Return aggregate counters only, using the worker's local-day quota rules."""
     now = api.instant(worker.clock()).astimezone(worker.zone)
@@ -477,6 +519,9 @@ class Assistant:
                 if rule["enabled"] and instant(rule["start"]) > instant(worker.clock())
                 else "Off",
             )
+        if path == "/api/priorities":
+            worker, _ = m.worker()
+            return priorities(worker, self.api)
         if path == "/api/patterns":
             worker, _ = m.worker()
             return patterns(worker, self.api, q.get("version") == "2")

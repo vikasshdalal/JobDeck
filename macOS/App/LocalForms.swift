@@ -218,6 +218,14 @@ struct LocalForms: NSViewRepresentable {
       }
       Task {
         do {
+          if path.split(separator:"?").first == "/api/control/send_web_draft" {
+            guard active, !CareMonitor.isHidden,
+                  try await ReplyCheck.confirm(hub:hub,slot:page.slot,body:body),
+                  active, !CareMonitor.isHidden else {
+              replyHandler(nil, "Draft review cancelled or unavailable. Refresh the conversation.")
+              return
+            }
+          }
           let value = try await hub.request(page.slot, path, body: body)
           replyHandler(value, nil)
         } catch { replyHandler(nil, error.localizedDescription) }

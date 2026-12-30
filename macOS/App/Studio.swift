@@ -53,7 +53,7 @@ import SwiftUI
     w.contentView = NSHostingView(
       rootView: Board(
         model: model, pulse: model.pulse, day: model.day, monitor: model.sentinel, type: type
-      ) { [weak self] in self?.remove(id) })
+      ) { [weak self] in self?.remove(id) }.modifier(PrivacyCover(care:model.care)))
     w.setFrame(screen.visibleFrame, display: true)
     boards[id] = w
     assignments[id] = type
@@ -85,7 +85,7 @@ import SwiftUI
     w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
     w.contentView = NSHostingView(
       rootView: Island(
-        model: model, desk: self, pulse: model.pulse, day: model.day, monitor: model.sentinel))
+        model: model, desk: self, pulse: model.pulse, day: model.day, monitor: model.sentinel).modifier(PrivacyCover(care:model.care)))
     island = w
     resize()
     w.orderFrontRegardless()

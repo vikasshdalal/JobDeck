@@ -73,6 +73,7 @@ struct ConversationStats: View {
         }
       }
       emergency
+      MessageDesk(model:model,hub:hub,slot:slot).id(slot)
       Text(status).foregroundStyle(steel)
       if let report { totals(report) }
       links

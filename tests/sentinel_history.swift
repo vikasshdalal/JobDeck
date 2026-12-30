@@ -21,6 +21,40 @@ struct CheckHistory {
   }
   @MainActor static func main() async throws {
     do {
+      let rule = RoutineRule.parse("Every Friday evening, check my backups, identify unnecessary files, prepare a weekly system health report and notify me on my iPhone.")!
+      precondition(rule.weekday == 6 && rule.hour == 18 && rule.steps.count == 5)
+      precondition(RoutineRule.parse("Daily at 5 pm delete files and check backups") == nil)
+      precondition(RoutineRule.parse("Daily at 25:60 check backups") == nil)
+      var daily = RoutineRule.parse("Daily at 12:15 PM check memory")!
+      let noon = Calendar.current.date(bySettingHour:12, minute:15, second:0, of:Date())!
+      precondition(!daily.due(noon,level:.assist,pressure:false))
+      precondition(daily.due(noon,level:.automate,pressure:true))
+      precondition(!daily.due(noon,level:.adaptive,pressure:true))
+      precondition(daily.due(noon.addingTimeInterval(1800),level:.adaptive,pressure:true))
+      daily.last = noon
+      precondition(!daily.due(noon,level:.automate,pressure:false))
+      var approval = RecoveryApproval(id:"demo", digest:"placeholder")
+      precondition(!approval.check(failing:true,now:noon))
+      precondition(!approval.check(failing:true,now:noon.addingTimeInterval(119)))
+      precondition(approval.check(failing:true,now:noon.addingTimeInterval(120)))
+      precondition(!approval.check(failing:false,now:noon.addingTimeInterval(121)))
+      let trend = (0..<6).map { i in Sample(date:noon.addingTimeInterval(Double(i*300)),memory:55+Double(i*5)) }
+      precondition(CareMath.pressure(trend).contains("10 min"))
+      let power = [95,92].enumerated().map { i,v in CarePoint(date:noon.addingTimeInterval(Double(i*31*86400)),health:v,charge:nil,plugged:nil,cycles:nil,latency:nil,loss:nil,signal:nil,noise:nil) }
+      precondition(CareMath.battery(power).contains("124 days"))
+      var current = MachineCheck()
+      current.crashes = ["demo":2]
+      current.resources = ["sample":[120,3000]]
+      precondition(CareMath.changes(current,MachineCheck()).count == 3)
+      precondition(LinkReview.flags("Urgent password refund http://example.org").count == 4)
+      precondition(LinkReview.flags("Regular conversation").isEmpty)
+      precondition(ReplyCheck.review("Upcoming review", "CHECK THIS!!!")[1].contains("shouting"))
+      precondition(NoteReader.summary("Hello. Short note. Call tomorrow.").contains("Call tomorrow"))
+      let saved = try JSONEncoder().encode(CareJournal())
+      let state = try JSONDecoder().decode(CareJournal.self,from:saved)
+      precondition(state.maintenance.level == .advise && !state.maintenance.weeklyRestore)
+    }
+    do {
       let current = Date()
       let cal = Calendar.current
       let morning = cal.startOfDay(for: current).addingTimeInterval(9 * 3600)

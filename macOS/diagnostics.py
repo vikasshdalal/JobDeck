@@ -1,4 +1,4 @@
-"""Fixed local diagnostics for Nexus. Never follow project symlinks or read file bodies."""
+"""Fixed local diagnostics for Nexus. Content comparisons are limited to selected duplicates and backup samples."""
 
 import os
 import re
@@ -157,7 +157,7 @@ def mirror(home):
     return "No recent readable local result"
 
 
-def storage(home):
+def storage(home, status_only=False):
     rows = ["Local mirror · " + mirror(home)]
     status, data = run("/usr/bin/tmutil", "latestbackup", "-t")
     latest = re.findall(r"\d{4}-\d\d-\d\d-\d{6}", data)
@@ -165,6 +165,8 @@ def storage(home):
         "Time Machine · "
         + (max(latest) if status == 0 and latest else "latest backup unverified")
     )
+    if status_only:
+        return rows
     code, info = run("/usr/bin/tmutil", "status")
     rows.append(
         "Backup activity · "
@@ -259,6 +261,15 @@ def inventory(home):
 def diagnostics(request):
     home = Path.home()
     task = request.get("task")
+    if task in ("care", "watch", "sensitive", "cleanup"):
+        import json
+        data = (care_snapshot(home, request.get("bundle", ""), request.get("probe") is True)
+                if task == "care" else selected_tree(request.get("folder"), task))
+        return [json.dumps(data)]
+    if task == "restore_sample":
+        return [restore_probe(request["file"])]
+    if task == "cleanup_inventory":
+        return cleanup_inventory(home)
     if task in ("flows", "atlas"):
         code, raw = run("/usr/sbin/lsof", "-nP", "-iTCP", "-iUDP", "-FpcPn")
         if code != 0:
@@ -276,8 +287,8 @@ def diagnostics(request):
         return resources()
     if task == "inventory":
         return inventory(home)
-    if task == "storage":
-        return storage(home)
+    if task in ("storage", "backup_status"):
+        return storage(home, status_only=task == "backup_status")
     raise ValueError("Unknown diagnostic.")
 
 
@@ -458,3 +469,219 @@ def atlas(raw, index):
     return [f"{total} external · {len(regions)} regions · {unknown} unmapped"] + [
         f"{lat},{lon},{count}" for (lat, lon), count in regions.most_common()
     ]
+
+
+# Operations and Shield return bounded local records over the existing stdio pipe.
+def care_snapshot(home, watched, probe):
+    from collections import Counter
+
+    now = time.time()
+    crashes = Counter()
+    sources = []
+    for base in (home / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports")):
+        try:
+            for item in base.iterdir():
+                if item.suffix in (".ips", ".crash") and not item.is_symlink():
+                    if 0 <= now - item.stat().st_mtime <= 7 * 86400:
+                        crashes[re.split(r"[-_]\d{4}-", item.stem)[0][:64]] += 1
+            sources.append(base.name)
+        except OSError:
+            continue
+    status, raw = run("/bin/ps", "-A", "-o", "pcpu=,rss=,comm=")
+    processes = {}
+    for line in raw.splitlines() if status == 0 else []:
+        try:
+            cpu, rss, path = line.strip().split(None, 2)
+            name = Path(path).name[:72]
+            values = processes.setdefault(name, [0, 0])
+            values[0] += int(float(cpu))
+            values[1] += int(rss) // 1024
+        except (ValueError, OverflowError):
+            continue
+    heavy = dict(sorted(processes.items(), key=lambda p: max(p[1][0], p[1][1]/20),
+                        reverse=True)[:20])
+    code, text = run("/usr/sbin/ioreg", "-arc", "AppleSmartBattery")
+    battery = {}
+    if code == 0:
+        try:
+            info = plistlib.loads(text.encode())[0]
+            design = int(info.get("DesignCapacity", 0))
+            full = int(info.get("AppleRawMaxCapacity", info.get("NominalChargeCapacity", 0)))
+            if design and 0 < full <= design * 1.3:
+                battery["health"] = min(round(full * 100 / design), 100)
+            for source, key in (("CycleCount","cycles"),("CurrentCapacity","charge"),
+                                ("IsCharging","charging"),("ExternalConnected","plugged")):
+                if isinstance(info.get(source), int):
+                    battery[key] = int(info[source])
+        except (IndexError, KeyError, AttributeError, TypeError, ValueError, plistlib.InvalidFileException):
+            pass
+    result = dict(crashes=dict(crashes.most_common(20)), crashSources=len(sources),
+                  resources=heavy, battery=battery, grants=grants(watched) if watched else [])
+    import hashlib
+    status, tree = run("/usr/sbin/ioreg", "-a", "-l", "-p", "IOUSB")
+    if status == 0:
+        try:
+            parsed = plistlib.loads(tree.encode())
+            nodes = [parsed] if isinstance(parsed, dict) else list(parsed)
+            devices = {}
+            while nodes:
+                node = nodes.pop()
+                nodes.extend(node.get("IORegistryEntryChildren", []))
+                if "idVendor" in node and "idProduct" in node:
+                    key = (node["idVendor"], node["idProduct"],
+                           node.get("USB Serial Number") or node.get("locationID"))
+                    devices[hashlib.sha256(repr(key).encode()).hexdigest()] = str(
+                        node.get("USB Product Name", "USB device"))[:60]
+            result["usb"] = devices
+        except (AttributeError, TypeError, ValueError, plistlib.InvalidFileException):
+            pass
+    if probe:
+        # One fixed public endpoint, no user-supplied targets.
+        _, report = run("/sbin/ping", "-n", "-c", "4", "-W", "1000", "www.apple.com", timeout=9)
+        loss = re.search(r"([\d.]+)% packet loss", report)
+        latency = re.search(r"=\s*[\d.]+/([\d.]+)/", report)
+        if loss:
+            result["loss"] = float(loss[1])
+        if latency:
+            result["latency"] = float(latency[1])
+    return result
+
+
+PRIVATE_NAME = re.compile(
+    r"(^\.env(?:\.|$)|^id_(?:rsa|ed25519|ecdsa)|\.(?:p12|pfx|pem|key|kdbx|mobileprovision)$|"
+    r"credential|password|secret|private.key|access.token|bank.statement|tax.return|"
+    r"pay.?stub|passport|social.security|credit.card|financial|medical|insurance)", re.I
+)
+
+
+def selected_tree(folder, mode, now=None):
+    """Metadata only except explicit duplicate comparisons of ordinary files."""
+    import hashlib
+    if not isinstance(folder, str) or not folder or not os.path.isabs(folder):
+        raise ValueError("Select an absolute folder.")
+    root = Path(folder)
+    if root == Path("/") or root.resolve() != root or not root.is_dir():
+        raise ValueError("Select an existing folder without symbolic links.")
+    now = time.time() if now is None else now
+    flags, pairs, stale, stamps = [], [], [], {}
+    sizes, hashed, seen = {}, {}, set()
+    partial, count, budget, total = False, 0, 256 * 1024**2, 0
+    errors = []
+    for parent, dirs, files, fd in os.fwalk(root, follow_symlinks=False, onerror=errors.append):
+        dirs[:] = sorted(d for d in dirs if d not in (".git", ".Trash") and not d.endswith(".app"))
+        for name in sorted(files):
+            if count >= 12000:
+                partial = True
+                break
+            count += 1
+            try:
+                meta = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                if not stat.S_ISREG(meta.st_mode):
+                    continue
+                rel = os.path.relpath(os.path.join(parent, name), root)
+                marker = hashlib.sha256(os.fsencode(rel)).hexdigest()[:24]
+                if mode == "watch":
+                    stamps[marker] = f"{meta.st_ino}:{meta.st_size}:{meta.st_mtime_ns}"
+                    continue
+                if PRIVATE_NAME.search(name):
+                    flags.append(("Shared read bits · " if meta.st_mode & 0o044 else "Check access · ") + rel)
+                    continue
+                if mode != "cleanup":
+                    continue
+                identity = (meta.st_dev, meta.st_ino)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                if meta.st_mtime < now - 90 * 86400 and not name.startswith("."):
+                    stale.append(rel)
+                if meta.st_size and meta.st_size <= 32 * 1024**2 and not name.startswith("."):
+                    sizes.setdefault(meta.st_size, []).append((rel, identity, meta.st_mtime_ns))
+            except OSError:
+                partial = True
+        if count >= 12000:
+            partial = True
+            break
+    if mode == "cleanup":
+        for size, entries in sorted(sizes.items(), reverse=True):
+            if len(entries) < 2:
+                continue
+            for rel, identity, stamp in entries:
+                if size > budget:
+                    partial = True
+                    continue
+                budget -= size
+                try:
+                    p = root / rel
+                    if p.resolve() != p:
+                        continue
+                    with os.fdopen(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+                        m = os.fstat(f.fileno())
+                        if not stat.S_ISREG(m.st_mode) or (m.st_dev, m.st_ino) != identity or m.st_size != size or m.st_mtime_ns != stamp:
+                            continue
+                        digest = hashlib.file_digest(f, "sha256").digest()
+                        if os.fstat(f.fileno()).st_mtime_ns != stamp:
+                            continue
+                    if digest in hashed:
+                        pairs.append(f"{rel} = {hashed[digest]}")
+                        total += size
+                    else:
+                        hashed[digest] = rel
+                except OSError:
+                    partial = True
+    return dict(flags=flags[:60], stale=stale[:50], pairs=pairs[:40], bytes=total,
+                scanned=count, partial=bool(errors) or partial, stamps=stamps)
+
+
+def cleanup_inventory(home):
+    """Only report last-use metadata with an actual last-used date."""
+    import datetime
+    rows = []
+    for app in sorted(Path("/Applications").glob("*.app"))[:120]:
+        if app.is_symlink():
+            continue
+        code, raw = run("/usr/bin/mdls", "-raw", "-name", "kMDItemLastUsedDate", str(app), timeout=2)
+        try:
+            used = datetime.datetime.fromisoformat(raw.strip()).timestamp()
+            if code == 0 and time.time() - used > 90 * 86400:
+                rows.append("No use recorded in 90 days · " + app.name)
+        except (ValueError, OverflowError):
+            continue
+    for suffix in ("Developer/Xcode/DerivedData","Caches/com.apple.dt.Xcode",
+                   "Caches/org.swift.swiftpm","Caches/Homebrew"):
+        path = home / "Library" / suffix
+        if path.is_dir() and not path.is_symlink():
+            status, raw = run("/usr/bin/du","-sk",str(path),timeout=10)
+            if status == 0 and raw.split() and raw.split()[0].isdigit():
+                rows.append(f"{suffix} · {int(raw.split()[0])//1024} MiB")
+    return rows or ["No old application or cache measurements available."]
+
+
+def restore_probe(path):
+    """Restore a selected backup sample in isolation and compare every byte."""
+    import tempfile
+    p = Path(path)
+    if not p.is_absolute() or p.resolve() != p or not p.is_file():
+        raise ValueError("Reselect a regular backup file.")
+    with os.fdopen(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as src:
+        before = os.fstat(src.fileno())
+        if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= 128 * 1024**2:
+            raise ValueError("Choose a nonempty backup sample up to 128 MiB.")
+        with tempfile.TemporaryDirectory(prefix="jobdeck-restore-") as folder:
+            with open(Path(folder) / "sample", "x+b") as copy:
+                remaining = before.st_size
+                while remaining:
+                    chunk = src.read(min(1048576, remaining))
+                    if not chunk:
+                        raise ValueError("Backup sample changed during read.")
+                    copy.write(chunk)
+                    remaining -= len(chunk)
+                copy.flush()
+                os.fsync(copy.fileno())
+                copy.seek(0)
+                src.seek(0)
+                while chunk := copy.read(1048576):
+                    if src.read(len(chunk)) != chunk:
+                        raise ValueError("Restore comparison failed.")
+                if src.read(1) or before.st_mtime_ns != os.fstat(src.fileno()).st_mtime_ns:
+                    raise ValueError("Backup sample changed during test.")
+    return f"Verified {before.st_size:,} bytes in an isolated restore. Temporary copy removed."

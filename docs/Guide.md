@@ -1,5 +1,7 @@
 # Using Jobdeck
 
+[Operations, Shield and WhatsApp conversation tools](Operations.md) · Includes routine approval, local privacy settings and optional language support.
+
 [Start here](../README.md) · [Configuration](Setup.md) · [WhatsApp](WhatsApp.md) · [Privacy](../SECURITY.md)
 
 ## Jobs

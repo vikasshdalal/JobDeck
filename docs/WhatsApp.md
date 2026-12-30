@@ -1,5 +1,7 @@
 # WhatsApp in Jobdeck
 
+[Operations, Shield and WhatsApp conversation tools](Operations.md) · Includes routine approval, local privacy settings and optional language support.
+
 [Home](../README.md) · [Mac installation](Setup.md) · [Data boundaries](../SECURITY.md)
 
 ![Account controls with two fictional linked numbers](images/whatsapp.png)

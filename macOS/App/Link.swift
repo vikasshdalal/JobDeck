@@ -51,6 +51,7 @@ struct PhoneSummary: Codable {
   var accounts: [String]
   var queue: String
   var result: String?
+  var routineDate: Date? = nil
 }
 
 enum PairStore {

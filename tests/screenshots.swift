@@ -150,6 +150,20 @@
       model.pulse.phone.session.handoff=true
       model.pulse.phone.session.turns=["Pocket · jobs\n3 running · 1 exit issue","Mac · memory\n48% of memory in use"]
       try capture(NSHostingView(rootView:flows),name:"workflows")
+      let startup=LaunchSequence()
+      startup.mode = .full
+      startup.stage = .whatsapp
+      startup.report.readings = [
+        .system: .value("CPU 17% · RAM 48%", ""),
+        .calendar: .value("3 upcoming", ""),
+        .mail: .value("12 unread", ""),
+        .reminders: .value("3 due", ""),
+        .whatsapp: .accounts(model.communications.account,complete:true)
+      ]
+      startup.caption=startup.report[.whatsapp].spoken
+      let launch=Boot(sequence:startup,reply:model.reply).frame(width:1240,height:820)
+        .preferredColorScheme(.dark).tint(ice)
+      try capture(NSHostingView(rootView:launch),name:"startup")
       let voice = VoiceReply(defaults: UserDefaults(suiteName: UUID().uuidString)!)
       voice.refresh()
       let settings = NSHostingView(rootView: AssistantVoiceSettings(reply: voice).background(space))

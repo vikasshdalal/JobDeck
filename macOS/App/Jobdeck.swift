@@ -7,17 +7,25 @@ import SwiftUI
 struct JobdeckApp: App {
   @StateObject private var model = Dashboard()
   @Environment(\.openWindow) var openWindow
-  @State private var boot = UserDefaults.standard.object(forKey:"studio.boot") as? Bool ?? true
-  @State private var greeted = false
+  @StateObject private var launch = LaunchSequence()
   var body: some Scene {
     Window("Jobdeck", id: "dashboard") {
       Workspace(model: model)
         .frame(minWidth: 960, minHeight: 640)
+        .disabled(launch.visible)
+        .accessibilityHidden(launch.visible)
         .overlay {
-          if boot {
-            Boot(model: model, monitor: model.sentinel, hub: model.communications).ignoresSafeArea()
-              .allowsHitTesting(false)
+          if launch.visible {
+            Boot(sequence: launch, reply: model.reply)
+              .ignoresSafeArea()
+              .transition(.opacity)
           }
+        }
+        .animation(.easeOut(duration: 0.28), value: launch.visible)
+        .onDisappear { launch.skip() }
+        .onReceive(model.care.$covered) { if $0 { launch.skip() } }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in
+          if launch.visible { launch.mute("Jobdeck is in the background") }
         }
         .modifier(PrivacyCover(care:model.care))
         .preferredColorScheme(.dark)
@@ -28,6 +36,7 @@ struct JobdeckApp: App {
             ["jobdeck://open", "jobdeck://whatsapp", "jobdeck://schedules"].contains(
               url.absoluteString)
           else { return }
+          launch.skip()
           if url.host != "open" && model.editor == nil && model.selection == nil {
             model.communications.open(url.host == "schedules" ? .queue : .overview)
             model.area = .whatsapp
@@ -53,16 +62,7 @@ struct JobdeckApp: App {
             open(id: id)
             NSApp.activate(ignoringOtherApps: true)
           }
-          Task {
-            try? await Task.sleep(for: .milliseconds(2100))
-            withAnimation(.easeOut(duration: 0.36)) { boot = false }
-            if !greeted {
-              greeted = true
-              if !model.care.covered,UserDefaults.standard.bool(forKey:"studio.greet"),NSApp.isActive,!model.pulse.voice.active,!model.reply.talking {
-                model.reply.say((Personality(rawValue:UserDefaults.standard.string(forKey:"studio.personality") ?? "") ?? .professional).greeting)
-              }
-            }
-          }
+          launch.start(model)
           await model.refresh(minimumAge: 2)
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
@@ -144,6 +144,7 @@ struct JobdeckApp: App {
     }
   }
   func show() {
+    launch.skip()
     openWindow(id: "dashboard")
     NSApp.activate(ignoringOtherApps: true)
   }

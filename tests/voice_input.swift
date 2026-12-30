@@ -35,6 +35,11 @@ import Speech
           && utterance.volume == Float(example.volume))
       await render(utterance)
     }
+    var report=LaunchReport()
+    report.readings[.mail] = .personal(.inbox,enabled:true,loading:false,note:nil,count:3)
+    report.unread=3
+    await render(profile.utterance(report.narration(.mail),voices:voices))
+    await render(profile.utterance(report.summary(now:.now),voices:voices))
     let removed = SpeechProfile(identifier: "not-an-installed-voice")
     precondition(removed.selected(voices) == selected)
     precondition(removed.selected([]) == nil)

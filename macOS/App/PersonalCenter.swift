@@ -148,6 +148,12 @@ struct PersonalDigest {
   private var dayKey = Date.distantPast
   private var lastPrep = ""
   private var seen = Set<String>()
+  var launching = false
+  private var heldMorning: Date?
+  func holdMorningSpeech() {
+    let hour = Calendar.current.component(.hour, from: Date())
+    if (5..<12).contains(hour) { heldMorning = Calendar.current.startOfDay(for: Date()) }
+  }
   private var session: Task<Void, Never>?
   private weak var dashboard: Dashboard?
   private var recentNotices = [Date]()
@@ -367,7 +373,7 @@ struct PersonalDigest {
           "risk", "Review \(risks.count) schedule or system signals in Intelligence.", now: now)
       }
     }
-    if !focusing && !model.care.covered && NSApp.isActive && !busy && !model.pulse.voice.active && !model.reply.talking
+    if !launching && heldMorning != today && !focusing && !model.care.covered && NSApp.isActive && !busy && !model.pulse.voice.active && !model.reply.talking
       && (start..<12).contains(hour) && UserDefaults.standard.bool(forKey: "personal.spoken")
       && !seen.contains("spoken")
       && UserDefaults.standard.object(forKey: "personal.spokenDay") as? Date != today

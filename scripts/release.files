@@ -100,6 +100,7 @@ docs/images/privacy-desk.png
 docs/images/radar.png
 docs/images/sentinel.png
 docs/images/shield.png
+docs/images/startup.png
 docs/images/studio.png
 docs/images/timeline.png
 docs/images/voice.png
@@ -110,6 +111,7 @@ macOS/App/Ambient.swift
 macOS/App/Architect.swift
 macOS/App/Assistant.swift
 macOS/App/AssistantVoice.swift
+macOS/App/Boot.swift
 macOS/App/CareMonitor.swift
 macOS/App/CommandCenter.swift
 macOS/App/CommunicationReview.swift
@@ -127,6 +129,7 @@ macOS/App/Insights.swift
 macOS/App/Inspector.swift
 macOS/App/IntelligenceView.swift
 macOS/App/Jobdeck.swift
+macOS/App/LaunchSequence.swift
 macOS/App/Learning.swift
 macOS/App/LifeDesk.swift
 macOS/App/LifePlanner.swift

@@ -22,6 +22,49 @@ struct CheckHistory {
   }
   @MainActor static func main() async throws {
     do {
+      let domain=UUID().uuidString
+      let settings=UserDefaults(suiteName:domain)!
+      defer { settings.removePersistentDomain(forName:domain) }
+      let silent=LaunchSequence(settings:settings)
+      precondition(silent.mode == .visual && silent.visible)
+      settings.set(LaunchVoice.full.rawValue,forKey:LaunchVoice.key)
+      let launch=LaunchSequence(settings:settings)
+      let demo=Dashboard()
+      launch.start(demo)
+      precondition(launch.mode == .full && demo.personal.launching)
+      launch.mute()
+      precondition(launch.visible && launch.mode == .visual)
+      launch.skip()
+      launch.start(demo)
+      precondition(!launch.visible && !demo.personal.launching && !demo.reply.talking)
+      precondition(LaunchSequence(settings:settings).mode == .full)
+      settings.set(false,forKey:"studio.boot")
+      precondition(!LaunchSequence(settings:settings).visible)
+      let unknown=LaunchReading.personal(.inbox,enabled:true,loading:false,note:"private error",count:4)
+      precondition(unknown == .unavailable)
+      precondition(LaunchReading.personal(.inbox,enabled:false,loading:false,note:nil,count:44) == .off)
+      precondition(LaunchReading.personal(.calendar,enabled:true,loading:true,note:nil,count:3) == .pending)
+      precondition(LaunchReading.personal(.inbox,enabled:true,loading:false,note:"Open Apple Mail",count:nil).detail=="Mail is closed")
+      let stale=DailyUsage(records:0,incoming:0,outgoing:0,sent:0,capped:0,used:1,limit:100,contactLimit:30,zone:"UTC",day:"2001-01-01")
+      let account=AccountHealth(slot:1,contacts:77,ending:"SECRET",away:"SECRET",connected:true,verified:true,running:true,paused:false,latency:nil,usage:stale)
+      let row=LaunchReading.accounts([1:account],complete:true,partial:true)
+      precondition(row.state == .attention && !row.spoken.contains("99") && !row.spoken.contains("SECRET"))
+      precondition(LaunchReading.accounts([:],complete:false) == .pending)
+      precondition(LaunchReading.accounts([:],complete:true) == .unavailable)
+      var report=LaunchReport()
+      for source in LaunchSource.allCases { report.readings[source] = .value("Ready","Ready.") }
+      report.unread=1;report.jobIssues=2
+      report.readings[.mail] = .personal(.inbox,enabled:true,loading:false,note:nil,count:1)
+      report.readings[.sentinel] = .pending
+      let summary=report.summary(now:.now)
+      precondition(report.narration(.mail)=="Checking Apple Mail. 1 unread email.")
+      precondition(summary.contains("2 jobs need review") && summary.contains("1 check is still updating"))
+      demo.warning="SECRET"
+      let safe=LaunchReport.current(demo,since:Date())
+      precondition(safe[.jobs] == .unavailable && !safe.summary(now:.now).contains("SECRET"))
+      print("Startup sources, stale quota, summary, privacy, mute, skip and single launch passed")
+    }
+    do {
       let anchor=Calendar.current.date(bySettingHour:8,minute:0,second:0,of:Date())!
       let before=anchor.addingTimeInterval(-20)
       let after=anchor.addingTimeInterval(10)

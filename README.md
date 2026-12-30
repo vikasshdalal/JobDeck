@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 7.0 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 7.1 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,14 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Narrated startup in 7.1
+
+Open **Nexus → Studio → Startup** and choose **Step by step**, **Summary only** or **Screen only**. Quit and relaunch Jobdeck to try it. Fresh installations start with visual checks. Spoken modes use the assistant voice selected in Briefing.
+
+![Jobdeck startup checking two fictional WhatsApp accounts alongside sample system and day counts](docs/images/startup.png)
+
+The animated dial follows Mac resources, Calendar, Mail, Reminders, WhatsApp, jobs and Sentinel. Unavailable or paused checks stay labeled. The dashboard opens after the final briefing. **Mute** silences this launch and **Skip** or **Escape** opens the dashboard immediately.
 
 ## Connected tools and workflows in 7.0
 

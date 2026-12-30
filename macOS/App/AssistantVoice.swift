@@ -126,8 +126,9 @@ struct SpeechProfile: Codable, Equatable {
   var focusing: () -> Bool = { false }
   var inMeeting: () -> Bool = { false }
   var discreet: Bool { focusing() || (defaults.object(forKey: "voice.quiet") as? Bool ?? true) && inMeeting() }
+  private(set) var owner: UUID?
   private var completion: (() -> Void)?
-  func say(_ text: String, onFinish: (() -> Void)? = nil) {
+  func say(_ text: String, owner: UUID? = nil, onFinish: (() -> Void)? = nil) {
     stop()
     guard !CareMonitor.isHidden, !discreet else { return }
     guard !text.isEmpty else { return }
@@ -138,12 +139,14 @@ struct SpeechProfile: Codable, Equatable {
       else { return }
       utterance.voice = hindi
     }
+    self.owner = owner
     completion = onFinish
     current = utterance
     talking = true
     speaker.speak(utterance)
   }
   func stop() {
+    owner = nil
     completion = nil
     current = nil
     talking = false
@@ -153,6 +156,7 @@ struct SpeechProfile: Codable, Equatable {
     Task { @MainActor in
       if current === utterance {
         current = nil
+        owner = nil
         talking = false
         let next = completion
         completion = nil

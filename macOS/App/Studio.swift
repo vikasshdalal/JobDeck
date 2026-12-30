@@ -232,6 +232,7 @@ struct Studio: View {
   @AppStorage("studio.adaptive") var adaptive = true
   @AppStorage("studio.greet") var greeting = false
   @AppStorage("studio.boot") var boot = true
+  @AppStorage(LaunchVoice.key) var launchVoice = LaunchVoice.visual
   @AppStorage("studio.homeZone") var zone = ""
   @AppStorage("studio.personality") var personality = Personality.professional
   @AppStorage("studio.phrase") var phrase = "Hello Orbit"
@@ -248,8 +249,6 @@ struct Studio: View {
       Toggle(
         "Transparent desktop HUD · upper right for this session",
         isOn: Binding(get: { desk.hud }, set: { desk.toggleHUD($0) }))
-      Toggle("Show startup diagnostics", isOn: $boot)
-      Toggle("Speak a greeting at launch", isOn: $greeting)
       Text(
         "Automatic follows Sentinel priorities, current or imminent meetings, travel across time zones, visible developer apps, then time of day. Choose a mode above to override."
       ).foregroundStyle(steel)
@@ -257,6 +256,14 @@ struct Studio: View {
         Text("Home time zone · " + zone)
         Button("Use current zone") { zone = TimeZone.current.identifier }
       }
+    }
+    Panel("Startup  /  Next launch") {
+      Toggle("Show the calibration sequence", isOn: $boot)
+      Picker("Narration", selection: $launchVoice) {
+        ForEach(LaunchVoice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+      }.pickerStyle(.segmented).disabled(!boot)
+      Toggle("Include a greeting", isOn: $greeting)
+      Text("Uses your assistant voice. Spoken checks include counts and device status. Names, titles and message text stay private. Mute and Skip apply to one launch.").foregroundStyle(steel)
     }
     Panel("Assistant  /  On device") {
       Picker("Personality", selection: $personality) {

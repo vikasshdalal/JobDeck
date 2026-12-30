@@ -149,16 +149,21 @@ extension CareMonitor {
     return text
   }
   func execute(_ rule: RoutineRule, automatic: Bool) async {
-    guard let model, model.controls.allowed(.routines), !executing, level.rawValue >= (automatic ? 3 : 2) else { return }
+    guard let model, model.controls.allowed(.routines), !executing,
+      level.rawValue >= (automatic ? 3 : 2)
+    else { return }
     executing = true
     defer { executing = false }
     var rows = [String]()
+    var failed = false
     if rule.backup {
       let status = try? await Self.records(["task": "backup_status"])
+      if status?.isEmpty != false { failed = true }
       rows += Array(status?.prefix(2) ?? ["Backup status unavailable"][...])
     }
     if rule.cleanup {
       let result = try? await Self.records(["task": "cleanup_inventory"])
+      if result == nil { failed = true }
       caches = result ?? ["Cache measurements unavailable"]
       rows += caches
     }
@@ -176,12 +181,18 @@ extension CareMonitor {
     journal.latestReport = report
     journal.lastRoutine = Date()
     if rule.pocket { journal.pocket = Date() }
-    model.controls.note("Operations routine · report prepared")
+    retryReport = failed ? rule : nil
+    model.controls.note(
+      failed
+        ? "Routine incomplete · check backup or inventory access"
+        : "Operations routine · report prepared")
     incident("Routine", rule.title + " · report prepared")
     if rule.notify { notify("Routine", "Your local maintenance report is ready.") }
   }
   func evaluate(_ model: Dashboard) async {
-    guard model.controls.allowed(.routines), level.rawValue >= 3, !executing, !evaluating else { return }
+    guard model.controls.allowed(.routines), level.rawValue >= 3, !executing, !evaluating else {
+      return
+    }
     evaluating = true
     defer { evaluating = false }
     let now = Date()

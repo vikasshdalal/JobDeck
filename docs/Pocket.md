@@ -1,13 +1,15 @@
-# Jobdeck Pocket 6.4
+# Jobdeck Pocket 7.0
 
-Pocket connects one iPhone to a running Jobdeck Mac. The iPhone app includes a Live Activity extension and a companion Watch app. All eight features are optional. Pairing alone does not grant job execution, Apple Health or Home access.
+[Widget, Siri, Watch, proximity, file handoff and briefing setup](Connected.md#pocket-70)
+
+Pocket connects one iPhone to a running Jobdeck Mac. The iPhone app includes a Live Activity extension and a companion Watch app. All companion features are optional. Pairing alone does not grant job execution, Apple Health or Home access.
 
 <img src="images/pocket.png" alt="Unpaired Pocket app in the iPhone simulator, ready to scan a Mac code" width="290">
 
 ## Build and pair
 
 1. Build and install [Jobdeck for Mac](../README.md). Open `Companion/JobdeckPocket.xcodeproj` in Xcode with the iOS and watchOS platforms installed. Keep the project beside `macOS/` for the shared link source.
-2. Set the project’s **POCKET_ID** build setting to your own unique bundle identifier. The iPhone, Live Activity and Watch targets derive their identifiers from it. Use the same development team on all three targets. Keep HealthKit and HomeKit enabled for the phone app and provision the identifiers with your own account. Signing certificates, device registrations and provisioning profiles are excluded from the repository.
+2. Set the project’s **POCKET_ID** build setting to your own unique bundle identifier. The iPhone, Live Activity and Watch targets derive their identifiers from it. Use the same development team on all three targets. Keep the shared Keychain group for summary counts on both the phone and widget. Use the same App Identifier Prefix on both targets. Keep HealthKit and HomeKit enabled for the phone app and provision the identifiers with your own account. Signing certificates, device registrations and provisioning profiles are excluded from the repository.
 3. Select **JobdeckPocket** and your iPhone running iOS 17 or newer. Enable development access if prompted. Build and run. For watchOS 10 or newer, check the paired iPhone’s Watch app under **Available Apps** if automatic installation is disabled.
 4. Use [private pairing](Guide.md#jobdeck-pocket-for-iphone). With an existing pairing, use **⌘K → iPhone → Reconnect saved iPhone** on the Mac. Confirm the timestamp changes in Pocket. Keep the Mac awake with sharing enabled. Pocket normally polls every 20 seconds while active. Check the timestamp before relying on a value.
 

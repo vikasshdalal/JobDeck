@@ -42,14 +42,14 @@ final class Wrist: NSObject, ObservableObject, WCSessionDelegate {
       self.message = "Updated"
     }
   }
-  func refresh() {
+  func refresh(_ review: Bool = false) {
     guard WCSession.default.isReachable else {
       message = "Open Pocket on iPhone"
       return
     }
     message = "Requesting snapshot…"
     WCSession.default.sendMessage(
-      ["read": true], replyHandler: { self.consume($0) },
+      ["read": true, "review": review], replyHandler: { self.consume($0) },
       errorHandler: { _ in DispatchQueue.main.async { self.message = "Phone unavailable" } })
   }
 }
@@ -76,6 +76,15 @@ final class Wrist: NSObject, ObservableObject, WCSessionDelegate {
             }
             Text(wrist.message).font(.caption2)
             Button("Refresh") { wrist.refresh() }
+            if let row = wrist.glance, row.warning, !row.stale {
+              Button("Review on phone") { wrist.refresh(true) }
+              Button("Acknowledge") {
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [
+                  "watch.alert"
+                ])
+                wrist.message = "Acknowledged on Watch"
+              }
+            }
             Toggle(
               "Alerts",
               isOn: Binding(

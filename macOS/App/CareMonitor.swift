@@ -119,6 +119,7 @@ enum CareMath {
   @Published var recovery: RecoveryApproval?
   @Published var executing = false
   var evaluating = false
+  @Published var retryReport:RoutineRule?
   @Published var prompt = ""
   @Published var shieldEnabled = UserDefaults.standard.bool(forKey: "care.shield")
   private var shieldOverride = false
@@ -188,7 +189,10 @@ enum CareMath {
           if !model.sentinel.state.paused && !busy && Date().timeIntervalSince(lastCheck) > 180 {
             Task { await refresh() }
           }
-          if allowSave { Task { await evaluate(model) } }
+          if allowSave {
+            Task { await evaluate(model) }
+            Task { await model.controls.tickFlows(now:Date()) }
+          }
         }
         tick = (tick + 1) % 3600
         try? await Task.sleep(for: .seconds(1))
@@ -255,6 +259,7 @@ enum CareMath {
     if value != covered {
       covered = value
       if value {
+        model?.pulse.phone.session.discardFiles()
         model?.controls.clearPreviews()
         model?.reply.stop()
         model?.pulse.voice.stop()

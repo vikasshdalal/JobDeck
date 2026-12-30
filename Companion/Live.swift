@@ -1,8 +1,9 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
-@main struct PocketLive: Widget {
+struct PocketLive: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: PocketActivity.self) { context in
       VStack(alignment: .leading, spacing: 12) {
@@ -51,5 +52,88 @@ import WidgetKit
         Image(systemName: context.isStale ? "clock" : "waveform.path.ecg").foregroundStyle(.cyan)
       }
     }
+  }
+}
+
+struct SwitchPanel: AppIntent {
+  static var title: LocalizedStringResource = "Switch Jobdeck metrics"
+  func perform() async throws -> some IntentResult {
+    let settings = UserDefaults.standard
+    settings.set(!settings.bool(forKey: "resources"), forKey: "resources")
+    WidgetCenter.shared.reloadTimelines(ofKind: "JobdeckCounts")
+    return .result()
+  }
+}
+struct CountsEntry: TimelineEntry {
+  let date: Date
+  let counts: PocketCounts?
+  var resources = false
+}
+struct CountsProvider: TimelineProvider {
+  func placeholder(in context: Context) -> CountsEntry {
+    CountsEntry(
+      date: .now,
+      counts: PocketCounts(date: .now, priority: 2, issues: 0, pending: 1, cpu: 24, memory: 51))
+  }
+  func current() -> CountsEntry {
+    CountsEntry(
+      date: .now, counts: PocketCounts.read(),
+      resources: UserDefaults.standard.bool(forKey: "resources"))
+  }
+  func getSnapshot(in context: Context, completion: @escaping (CountsEntry) -> Void) {
+    completion(context.isPreview ? placeholder(in: context) : current())
+  }
+  func getTimeline(in context: Context, completion: @escaping (Timeline<CountsEntry>) -> Void) {
+    let first = current()
+    var entries = [first]
+    if let row = first.counts {
+      entries.append(CountsEntry(date: row.date.addingTimeInterval(601), counts: nil))
+    }
+    completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(900))))
+  }
+}
+struct CountsWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "JobdeckCounts", provider: CountsProvider()) { entry in
+      VStack(alignment: .leading, spacing: 10) {
+        HStack {
+          Label("JOBDECK", systemImage: "waveform.path.ecg").font(.caption.bold()).foregroundStyle(
+            .cyan)
+          Spacer()
+          Button(intent: SwitchPanel()) { Image(systemName: "arrow.triangle.swap") }
+            .accessibilityLabel("Switch data")
+        }
+        if let v = entry.counts, !v.expired {
+          HStack {
+            if entry.resources {
+              metric("CPU %", v.cpu)
+              metric("RAM %", v.memory)
+            } else {
+              metric("Priorities", v.priority)
+              metric("Issues", v.issues)
+              metric("Approvals", v.pending)
+            }
+          }.privacySensitive()
+          Text(v.date, style: .relative).font(.caption2)
+        } else {
+          Text("Open Pocket to share a fresh snapshot.").font(.callout)
+        }
+      }.containerBackground(Color(red: 0.02, green: 0.07, blue: 0.12), for: .widget)
+        .foregroundStyle(.white)
+    }.configurationDisplayName("Jobdeck priorities").description(
+      "Switch between approvals and Mac resources."
+    ).supportedFamilies([.systemMedium])
+  }
+  func metric(_ title: String, _ number: Int?) -> some View {
+    VStack(alignment: .leading) {
+      Text(title).font(.caption2)
+      Text(number.map(String.init) ?? "—").font(.title2.bold().monospacedDigit())
+    }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+@main struct PocketWidgets: WidgetBundle {
+  var body: some Widget {
+    CountsWidget()
+    PocketLive()
   }
 }

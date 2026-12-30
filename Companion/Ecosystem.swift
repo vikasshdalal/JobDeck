@@ -1,27 +1,50 @@
 import ActivityKit
+import AppIntents
+import CoreBluetooth
 import CryptoKit
 import HealthKit
 import HomeKit
 import LocalAuthentication
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
 import WatchConnectivity
 
 extension Pocket {
-  static let instruments = ["CPU", "RAM", "Jobs", "Issues", "Sentinel", "Free"]
+  static let instruments = ["CPU", "RAM", "Jobs", "Issues", "Sentinel", "Free", "Pending"]
   func glance(_ row: PhoneSummary) -> Glance {
     let values = [
       row.cpu.map { "\(Int($0))%" }, row.ram.map { "\(Int($0))%" }, row.running.map(String.init),
       row.issues.map(String.init), row.priority.map(String.init),
       row.free.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) },
+      row.access.map { String($0.tickets.filter { $0.pending && $0.expires > Date() }.count) },
     ]
     let items = Self.instruments.enumerated().compactMap { i, title in
       metrics.contains(title) ? Instrument(title: title, reading: values[i] ?? "—") : nil
     }
     return Glance(
-      date: row.date, values: items, warning: (row.issues ?? 0) > 0 || (row.priority ?? 0) > 0)
+      date: row.date, values: items,
+      warning: (row.issues ?? 0) > 0 || (row.priority ?? 0) > 0
+        || row.access?.tickets.contains(where: { $0.pending }) == true)
   }
   func publish(_ row: PhoneSummary) {
+    if showCounts { cache(row) }
+    radio.set(
+      advertise && UIApplication.shared.applicationState == .active ? row.access?.proximity : nil)
+    if morning, alerts, row.access?.briefing != nil,
+      (5..<12).contains(Calendar.current.component(.hour, from: Date())),
+      !Calendar.current.isDateInToday(
+        UserDefaults.standard.object(forKey: "morningSent") as? Date ?? .distantPast)
+    {
+      let note = UNMutableNotificationContent()
+      note.title = "Jobdeck"
+      note.body = "Your morning briefing is ready in Pocket."
+      Task {
+        try? await UNUserNotificationCenter.current().add(
+          .init(identifier: "morning", content: note, trigger: nil))
+      }
+      UserDefaults.standard.set(Date(), forKey: "morningSent")
+    }
     let value = glance(row)
     if watchEnabled { watch.update(value) }
     if live {
@@ -67,6 +90,14 @@ extension Pocket {
     } catch { result = "Could not start a Live Activity." }
   }
   func resetSession() {
+    showCounts = false
+    UserDefaults.standard.set(false, forKey: "showCounts")
+    cache(nil)
+    advertise = false
+    radio.set(nil)
+    file = nil
+    morning = false
+    watchRequest = ""
     end()
     watchEnabled = false
     watch.update(nil)
@@ -219,6 +250,10 @@ struct EcosystemView: View {
             pocket.submit(PocketRequest(kind: .ask, text: pocket.question))
             pocket.question = ""
           }.disabled(pocket.busy || pocket.question.isEmpty || pocket.question.utf8.count > 300)
+          HStack {
+            Button("Continue · memory") { pocket.submit(PocketRequest(kind: .ask, text: "memory")) }
+            Button("And free?") { pocket.submit(PocketRequest(kind: .ask, text: "and free")) }
+          }.buttonStyle(.borderless).disabled(pocket.busy)
           Button("Clear on both devices") { pocket.submit(PocketRequest(kind: .clear)) }.disabled(
             pocket.busy)
           Text("Read-only. Only aggregate topics and answers are retained for five minutes.").font(
@@ -502,3 +537,133 @@ struct GlancePanel: View {
     }
   }
 #endif
+
+struct ReadJobdeck: AppIntent {
+  static var title: LocalizedStringResource = "Read Jobdeck status"
+  static var authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    guard UserDefaults.standard.bool(forKey: "showCounts"), let v = PocketCounts.read() else {
+      return .result(dialog: "Open Pocket to enable summaries and refresh.")
+    }
+    let answer = "Snapshot from \(v.date.formatted(date:.omitted,time:.shortened)). " + v.line
+    return .result(dialog: "\(answer)")
+  }
+}
+struct OpenJobdeck: AppIntent {
+  static var title: LocalizedStringResource = "Refresh Jobdeck Pocket"
+  static var openAppWhenRun: Bool = true
+  @MainActor func perform() async throws -> some IntentResult {
+    NotificationCenter.default.post(name: .init("RefreshJobdeck"), object: nil)
+    return .result()
+  }
+}
+struct PocketShortcuts: AppShortcutsProvider {
+  static var appShortcuts: [AppShortcut] {
+    AppShortcut(
+      intent: ReadJobdeck(),
+      phrases: ["Get my \(.applicationName) status", "Read my \(.applicationName) priorities"],
+      shortTitle: "Read Mac status", systemImageName: "desktopcomputer")
+    AppShortcut(
+      intent: OpenJobdeck(), phrases: ["Refresh \(.applicationName)"], shortTitle: "Refresh Pocket",
+      systemImageName: "arrow.clockwise")
+  }
+}
+
+@MainActor final class PocketRadio: NSObject, @preconcurrency CBPeripheralManagerDelegate {
+  private var radio: CBPeripheralManager?
+  private var service: UUID?
+  func set(_ id: UUID?) {
+    guard id != service else { return }
+    radio?.stopAdvertising()
+    service = id
+    if id == nil {
+      radio = nil
+      return
+    }
+    if let radio {
+      peripheralManagerDidUpdateState(radio)
+    } else {
+      radio = CBPeripheralManager(delegate: self, queue: .main)
+    }
+  }
+  func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+    guard peripheral === radio, let service, peripheral.state == .poweredOn else { return }
+    peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [CBUUID(nsuuid: service)]])
+  }
+}
+
+struct SatelliteView: View {
+  @ObservedObject var pocket: Pocket
+  @Environment(\.scenePhase) var phase
+  @State private var draft: PocketFile?
+  @State private var picking = false
+  var body: some View {
+    Section("Connected tools") {
+      if !pocket.watchRequest.isEmpty {
+        Button(pocket.watchRequest + " Dismiss") { pocket.watchRequest = "" }
+      }
+      Toggle("Widget and Siri summaries", isOn: $pocket.showCounts)
+        .onChange(of: pocket.showCounts) { _, on in
+          UserDefaults.standard.set(on, forKey: "showCounts")
+          pocket.cache(pocket.summary)
+        }
+      Text(
+        "Share counts and CPU and RAM percentages for ten minutes. Add the medium Jobdeck widget and use its switch to change views."
+      ).font(.caption)
+      if let info = pocket.summary?.access {
+        if info.diagnostics == true {
+          Button("Run fresh Mac diagnostics") { pocket.submit(PocketRequest(kind: .diagnose)) }
+            .disabled(pocket.busy)
+        }
+        if let briefing = info.briefing {
+          Text(briefing).privacySensitive()
+          Toggle("Morning notice with alerts", isOn: $pocket.morning)
+          Text("Once between 5 am and noon on a connected refresh with alerts enabled.").font(
+            .caption)
+        }
+        Toggle("Nearby privacy signal", isOn: $pocket.advertise).onChange(of: pocket.advertise) {
+          _, on in
+          pocket.radio.set(on ? info.proximity : nil)
+        }
+        if pocket.advertise {
+          Text(
+            "Keep Pocket open and arm proximity on the Mac. A temporary Bluetooth signal can trigger concealment when lost."
+          ).font(.caption)
+        }
+      }
+      if pocket.summary?.access != nil && !pocket.result.isEmpty {
+        Text(pocket.result).foregroundStyle(.cyan)
+      }
+    }.onReceive(NotificationCenter.default.publisher(for: .init("RefreshJobdeck"))) { _ in
+      if pocket.paired { pocket.ask(.summary) }
+    }
+    if let offer = pocket.summary?.access?.offer, pocket.file == nil {
+      Section("File offered by Mac") {
+        Text(offer.label)
+        Button("Receive for review") { pocket.submit(PocketRequest(kind: .fetch, id: offer.id)) }
+          .disabled(pocket.busy)
+      }
+    }
+    if pocket.file != nil { Section("From Mac") { SaveHandoff(item: $pocket.file) } }
+    if let id = pocket.summary?.access?.receiveID {
+      Section("Send one file to Mac") {
+        if let draft, draft.id == id {
+          Text(draft.offer.label)
+          Button("Send this file") {
+            if let packet = try? draft.packet() {
+              pocket.ask(.parcel, packet: packet)
+              self.draft = nil
+            }
+          }.disabled(pocket.busy)
+          Button("Cancel") { self.draft = nil }
+        } else {
+          Button("Select file…") { picking = true }
+          Text("PDF, PNG, JPEG, TXT, Markdown, CSV, JSON or RTF up to 512 KiB.").font(.caption)
+        }
+      }.fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { result in
+        draft = try? PocketFile.read(result.get(), id: id)
+        if draft == nil { pocket.result = "Unsupported or unavailable file." }
+      }.onChange(of: phase) { _, p in if p == .background { draft = nil } }
+    }
+  }
+}

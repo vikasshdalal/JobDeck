@@ -44,7 +44,10 @@ import SwiftUI
   }
   func start(_ key: LinkKey, pair: Bool) {
     stop()
-    guard model?.controls.allowed(.pocket) == true else {status = "Sharing disabled in Policies.";return}
+    guard model?.controls.allowed(.pocket) == true else {
+      status = "Sharing disabled in Policies."
+      return
+    }
     model?.controls.note("Pocket session requested", "Paired network · session-approved data")
     do {
       let parameters = key.parameters()
@@ -103,6 +106,11 @@ import SwiftUI
       Task { [weak server] in
         while let server, self.listener === server {
           self.session.update()
+          if self.session.beacon != nil, self.session.nearby.expired {
+            self.session.beacon = nil
+            self.session.nearby.stop()
+            self.model?.care.conceal()
+          }
           try? await Task.sleep(for: .seconds(2))
         }
       }
@@ -141,6 +149,10 @@ import SwiftUI
             if self.listener === server { self.start(key, pair: false) }
           }
         } else if request != .pair, let model = self.model {
+          if request == .parcel {
+            self.readFile(conn, server: server, model: model)
+            return
+          }
           if request == .pocket {
             self.readPocket(conn, server: server, model: model)
             return
@@ -182,6 +194,39 @@ import SwiftUI
       }
     }
   }
+  private func readFile(_ conn: NWConnection, server: NWListener, model: Dashboard) {
+    guard session.receiveID != nil, model.controls.allowed(.handoffFiles) else {
+      conn.cancel()
+      return
+    }
+    conn.receive(minimumIncompleteLength: 4, maximumLength: 4) { header, _, _, error in
+      guard let header, header.count == 4, error == nil else {
+        conn.cancel()
+        return
+      }
+      let length = header.reduce(0) { $0 * 256 + Int($1) }
+      guard (1...PocketFile.wireLimit).contains(length) else {
+        conn.cancel()
+        return
+      }
+      conn.receive(minimumIncompleteLength: length, maximumLength: length) { data, _, _, error in
+        Task { @MainActor in
+          guard self.listener === server, self.connections[ObjectIdentifier(conn)] === conn,
+            error == nil,
+            let data, data.count == length,
+            let file = try? JSONDecoder().decode(PocketFile.self, from: data)
+          else {
+            conn.cancel()
+            return
+          }
+          let ok = self.session.receive(file, model: model)
+          let reply = model.snapshot(
+            ok ? "File received for review on Mac." : "Transfer unavailable. Ask for a new offer.")
+          self.respond(conn, (try? JSONEncoder().encode(reply)) ?? Data()) {}
+        }
+      }
+    }
+  }
   private func readPocket(_ conn: NWConnection, server: NWListener, model: Dashboard) {
     conn.receive(minimumIncompleteLength: 2, maximumLength: 2) { header, _, _, error in
       guard error == nil, let header, header.count == 2 else {
@@ -203,6 +248,19 @@ import SwiftUI
             return
           }
           self.last = Date()
+          if req.kind == .fetch, let file = self.session.outgoing, req.id == file.id,
+            self.session.fileExpiry > Date(), model.controls.allowed(.handoffFiles),
+            !CareMonitor.isHidden
+          {
+            self.session.outgoing = nil
+            var reply = model.snapshot("Review your download before saving.")
+            reply.download = file
+            model.controls.note("Offered file handed to paired connection", "Paired Pocket")
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .withoutEscapingSlashes
+            self.respond(conn, (try? encoder.encode(reply)) ?? Data()) {}
+            return
+          }
           let result = await self.session.handle(req, model: model)
           guard self.listener === server else { return }
           self.respond(conn, (try? JSONEncoder().encode(model.snapshot(result))) ?? Data()) {}
@@ -237,6 +295,8 @@ extension Dashboard {
       communications.queue.map {
         ($0.paused ? "Paused" : $0.enabled ? "Enabled" : "Disabled") + " · \($0.armed) armed"
       } ?? "Unavailable"
+    var sharing = pulse.phone.enabled ? pulse.phone.session.access() : nil
+    if pulse.phone.session.morning { sharing?.briefing = pulse.phone.session.brief(self) }
     return PhoneSummary(
       running: current ? active.filter(\.running).count : nil,
       issues: current ? active.filter(\.issue).count : nil,
@@ -247,7 +307,7 @@ extension Dashboard {
         ?? (care.journal.pocket.map { Date().timeIntervalSince($0) < 86400 } == true
           ? "Maintenance report ready on Mac" : nil),
       routineDate: care.journal.pocket,
-      access: pulse.phone.enabled ? pulse.phone.session.access() : nil)
+      access: sharing)
   }
 }
 struct PairPanel: View {

@@ -2,6 +2,8 @@ import CryptoKit
 import Foundation
 import Network
 import Security
+import SwiftUI
+import UniformTypeIdentifiers
 
 struct LinkKey: Codable {
   let id: UUID
@@ -44,6 +46,7 @@ enum PhoneCommand: UInt8 {
   case both = 5
   case health = 6
   case pocket = 7
+  case parcel = 8
 }
 struct PhoneSummary: Codable {
   var date = Date()
@@ -54,6 +57,7 @@ struct PhoneSummary: Codable {
   var result: String?
   var routineDate: Date? = nil
   var access: PocketAccess? = nil
+  var download: PocketFile? = nil
 }
 
 enum PairStore {
@@ -109,7 +113,9 @@ struct PocketHealth {
 }
 
 struct PocketRequest: Codable {
-  enum Kind: String, Codable { case enroll, approve, decline, ask, clear, wellness }
+  enum Kind: String, Codable {
+    case enroll, approve, decline, ask, clear, wellness, diagnose, fetch
+  }
   var kind: Kind
   var id: UUID?
   var bytes: Data?
@@ -158,6 +164,11 @@ struct PocketAccess: Codable {
   var tickets = [PocketTicket]()
   var enrolled: String?
   var handoff = false
+  var diagnostics: Bool?
+  var briefing: String?
+  var proximity: UUID?
+  var offer: FileOffer?
+  var receiveID: UUID?
   var acceptHealth = false
   var turns = [String]()
   var expiry: Date?
@@ -179,5 +190,87 @@ enum PrivateRoute {
     guard valid(host), let n = UInt16(port), n >= 1024, let port = NWEndpoint.Port(rawValue: n)
     else { return nil }
     return .hostPort(host: NWEndpoint.Host(host), port: port)
+  }
+}
+
+struct FileOffer: Codable, Identifiable {
+  let id: UUID
+  let name: String
+  let size: Int
+  var label: String { "\(name) · \(size) bytes" }
+}
+struct PocketFile: Codable, FileDocument, Identifiable {
+  static let limit = 512 * 1024
+  static let wireLimit = 720000
+  let id: UUID
+  let name: String
+  let content: Data
+  var offer: FileOffer { FileOffer(id: id, name: name, size: content.count) }
+  static var readableContentTypes: [UTType] { [.data] }
+  static func valid(_ name: String) -> Bool {
+    !name.hasPrefix(".") && !name.contains("..") && name.utf8.count <= 128
+      && name.range(
+        of: #"^[\p{L}\p{N}_() .-]+\.(pdf|png|jpg|jpeg|txt|md|csv|json|rtf)$"#,
+        options: [.regularExpression, .caseInsensitive]) != nil
+      && name.rangeOfCharacter(from: .newlines) == nil
+  }
+  var valid: Bool { Self.valid(name) && content.count <= Self.limit }
+  init(id: UUID = UUID(), name: String, content: Data) throws {
+    self.id = id
+    self.name = name
+    self.content = content
+    guard valid else { throw CocoaError(.fileReadCorruptFile) }
+  }
+  init(configuration: ReadConfiguration) throws {
+    guard let data = configuration.file.regularFileContents else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    try self.init(name: configuration.file.filename ?? "Document.txt", content: data)
+  }
+  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    guard valid else { throw CocoaError(.fileReadCorruptFile) }
+    return FileWrapper(regularFileWithContents: content)
+  }
+  static func read(_ url: URL, id: UUID = UUID()) throws -> Self {
+    let granted = url.startAccessingSecurityScopedResource()
+    defer { if granted { url.stopAccessingSecurityScopedResource() } }
+    let v = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+    guard v.isRegularFile == true, v.isSymbolicLink != true, (v.fileSize ?? Int.max) <= limit,
+      Self.valid(url.lastPathComponent)
+    else { throw CocoaError(.fileReadCorruptFile) }
+    let file = try FileHandle(forReadingFrom: url)
+    defer { try? file.close() }
+    return try Self(
+      id: id, name: url.lastPathComponent, content: try file.read(upToCount: limit + 1) ?? Data())
+  }
+  func packet() throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    let data = try encoder.encode(self)
+    guard valid, data.count <= Self.wireLimit else { throw CocoaError(.fileReadCorruptFile) }
+    var length = UInt32(data.count).bigEndian
+    return Data([PhoneCommand.parcel.rawValue]) + withUnsafeBytes(of: &length) { Data($0) } + data
+  }
+}
+struct SaveHandoff: View {
+  @Binding var item: PocketFile?
+  @State private var exporting = false
+  @State private var status = ""
+  var body: some View {
+    if let item {
+      Text("Received · " + item.offer.label).privacySensitive()
+      Button("Save a copy…") { exporting = true }
+        .fileExporter(
+          isPresented: $exporting, document: item, contentType: .data, defaultFilename: item.name
+        ) { result in
+          if case .success = result {
+            self.item = nil
+          } else {
+            status = "Could not save. Choose a different destination."
+          }
+        }
+      Button("Discard") { self.item = nil }
+      if !status.isEmpty { Text(status) }
+    }
   }
 }

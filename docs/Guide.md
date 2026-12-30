@@ -1,5 +1,7 @@
 # Using Jobdeck
 
+[Connected tools and approved workflows](Connected.md) · Pocket 7.0 and Mac workflow setup
+
 [Life planning, conversation radar and weekly review](Life.md) · Setup, data boundaries and all 19 additions in 6.9.
 
 [Operations, Shield and WhatsApp conversation tools](Operations.md) · Includes routine approval, local privacy settings and optional language support.

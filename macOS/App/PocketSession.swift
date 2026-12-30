@@ -12,6 +12,41 @@ import SwiftUI
     let target: Target
     var ticket: PocketTicket
   }
+  @Published var diagnostics = false
+  @Published var morning = false { didSet { if !morning { clear() } } }
+  @Published var outgoing: PocketFile?
+  @Published var incoming: PocketFile?
+  @Published var receiveID: UUID?
+  @Published var beacon: UUID?
+  let nearby = NearbyMonitor()
+  var fileExpiry = Date.distantPast
+  var lastDiagnosis = Date.distantPast
+  func discardFiles() {
+    incoming = nil
+    outgoing = nil
+    receiveID = nil
+    fileExpiry = .distantPast
+  }
+  func receive(_ file: PocketFile, model: Dashboard) -> Bool {
+    guard !CareMonitor.isHidden, model.controls.allowed(.handoffFiles), file.valid,
+      file.id == receiveID, fileExpiry > Date(), incoming == nil
+    else { return false }
+    receiveID = nil
+    incoming = file
+    model.controls.note("Received one file for review", "Paired Pocket")
+    return true
+  }
+  func brief(_ model: Dashboard) -> String {
+    let day = model.day
+    let meetings = day.plan.map { String($0.pending(.now)) } ?? "—"
+    let tasks =
+      model.controls.state.deadlines?.filter {
+        $0.completed == nil
+          && $0.due < (Calendar.current.dateInterval(of: .day, for: .now)?.end ?? Date())
+      }.count ?? 0
+    return
+      "\(meetings) appointments left · \(day.due.map(String.init) ?? "—") reminders due · \(day.unread.map(String.init) ?? "—") unread · \(tasks) deadlines due or overdue"
+  }
   @Published var handoff = false { didSet { if !handoff { clear() } } }
   @Published var acceptHealth = false { didSet { if !acceptHealth { wellness = nil } } }
   @Published var wellness: Wellness?
@@ -30,6 +65,11 @@ import SwiftUI
   }
   func reset() {
     revoke()
+    diagnostics = false
+    morning = false
+    discardFiles()
+    beacon = nil
+    nearby.stop()
     proposed = nil
     handoff = false
     acceptHealth = false
@@ -41,6 +81,9 @@ import SwiftUI
     proposed = nil
   }
   func update(now: Date = Date()) {
+    if fileExpiry <= now && (incoming != nil || outgoing != nil || receiveID != nil) {
+      discardFiles()
+    }
     if expiry <= now && !turns.isEmpty { clear() }
     if let wellness, !wellness.valid { self.wellness = nil }
     if grants.contains(where: { $0.ticket.pending && $0.ticket.expires <= now }) {
@@ -54,7 +97,8 @@ import SwiftUI
     update()
     return PocketAccess(
       tickets: grants.map(\.ticket), enrolled: pinned.map(PocketAccess.fingerprint),
-      handoff: handoff, acceptHealth: acceptHealth, turns: turns,
+      handoff: handoff, diagnostics: diagnostics, proximity: beacon, offer: outgoing?.offer,
+      receiveID: receiveID, acceptHealth: acceptHealth, turns: turns,
       expiry: turns.isEmpty ? nil : expiry)
   }
   func offer(_ job: Job, pending: Bool) {
@@ -112,6 +156,15 @@ import SwiftUI
         }
       }
       answer = model.liveAnswer(canonical)?.speech ?? "Reading unavailable"
+    case "calendar", "my day", "unread mail", "reminders":
+      guard morning else { return nil }
+      if resolved.lowercased().contains("tomorrow") {
+        canonical = "tomorrow"
+        answer =
+          "Appointments tomorrow · " + (model.day.tomorrow.map { String($0.meetings.count) } ?? "—")
+      } else {
+        answer = brief(model)
+      }
     case "jobs":
       answer =
         "\(model.active.filter(\.running).count) running · \(model.active.filter(\.issue).count) exit issues"
@@ -129,6 +182,25 @@ import SwiftUI
   }
   func handle(_ req: PocketRequest, model: Dashboard) async -> String {
     switch req.kind {
+    case .fetch: return "Check the transfer on Mac."
+    case .diagnose:
+      guard diagnostics, !CareMonitor.isHidden, model.controls.allowed(.pocket),
+        Date().timeIntervalSince(lastDiagnosis) > 15
+      else { return "Diagnostics disabled or cooling down. Wait 15 seconds." }
+      lastDiagnosis = Date()
+      let summary = await Task.detached(priority: .utility) {
+        var sample = Readout()
+        sample.sample()
+        try? await Task.sleep(for: .milliseconds(450))
+        sample.sample()
+        return
+          "CPU \(pct(sample.cpu)) · RAM \(pct(sample.memory)) · \(sample.free.map(capacity) ?? "—") free · \(sample.temperatureText) · \(sample.pressure ? "Under pressure":"No pressure flag")"
+      }.value
+      guard diagnostics, !CareMonitor.isHidden, model.controls.allowed(.pocket) else {
+        return "Diagnostics stopped."
+      }
+      model.controls.note("Fresh resource report", "Paired Pocket")
+      return summary
     case .enroll:
       guard pinned == nil, let key = req.bytes,
         (try? P256.Signing.PublicKey(x963Representation: key)) != nil
@@ -216,6 +288,7 @@ struct PocketControls: View {
   @State private var pending = true
   @State private var confirm = false
   var body: some View {
+    PocketExchange(model: model, session: session, controls: model.controls)
     Toggle("Share aggregate assistant topics for five minutes", isOn: $session.handoff)
     Toggle("Accept today’s step and exercise totals in Briefing", isOn: $session.acceptHealth)
     if let key = session.proposed {

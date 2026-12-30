@@ -1,7 +1,7 @@
 import ApplicationServices
 import SwiftUI
 
-struct WorkspaceApp: Identifiable, Codable {
+struct WorkspaceApp: Identifiable, Codable, Equatable {
   let id: String, name: String
   var rect: CGRect?
 }

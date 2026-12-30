@@ -7,6 +7,7 @@ import SwiftUI
 import UserNotifications
 import VisionKit
 import WatchConnectivity
+import WidgetKit
 
 struct Scanner: UIViewControllerRepresentable {
   let found: (String) -> Void
@@ -51,7 +52,11 @@ final class WatchStatus: NSObject, WCSessionDelegate {
     _ session: WCSession, didReceiveMessage message: [String: Any],
     replyHandler: @escaping ([String: Any]) -> Void
   ) {
-    replyHandler(session.applicationContext)
+    DispatchQueue.main.async {
+      NotificationCenter.default.post(
+        name: .init("PocketWatchRead"), object: nil, userInfo: message)
+      replyHandler(session.applicationContext)
+    }
   }
   private var next: [String: Any]?
   func update(_ row: Glance?) {
@@ -88,6 +93,26 @@ final class WatchStatus: NSObject, WCSessionDelegate {
 }
 @MainActor final class Pocket: ObservableObject {
   let watch = WatchStatus()
+  let radio = PocketRadio()
+  @Published var advertise = false
+  @Published var morning = false
+  @Published var file: PocketFile?
+  @Published var watchRequest = ""
+  @Published var showCounts = UserDefaults.standard.bool(forKey: "showCounts")
+  func cache(_ row: PhoneSummary?) {
+    let counts =
+      showCounts
+      ? row.map {
+        PocketCounts(
+          date: $0.date, priority: $0.priority, issues: $0.issues,
+          pending: $0.access?.tickets.filter { $0.pending && $0.expires > Date() }.count,
+          cpu: $0.cpu.map { Int($0) }, memory: $0.ram.map { Int($0) })
+      } : nil
+    if !PocketCounts.store(counts) && showCounts {
+      result = "Widget storage unavailable. Check signing."
+    }
+    WidgetCenter.shared.reloadTimelines(ofKind: "JobdeckCounts")
+  }
   @Published var watchEnabled = false
   @Published var live = false
   @Published var metrics: Set<String> = ["CPU", "RAM", "Jobs"]
@@ -164,7 +189,7 @@ final class WatchStatus: NSObject, WCSessionDelegate {
     cancel()
     status = "Offline · check Wi-Fi and Mac sharing"
     if action == .pair { status = "Pairing failed · request a fresh code" }
-    if action == .pocket {
+    if action == .pocket || action == .parcel {
       result = "Unconfirmed · check the Mac before retrying."
     } else if action.rawValue >= 3 {
       result = "Pause unconfirmed · verify on Mac"
@@ -175,7 +200,7 @@ final class WatchStatus: NSObject, WCSessionDelegate {
       Task { @MainActor in
         guard let self, self.connection === c else { return }
         if let data { self.buffer.append(data) }
-        guard error == nil, self.buffer.count <= 32768 else {
+        guard error == nil, self.buffer.count <= PocketFile.wireLimit + 32768 else {
           self.failed(action)
           return
         }
@@ -200,9 +225,13 @@ final class WatchStatus: NSObject, WCSessionDelegate {
           }
           return
         }
-        guard let row = try? JSONDecoder().decode(PhoneSummary.self, from: self.buffer) else {
+        guard var row = try? JSONDecoder().decode(PhoneSummary.self, from: self.buffer) else {
           self.failed(action)
           return
+        }
+        if let file = row.download, file.valid, action == .pocket {
+          self.file = file
+          row.download = nil
         }
         self.summary = row
         self.publish(row)
@@ -301,6 +330,7 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
             Text("Mac telemetry")
           }
           if pocket.paired {
+            SatelliteView(pocket: pocket)
             EcosystemView(pocket: pocket)
             Section("WhatsApp") {
               if let row = pocket.summary {
@@ -312,7 +342,9 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
               Button("Pause replies on both numbers") { pause = .replies }
               Button("Pause schedules") { pause = .schedules }
               Button("Pause both services", role: .destructive) { pause = .both }
-              if !pocket.result.isEmpty { Text(pocket.result).foregroundStyle(.orange) }
+              if pocket.summary?.access == nil && !pocket.result.isEmpty {
+                Text(pocket.result).foregroundStyle(.orange)
+              }
             }
             Section {
               Toggle("Share device health for this session", isOn: $pocket.shareHealth)
@@ -405,9 +437,31 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
             Button("Cancel", role: .cancel) {}
           }
       }.tint(.cyan).preferredColorScheme(.dark)
+        .onReceive(NotificationCenter.default.publisher(for: .init("PocketWatchRead"))) { event in
+          guard pocket.watchEnabled, pocket.paired, phase == .active else { return }
+          if event.userInfo?["review"] as? Bool == true {
+            pocket.watchRequest = "Review requested on Apple Watch."
+          }
+          pocket.ask(.summary)
+        }
         .task(id: phase) {
+          #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("--demo-pocket") {
+              pocket.paired = true
+              pocket.status = "Connected · Sample"
+              pocket.summary = PhoneSummary(
+                running: 4, issues: 0, priority: 2, cpu: 24, ram: 52, free: 186e9,
+                accounts: ["Connected · 85 left", "Connected · 74 left"], queue: "Paused",
+                access: PocketAccess(
+                  handoff: true, diagnostics: true,
+                  briefing: "3 appointments left · 2 reminders due · 4 unread · 1 deadline due"))
+              return
+            }
+          #endif
           guard phase == .active else {
             if phase == .background {
+              pocket.radio.set(nil)
+              pocket.file = nil
               pocket.cancel()
               pocket.ticket = nil
               pocket.question = ""

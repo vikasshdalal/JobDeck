@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSBluetoothAlwaysUsageDescription</key><string>Broadcast a temporary identifier while Pocket is open for optional Mac privacy cover.</string><key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>GlanceGroup</key><string>$(AppIdentifierPrefix)$(POCKET_ID).glance</string>
 	<key>CFBundleDisplayName</key>
 	<string>Jobdeck Pocket</string>
 	<key>CFBundleExecutable</key>

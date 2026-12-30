@@ -22,6 +22,46 @@ struct CheckHistory {
   }
   @MainActor static func main() async throws {
     do {
+      let anchor=Calendar.current.date(bySettingHour:8,minute:0,second:0,of:Date())!
+      let before=anchor.addingTimeInterval(-20)
+      let after=anchor.addingTimeInterval(10)
+      let app=WorkspaceApp(id:"sample",name:"Sample",rect:nil)
+      var flow=WorkspaceFlow(apps:[app],approved:before)
+      precondition(flow.due(now:after,ended:nil) && !flow.due(now:anchor.addingTimeInterval(3600),ended:nil))
+      precondition(flow.matches([app]) && !flow.matches([]))
+      flow.attempted=after
+      precondition(!flow.due(now:after,ended:nil))
+      let meeting=DayPlan.Meeting(slot:DateInterval(start:before,end:anchor))
+      var plan=DayPlan(meetings:[meeting],allDay:0,range:Calendar.current.dateInterval(of:.day,for:anchor)!)
+      precondition(WorkspaceFlow.ended(anchor,last:before,now:after,plan:plan)==anchor)
+      precondition(WorkspaceFlow.ended(anchor,last:before,now:after,plan:nil)==nil)
+      plan.meetings.append(.init(slot:DateInterval(start:anchor,duration:600)))
+      precondition(WorkspaceFlow.ended(anchor,last:before,now:after,plan:plan)==nil)
+      flow.trigger = .meeting
+      flow.attempted=nil
+      precondition(flow.due(now:after,ended:anchor))
+      let model=Dashboard()
+      precondition(!model.controls.allowed(.workflows) && !model.controls.allowed(.handoffFiles))
+      model.controls.model=model
+      model.controls.state.flows=[flow]
+      await model.controls.runFlow(flow,automatic:true)
+      precondition(model.controls.flows[0].failed && !model.controls.state.rules.contains(.workspace))
+      let packet=try PocketFile(name:"Notes.txt",content:Data(repeating:255,count:PocketFile.limit)).packet()
+      precondition(packet.first==PhoneCommand.parcel.rawValue && packet.count<PocketFile.wireLimit)
+      for name in ["../x.txt","run.command","a.pdf\n",".test.json","x/y.txt","x\\t.pdf"]{precondition(!PocketFile.valid(name))}
+      precondition((try? PocketFile(name:"a.pdf",content:Data(count:PocketFile.limit+1)))==nil)
+      let session=model.pulse.phone.session
+      let file=try PocketFile(name:"example.pdf",content:Data([1,2,3]))
+      session.fileExpiry=after;session.receiveID=file.id
+      precondition(!session.receive(file,model:model))
+      model.controls.state.rules.insert(.handoffFiles)
+      session.fileExpiry=Date().addingTimeInterval(60)
+      precondition(session.receive(file,model:model) && !session.receive(file,model:model))
+      session.reset()
+      precondition(session.incoming==nil && session.receiveID==nil && !session.diagnostics && session.beacon==nil)
+      print("Workspace dependencies, triggers, workflow policy, file bounds, consent, single use and reset passed")
+    }
+    do {
       let morning = LifePlanner.window(Date(), 9, 17)!
       let now = morning.start
       func at(_ minutes:Int) -> Date { now.addingTimeInterval(Double(minutes)*60) }

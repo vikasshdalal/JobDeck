@@ -323,6 +323,7 @@ struct RuleBook: View {
         Button("Clear local records", role: .destructive) {
           center.clearPreviews()
           center.state.previous = []
+          center.clearFlowResults()
           target = ""
           filter = ""
           center.state.receipts = []

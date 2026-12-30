@@ -1,4 +1,5 @@
 .gitignore
+Companion/AppShortcuts.xcstrings
 Companion/Assets.xcassets/AppIcon.appiconset/Contents.json
 Companion/Assets.xcassets/AppIcon.appiconset/Icon.png
 Companion/Assets.xcassets/Contents.json
@@ -12,6 +13,7 @@ Companion/Pocket.swift
 Companion/Snapshot.swift
 Companion/Watch.swift
 Companion/WatchInfo.plist
+Companion/Widget.entitlements
 Integrations/WhatsAppConversationAssistant/conversation_assistant/__init__.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/account_profile.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/accounts.py
@@ -74,6 +76,7 @@ README.md
 SECURITY.md
 cron_runner.py
 developer_mirror.py
+docs/Connected.md
 docs/Controls.md
 docs/Development.md
 docs/Guide.md
@@ -92,6 +95,7 @@ docs/images/operations.png
 docs/images/orbit.png
 docs/images/overview.png
 docs/images/pocket.png
+docs/images/pocket70.png
 docs/images/privacy-desk.png
 docs/images/radar.png
 docs/images/sentinel.png
@@ -100,6 +104,7 @@ docs/images/studio.png
 docs/images/timeline.png
 docs/images/voice.png
 docs/images/whatsapp.png
+docs/images/workflows.png
 job_manager.py
 macOS/App/Ambient.swift
 macOS/App/Architect.swift
@@ -143,6 +148,7 @@ macOS/App/PermissionPanel.swift
 macOS/App/PersonalCenter.swift
 macOS/App/PersonalSources.swift
 macOS/App/PhoneHost.swift
+macOS/App/PocketExchange.swift
 macOS/App/PocketSession.swift
 macOS/App/PrivacyDesk.swift
 macOS/App/Providers.swift
@@ -164,6 +170,7 @@ macOS/App/Today.swift
 macOS/App/Voice.swift
 macOS/App/WhatsApp.swift
 macOS/App/Widget.swift
+macOS/App/Workflow.swift
 macOS/App/WorkspaceSummary.swift
 macOS/Exchange.swift
 macOS/Saver/Saver.swift

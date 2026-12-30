@@ -129,6 +129,27 @@
       }.padding(24).frame(width:990).background(space).preferredColorScheme(.dark)
         .tint(ice).buttonStyle(ControlStyle(tint:ice))
       try capture(NSHostingView(rootView:review), name:"radar")
+      let editor=WorkspaceApp(id:"sample.editor",name:"Editor",rect:CGRect(x:0,y:0,width:640,height:800))
+      let terminal=WorkspaceApp(id:"sample.terminal",name:"Terminal",rect:nil)
+      let workflow=WorkspaceFlow(id:UUID(uuidString:"ABCD1234-0000-0000-0000-000000000001")!,
+        title:"Development workspace",apps:[editor,terminal],job:"demo-1")
+      let followUp=WorkspaceFlow(id:UUID(uuidString:"ABCD5678-0000-0000-0000-000000000002")!,
+        title:"Return to focus",trigger:.meeting,apps:[editor],service:.link)
+      let desk=FlowDesk(center:model.controls,care:model.care,model:model)
+      let flows=VStack(alignment:.leading,spacing:14){
+        Panel("Operations  /  Workflow dependencies"){
+          HStack(alignment:.top){desk.map(workflow);desk.map(followUp)}
+        }
+        Panel("Pocket  /  Connected tools"){
+          PocketExchange(model:model,session:model.pulse.phone.session,controls:model.controls)
+          HandoffStrip(session:model.pulse.phone.session)
+        }
+      }.padding(20).frame(width:960).background(space).preferredColorScheme(.dark).tint(ice)
+      model.pulse.phone.session.morning=true
+      model.pulse.phone.session.diagnostics=true
+      model.pulse.phone.session.handoff=true
+      model.pulse.phone.session.turns=["Pocket · jobs\n3 running · 1 exit issue","Mac · memory\n48% of memory in use"]
+      try capture(NSHostingView(rootView:flows),name:"workflows")
       let voice = VoiceReply(defaults: UserDefaults(suiteName: UUID().uuidString)!)
       voice.refresh()
       let settings = NSHostingView(rootView: AssistantVoiceSettings(reply: voice).background(space))

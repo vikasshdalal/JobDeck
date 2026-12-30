@@ -1,0 +1,36 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Get my ${applicationName} status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get my ${applicationName} status"
+          }
+        }
+      }
+    },
+    "Read my ${applicationName} priorities": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read my ${applicationName} priorities"
+          }
+        }
+      }
+    },
+    "Refresh ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

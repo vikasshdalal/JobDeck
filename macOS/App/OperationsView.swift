@@ -12,6 +12,7 @@ struct OperationsView: View {
       Text("Routines").tag(1)
       Text("Cleanup").tag(2)
       Text("Changes").tag(3)
+      Text("Workflows").tag(4)
     }.pickerStyle(.segmented).labelsHidden().onAppear { if !care.prompt.isEmpty { page = 1 } }
     if monitor.state.paused {
       Text("Sentinel paused · periodic measurements suspended.").foregroundStyle(gold)
@@ -22,6 +23,7 @@ struct OperationsView: View {
       case 1: ArchitectPane(care: care, model: model)
       case 2: cleanup
       case 3: changes
+      case 4: FlowDesk(center: model.controls, care: care, model: model)
       default: forecast
       }
     }.buttonStyle(ControlStyle(tint: ice))
@@ -206,6 +208,7 @@ struct ArchitectPane: View {
   @State private var selecting = ""
   @State private var intent = ""
   @State private var confirm = false
+  @State private var retryChecks = false
   @State private var approvedJob: Job?
   @State private var approvalStamp: String?
   var body: some View {
@@ -276,6 +279,21 @@ struct ArchitectPane: View {
             care.save()
           }
         }
+      }
+      if let retry = care.retryReport {
+        Text("Incomplete measurements · check metadata access and retry the listed checks once.")
+          .foregroundStyle(gold)
+        Text(retry.steps.joined(separator: " · "))
+        Button("Review retry…") { retryChecks = true }
+          .confirmationDialog(
+            "Repeat these checks and listed notifications once?", isPresented: $retryChecks,
+            titleVisibility: .visible
+          ) {
+            Button("Retry once") { Task { await care.execute(retry, automatic: false) } }
+          } message: {
+            Text(retry.steps.joined(separator: "\n"))
+          }
+          .disabled(care.executing || care.level.rawValue < 2 || !model.controls.allowed(.routines))
       }
       if let report = care.journal.latestReport {
         Text(care.journal.lastRoutine?.formatted() ?? "").micro()

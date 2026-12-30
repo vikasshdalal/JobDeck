@@ -11,6 +11,8 @@ enum Authority: String, Codable, CaseIterable {
   case adapt = "Learn from suggestion feedback and activity patterns"
   case providers = "Permit user-configured breach and drive checks"
   case maps = "Permit weather and travel lookups when requested"
+  case handoffFiles = "Permit selected file transfers with paired Pocket"
+  case workflows = "Allow approved workspace workflows within Operations authority"
   case pocket = "Permit explicitly started Pocket sharing"
   case probes = "Allow optional DNS timing alongside internet tests"
   case offline = "Keep shadow routing offline"
@@ -30,6 +32,7 @@ struct Checkpoint: Codable {
   var dns: Double?
 }
 struct ControlState: Codable {
+  var flows:[WorkspaceFlow]?
   var deadlines: [LifeTask]?
   var reconnect: [String:Int]?
   var resolvedPromises: [String]?
@@ -53,6 +56,12 @@ struct ControlState: Codable {
 }
 @MainActor final class ControlRoom: ObservableObject {
   @Published var state = ControlState()
+  var lastBusyEnd:Date?
+  var lastFlowCheck:Date?
+  @Published var teaching=false
+  @Published var demo=[WorkspaceApp]()
+  var demoToken:NSObjectProtocol?
+  var demoStart=Date.distantPast
   @Published var survey = StorageSurvey()
   @Published var scanning = false
   @Published var moving = false
@@ -73,6 +82,7 @@ struct ControlState: Codable {
   var inspectionToken = UUID()
   var releaseToken = UUID()
   func clearPreviews() {
+    finishDemo(clear:true)
     previewToken = UUID()
     inspectionToken = UUID()
     inspection = nil
@@ -166,11 +176,13 @@ struct ControlState: Codable {
   }
   func set(_ key: Authority, _ on: Bool) {
     if on { state.rules.insert(key) } else { state.rules.remove(key) }
+    if !on && [.workflows,.workspace,.routines].contains(key){finishDemo(clear:true);lastBusyEnd=nil}
     if !allowed(.cloud) && (key == .cloud || key == .offline) { cloudTask?.cancel() }
     if key == .providers && !on {
       model?.providers.stop()
       model?.providers.cancel()
     }
+    if key == .handoffFiles && !on {model?.pulse.phone.session.discardFiles()}
     if key == .pocket && !on { model?.pulse.phone.stop() }
     if key == .maps && !on { model?.personal.cancelWeather() }
     if !allowed(.files) {
@@ -290,6 +302,8 @@ struct ControlState: Codable {
     set(.probes, false)
     set(.providers, false)
     set(.maps, false)
+    set(.handoffFiles,false)
+    set(.workflows,false)
     set(.pocket, false)
     set(.upgrades, false)
     batching = false

@@ -85,6 +85,9 @@ extension Dashboard {
       return LiveAnswer(
         "Questions are read-only. Use the relevant controls to make a change.", "unsupported")
     }
+    if ["next hour", "what should i focus on next", "what should i do next", "why this priority"].contains(q) {
+      return Outlook.briefing(self)
+    }
     if let answer=personal.answer(q) {return answer}
     let r = pulse.reading
     if ["today", "what s on today", "what is on today", "what s left today"].contains(q)
@@ -335,6 +338,17 @@ struct Ask: View {
       if spoken && speak { reply.say(message) }
       return
     }
+    // Private memory lookups must bypass conversation handoff and action parsing.
+    if Thought.lookup(raw) != nil {
+      guard !preview else { return }
+      task = Task { @MainActor in
+        guard !Task.isCancelled else { return }
+        await agent.classify(raw, model: model)
+        aloud = agent.spokenResult
+        if spoken && speak && NSApp.isActive { reply.say(aloud) }
+      }
+      return
+    }
     let question = preview ? raw : (model.pulse.phone.session.question(raw,model:model,fromPhone:false) ?? conversation.resolve(raw))
     guard !question.isEmpty else { return }
     if !preview
@@ -370,10 +384,12 @@ struct Ask: View {
     task = Task { @MainActor in
       if preview {
         do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
-        guard model.liveAnswer(question) != nil else { return }
+        guard !Task.isCancelled, let answer = model.liveAnswer(question) else { return }
+        agent.preview(answer)
+      } else {
+        guard !Task.isCancelled else { return }
+        await agent.classify(question, model: model)
       }
-      guard !Task.isCancelled else { return }
-      await agent.classify(question, model: model)
       guard !Task.isCancelled, !agent.result.isEmpty else { return }
       aloud = personality.style(agent.spokenResult)
       if spoken && speak && NSApp.isActive { reply.say(aloud) }

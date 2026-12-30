@@ -67,6 +67,31 @@ class StrategyTests(TestCase):
             data["samples"], [[0, 0, 6, 0, 2, 4, 0, 0, 1], [0, 0, 1, 0, 2, 0, 1, 0, 0]]
         )
 
+    def test_projection_delta_follows_the_persisted_model(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            rows = [[i % 4, 0, 0, 1, i % 5] for i in range(40)]
+            packet = {"samples": rows}
+            learner.update("/train", dict(slot=1, **packet), root)
+            account = learner.update("/status", {}, root)["accounts"][0]
+            known = account["inputDigest"]
+            self.assertEqual(communication.pattern_delta(packet, known), {"unchanged": True})
+            self.assertEqual(communication.pattern_delta(packet, None), packet)
+            rows.reverse()
+            self.assertIs(communication.pattern_delta(packet, known), packet)
+            rows.reverse()
+            rows[0][-1] = 2
+            self.assertIs(communication.pattern_delta(packet, known), packet)
+            self.assertEqual(learner.update("/reset", {}, root)["accounts"], [])
+
+    def test_calendar_schedule_is_distinct_from_commands(self):
+        self.assertEqual(learner.classify("What is on my schedule tomorrow?"), "calendar")
+        self.assertEqual(learner.classify("Show my agenda for today"), "calendar")
+        self.assertEqual(learner.classify("Delete my schedule"), "unsupported")
+
     def test_commands_are_out_of_scope(self):
         for prompt in [
             "Please send this now",

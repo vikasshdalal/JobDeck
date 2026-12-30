@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 6.5 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 6.5.1 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,13 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## AI improvements in 6.5.1
+
+- Ask Briefing **What should I focus on next?** for the same prioritized next-hour advice shown in Foresight. Check the evidence and see how your preferences affect each suggestion.
+- Save an approved fact once, then ask **What do you remember about my project?** using a project name. Results stay on the Mac screen. The map now pages through all connected links.
+- Use **⌘K → Shadow AI** for both routing checks. A paired run can reuse the last local run. The learner also skips transferring unchanged WhatsApp outcome rows.
+- See the [A18–A27 guide](docs/Controls.md) for scope, permissions and limits.
 
 ## New in 6.5
 

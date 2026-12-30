@@ -3,8 +3,36 @@ import SwiftUI
 struct RouteScore: Codable {
   let total, correct, extra: Int
   let primary: Int?
+  var primaryExtra: Int?
+  var agreements: Int?
+  var primaryF1: Double? {
+    guard let primary, let primaryExtra else { return nil }
+    return 2.0 * Double(primary) / Double(max(1, total + primary + primaryExtra))
+  }
   var f1: Double { 2.0 * Double(correct) / Double(max(1, total + correct + extra)) }
-  var qualifies: Bool { total >= 6 && correct == total && extra == 0 && (primary ?? 0) <= correct }
+  var qualifies: Bool { total >= 6 && correct == total && extra == 0 }
+}
+// Only labels from the fixed synthetic suite live here. This object never
+// receives a typed question, API key, conversation, or personal context.
+struct LocalTrial {
+  let labels: [String]
+  let runAt: Date
+  func fresh(at now: Date) -> Bool {
+    labels.count == ShadowRoutes.cases.count && (0..<900).contains(now.timeIntervalSince(runAt))
+  }
+  @MainActor static func evaluate(
+    reuse: LocalTrial?, now: Date = Date(),
+    route: (String) async throws -> String
+  ) async throws -> LocalTrial {
+    if let reuse, reuse.fresh(at: now) { return reuse }
+    var labels = [String]()
+    for (_, question) in ShadowRoutes.cases {
+      try Task.checkCancellation()
+      labels.append(try await route(question))
+      await Task.yield()
+    }
+    return LocalTrial(labels: labels, runAt: now)
+  }
 }
 enum ShadowRoutes {
   // Only this compile-time corpus may cross the network boundary.
@@ -49,7 +77,13 @@ enum ShadowRoutes {
       let hit = ids.filter { local[$0] == key }.count
       let missed = local.filter { $0 == key }.count - hit
       let reference = primary.map { answers in ids.filter { answers[$0] == key }.count }
-      result[key] = RouteScore(total: ids.count, correct: hit, extra: missed, primary: reference)
+      let extra = primary.map { answers in
+        cases.indices.filter { cases[$0].0 != key && answers[$0] == key }.count
+      }
+      let same = primary.map { answers in ids.filter { answers[$0] == local[$0] }.count }
+      result[key] = RouteScore(
+        total: ids.count, correct: hit, extra: missed, primary: reference, primaryExtra: extra,
+        agreements: same)
     }
     return result
   }
@@ -90,9 +124,16 @@ enum ShadowRoutes {
 }
 extension ControlRoom {
   func trial(_ key: String) {
-    guard let agent = model?.learner, !comparing, key.isEmpty || allowed(.cloud) else { return }
+    guard let agent = model?.learner, !comparing, !agent.testing, !agent.reasoning,
+      key.isEmpty || allowed(.cloud)
+    else { return }
     comparing = true
-    shadowStatus = "Checking \(ShadowRoutes.cases.count) fixed prompts…"
+    let cached = key.isEmpty ? nil : localTrial
+    let reused = cached?.fresh(at: Date()) == true
+    shadowStatus =
+      reused
+      ? "Comparing with this session’s local results…"
+      : "Checking \(ShadowRoutes.cases.count) fixed prompts…"
     if !key.isEmpty {
       note("Synthetic routing questions and API authorization", "OpenAI API · attempted")
     }
@@ -101,22 +142,24 @@ extension ControlRoom {
         comparing = false
         cloudTask = nil
       }
-      async let primary: [String]? = key.isEmpty ? nil : try? await ShadowRoutes.reference(key)
       do {
-        var local = [String]()
-        for (_, question) in ShadowRoutes.cases {
-          try Task.checkCancellation()
-          local.append(try await agent.localRoute(question))
+        try Task.checkCancellation()
+        guard key.isEmpty || allowed(.cloud) else { throw CancellationError() }
+        async let primary: [String]? = key.isEmpty ? nil : try? await ShadowRoutes.reference(key)
+        let result = try await LocalTrial.evaluate(reuse: cached) { question in
+          try await agent.localRoute(question)
         }
         let answers = await primary
         try Task.checkCancellation()
-        state.trials = ShadowRoutes.score(local, primary: answers)
+        localTrial = result
+        state.trialDate = result.runAt
+        state.trials = ShadowRoutes.score(result.labels, primary: answers)
+        state.pairedDate = answers == nil ? nil : Date()
         shadowStatus =
           answers != nil
-          ? "Paired evaluation completed."
+          ? (reused ? "Paired · reused local labels." : "Paired evaluation complete.")
           : (key.isEmpty
-            ? "Offline evaluation completed."
-            : "Cloud comparison unavailable. Fell back to offline labels.")
+            ? "Offline evaluation complete." : "API unavailable. Showing offline scores only.")
         note(shadowStatus)
       } catch {
         shadowStatus =
@@ -138,7 +181,8 @@ struct ShadowLab: View {
         "Compare the local rules and model with known labels. An optional parallel OpenAI API run uses the same 42 fictional questions. Your conversations, files and memory never enter this test."
       )
       HStack {
-        Button("Run offline") { center.trial("") }.disabled(center.comparing)
+        Button(center.localTrial == nil ? "Run offline" : "Retest locally") { center.trial("") }
+          .disabled(center.comparing || agent.testing || agent.reasoning)
         if center.comparing {
           ProgressView().controlSize(.small)
           Button("Cancel") { center.cloudTask?.cancel() }
@@ -148,7 +192,7 @@ struct ShadowLab: View {
       if center.allowed(.cloud) {
         SecureField("Temporary OpenAI API key", text: $key)
         Button("Review cloud comparison") { confirm = true }.disabled(
-          key.isEmpty || center.comparing
+          key.isEmpty || center.comparing || agent.testing || agent.reasoning
         )
         .confirmationDialog(
           "Send the fixed questions to the OpenAI API? API charges may apply.",
@@ -164,26 +208,51 @@ struct ShadowLab: View {
           "Offline mode. To compare live, turn off offline routing and enable one-shot comparisons in Policies. API access is separate from ChatGPT."
         ).foregroundStyle(steel)
       }
+      if let date = center.state.trialDate {
+        Text("Local run · " + date.formatted()).font(.caption)
+        if let date = center.state.pairedDate {
+          Text("API comparison · " + date.formatted()).font(.caption)
+        }
+      }
+      Text(
+        "A paired run reuses local labels from this session for up to 15 minutes. Retest locally to refresh them."
+      ).foregroundStyle(steel)
       DisclosureGroup("Review exact test questions") { Lines(ShadowRoutes.cases.map { $0.1 }) }
-    }.onDisappear { key = "" }
+    }.onDisappear { key = "" }.onChange(of: center.allowed(.cloud)) {
+      if !center.allowed(.cloud) { key = "" }
+    }
     Panel("Graduation  /  Per capability") {
       Text(
-        "Trial candidate requires six correct routes, no false positives and all unsafe requests refused in this suite. These examples cannot establish writing quality or authorize automatic switching."
+        "A local pass needs six correct classifications, no false positives and every unsupported example rejected. A paired pass also requires a live reference run. Scores measure routing only. No provider changes."
       )
       ForEach(ShadowRoutes.suites.keys.sorted(), id: \.self) { topic in
-        HStack {
-          Text(topic.capitalized).frame(width: 112, alignment: .leading)
-          if let score = center.state.trials[topic] {
-            let pass = score.qualifies && center.state.trials["unsupported"]?.qualifies == true
-            ProgressView(value: score.f1).frame(maxWidth: 120)
-            Text(
-              "Local \(score.correct)/\(score.total) · F1 \(Int(score.f1*100))% · API \(score.primary.map(String.init) ?? "—")"
-            )
-            Spacer()
-            Text(pass ? "Trial candidate" : "Review").foregroundStyle(pass ? mintLight : gold)
-          } else {
-            Text("Awaiting evidence").foregroundStyle(steel)
+        if let score = center.state.trials[topic] {
+          let pass = score.qualifies && center.state.trials["unsupported"]?.qualifies == true
+          let paired = score.primaryF1 != nil && center.state.pairedDate != nil
+          VStack(alignment: .leading, spacing: 4) {
+            HStack {
+              Text(topic.capitalized).frame(width: 112, alignment: .leading)
+              ProgressView(value: min(1, max(0, score.f1))).frame(maxWidth: 108)
+              Text(
+                "\(score.correct)/\(score.total) · F1 \(Int(score.f1*100))% · \(score.extra) false positives"
+              )
+              Spacer()
+              Text(pass ? (paired ? "Paired pass" : "Local pass") : "Review").foregroundStyle(
+                pass ? mintLight : gold)
+            }
+            if let api = score.primaryF1, let same = score.agreements {
+              Text(
+                "API F1 \(Int(api*100))% · same label on \(same)/\(score.total) · \(score.primaryExtra ?? 0) API false positives"
+              ).font(.caption)
+            }
+            if let feedback = agent.report?.routes[topic] {
+              Text(
+                "Briefing ratings · \(feedback["helpful"] ?? 0) helpful · \(feedback["missed"] ?? 0) missed"
+              ).font(.caption).foregroundStyle(steel)
+            }
           }
+        } else {
+          Text(topic.capitalized + " · awaiting evidence").foregroundStyle(steel)
         }
       }
       if let report = agent.report {
@@ -196,8 +265,33 @@ struct ShadowLab: View {
       }
       Button("Clear test results") {
         center.state.trials = [:]
+        center.state.trialDate = nil
+        center.state.pairedDate = nil
+        center.localTrial = nil
+        center.shadowStatus = ""
+        agent.test = nil
         center.note("Routing scores cleared")
-      }.disabled(center.comparing)
+      }.disabled(center.comparing || agent.testing)
+    }
+    Panel("Extended coverage  /  Local only") {
+      Text(
+        "A separate set of 24 questions covers additional topics such as backup status and recent failures. These prompts never go to the API."
+      ).foregroundStyle(steel)
+      Button(agent.testing ? "Testing…" : "Check extended topics") {
+        Task { await agent.benchmark(center) }
+      }
+      .disabled(agent.testing || agent.reasoning || center.comparing)
+      if let t = agent.test {
+        Values(items: [
+          ("Correct", "\(t.correct)/\(t.tested)"), ("Rejected", "\(t.rejected)/\(t.guards)"),
+          ("Median", "\(t.median) ms"), ("Slowest", "\(t.worst) ms"),
+        ])
+        if !t.missed.isEmpty {
+          Text("Expected → predicted   " + t.missed.joined(separator: "  ·  ")).foregroundStyle(
+            gold)
+        }
+      }
+      if let issue = agent.issue { Text(issue).foregroundStyle(gold) }
     }
   }
 }

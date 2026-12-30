@@ -148,7 +148,7 @@ struct Comparison: View {
 }
 
 struct RoutingPanel: View {
-  @ObservedObject var agent: LocalAgent
+  let model: Dashboard
   let report: LearningReport
   var body: some View {
     Panel("Dashboard intelligence") {
@@ -161,27 +161,7 @@ struct RoutingPanel: View {
         "After five transitions from an event, each new action tests the previous forecast. Background checks are included."
       ).foregroundStyle(steel)
       Divider()
-      HStack {
-        Text("Local question routing").bold()
-        Spacer()
-        Button(agent.testing ? "Testing…" : "Test routing locally") {
-          Task { await agent.benchmark() }
-        }.disabled(agent.testing || agent.reasoning).buttonStyle(ControlStyle(tint: ice))
-      }
-      Text(
-        "20 built-in questions check dashboard topics and out-of-scope requests. The test runs on this Mac and may delay other local questions."
-      ).foregroundStyle(steel)
-      if let t = agent.test {
-        Values(items: [
-          ("Correct", "\(t.correct)/\(t.tested)"),
-          ("Rejected correctly", "\(t.rejected)/\(t.guards)"), ("Median", "\(t.median) ms"),
-          ("Slowest", "\(t.worst) ms"),
-        ])
-        if !t.missed.isEmpty {
-          Text("Expected → predicted   " + t.missed.joined(separator: "  ·  ")).foregroundStyle(
-            gold)
-        }
-      }
+      Button("Routing tests and readiness → Shadow AI") { model.open(.lab) }
       if !report.routes.isEmpty {
         DisclosureGroup("Feedback by topic") {
           ForEach(report.routes.keys.sorted(), id: \.self) { key in

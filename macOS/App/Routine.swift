@@ -154,6 +154,7 @@ struct RoutineJournal: Codable {
   func erase() {
     set(false)
     journal = RoutineJournal()
+    prediction = nil
     pattern = journal.pattern()
     do {
       if FileManager.default.fileExists(atPath: file.path) {
@@ -174,9 +175,21 @@ struct RoutineJournal: Codable {
       status = "Activity recording paused. Check local storage."
     }
   }
+  // Reuse the recorder and invalidate its forecast only when the observed
+  // history, time zone or local forecast minute changes.
+  private var prediction: (minute:Int,zone:String,result:(String,Int,Int)?)?
+  func forecast(at now:Date)->(String,Int,Int)?{
+    guard enabled else{return nil}
+    let minute=Int(now.timeIntervalSince1970/60),zone=TimeZone.current.identifier
+    if let prediction,prediction.minute==minute,prediction.zone==zone{return prediction.result}
+    let result=Outlook.nextApp(journal.samples,at:now)
+    prediction=(minute,zone,result)
+    return result
+  }
   func tick(_ now: Date, meeting: Bool) {
     if let first = journal.samples.first, now.timeIntervalSince(first.start) > 62 * 86400 {
       journal.prune(now)
+      prediction = nil
       pattern = journal.pattern()
       save()
     }
@@ -188,6 +201,7 @@ struct RoutineJournal: Codable {
       let name = app.localizedName, app.bundleIdentifier != "com.apple.loginwindow"
     else { return }
     last = now
+    prediction=nil
     journal.observe(name, meeting: meeting, at: now)
     pattern = journal.pattern()
     save()

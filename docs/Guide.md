@@ -387,7 +387,7 @@ The WhatsApp services keep their own schedules and reply rules. The optional Cha
   false alerts, missed reviews, probability error and calibration. The
   next-event model measures top-one and top-three hits against a frequency
   baseline after five prior transitions. Helpful and Missed it record
-  per-topic feedback. Use **Test routing locally** for a repeatable routing
+  per-topic feedback. Use **Shadow AI → Check extended topics** for a repeatable routing
   regression test with 24 synthetic prompts, including four unsupported
   requests. These checks cannot validate writing or authorize a change
   of WhatsApp provider.

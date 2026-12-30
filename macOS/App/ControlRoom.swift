@@ -36,6 +36,9 @@ struct ControlState: Codable {
   var samples = [Checkpoint]()
   var feedback = [String: Int]()
   var trials = [String: RouteScore]()
+  var trialDate: Date?
+  var pairedDate: Date?
+  var votes: [String: AdvisorVote]?
   var bin = [BinReceipt]()
   var batches = [Int]()
   var spaces = [WorkspaceApp]()
@@ -63,6 +66,7 @@ struct ControlState: Codable {
   @Published var offered: ReleaseStamp?
   var scanTask: Task<StorageSurvey, Never>?
   var cloudTask: Task<Void, Never>?
+  var localTrial: LocalTrial?
   weak var model: Dashboard?
   private var started = false
   let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(

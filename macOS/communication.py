@@ -3,6 +3,7 @@
 import base64
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -130,6 +131,16 @@ def patterns(worker, api, expanded=False):
     return {
         "samples": [row for _, row in sorted(examples, key=lambda r: r[0])[-20000:]]
     }
+
+
+def pattern_delta(packet, known):
+    """Skip transferring a matrix already accepted by this account's learner."""
+    if known and re.fullmatch(r"[a-f0-9]{64}", known):
+        rows = json.dumps(packet["samples"], separators=(",", ":"), allow_nan=False)
+        # Same versioned format as learner.update. Mismatches send the full batch.
+        if hashlib.sha256(("policy-v1:" + rows).encode()).hexdigest() == known:
+            return {"unchanged": True}
+    return packet
 
 
 def bridge_history(folder, client, instant):
@@ -524,7 +535,8 @@ class Assistant:
             return priorities(worker, self.api)
         if path == "/api/patterns":
             worker, _ = m.worker()
-            return patterns(worker, self.api, q.get("version") == "2")
+            packet = patterns(worker, self.api, q.get("version") == "2")
+            return pattern_delta(packet, q.get("known"))
         if path == "/api/insights":
             worker, _ = m.worker()
             scheduled = schedule_receipts() if self.slot == 1 else set()

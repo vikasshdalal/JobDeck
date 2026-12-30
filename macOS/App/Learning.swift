@@ -3,6 +3,7 @@ import SwiftUI
 struct LearningReport: Decodable {
   struct Account: Decodable, Identifiable {
     let slot, size, tested, verified, review, failures: Int
+    let inputDigest: String?
     let accuracy, baseline, recall: Double?
     let comparison: [Scorecard]
     let influence: [Factor]
@@ -23,10 +24,20 @@ struct LearningReport: Decodable {
 
 @MainActor final class LocalAgent: ObservableObject {
   var workerRunning: Bool { pipe.running }
-  func localRoute(_ text:String) async throws -> String {
-    struct Output:Decodable { let intent:String }
-    let data=try await call("/classify",["question":text])
-    return try JSONDecoder().decode(Output.self,from:data).intent
+  // All live and test classifications share one worker. Only identical in-flight
+  // requests are joined. No personal prompt is retained in the test cache.
+  private var routing = [String: Task<String, Error>]()
+  func localRoute(_ text: String) async throws -> String {
+    let query = String(text.prefix(420))
+    if let pending = routing[query] { return try await pending.value }
+    let task = Task {
+      struct Output: Decodable { let intent: String }
+      let data = try await call("/classify", ["question": query])
+      return try JSONDecoder().decode(Output.self, from: data).intent
+    }
+    routing[query] = task
+    defer { routing.removeValue(forKey: query) }
+    return try await task.value
   }
   private let pipe = LocalChannel(4)
   private var started = false
@@ -44,8 +55,8 @@ struct LearningReport: Decodable {
   private var lastIntent = "unsupported"
   @Published var testing = false
   @Published var test: TopicTest?
-  func benchmark() async {
-    guard !testing && !reasoning else { return }
+  func benchmark(_ center: ControlRoom) async {
+    guard !center.comparing && !testing && !reasoning else { return }
     testing = true
     defer { testing = false }
     do {
@@ -75,16 +86,14 @@ struct LearningReport: Decodable {
   }
   func forget() async {
     setLearning(false)
-    reasoning = false
-    result = ""
-    spokenResult = ""
-    canRate = false
+    clearQuestion()
     last = nil
     await update("/reset", [:])
   }
   func record(_ name: String) {
     guard started && learning else { return }
-    Task { if learning { await update("/action", ["event": name]) } }
+    let key = epoch
+    Task { if learning && key == epoch { await update("/action", ["event": name]) } }
   }
   func compareAnswers() async throws -> ModelTrial {
     let data=try await call("/comparison",[:])
@@ -116,8 +125,15 @@ struct LearningReport: Decodable {
     issue = nil
     for i in 1...2 {
       do {
-        let packet = try await hub.request(i, "/api/patterns?version=2") as? [String: Any]
         guard learning, key == epoch else { return }
+        let digest = report?.accounts.first { $0.slot == i }?.inputDigest
+        var path = "/api/patterns?version=2"
+        if let digest, digest.count == 64, digest.allSatisfy(\.isHexDigit) {
+          path += "&known=" + digest
+        }
+        let packet = try await hub.request(i, path) as? [String: Any]
+        guard learning, key == epoch else { return }
+        if packet?["unchanged"] as? Bool == true, digest != nil { continue }
         guard let samples = packet?["samples"] as? [[Int]] else {
           throw Engine.failure("Missing samples")
         }
@@ -133,6 +149,12 @@ struct LearningReport: Decodable {
     result = ""
     spokenResult = ""
     canRate = false
+  }
+  func preview(_ answer: LiveAnswer) {
+    // A typing pause is not a user decision. No model call, event or feedback.
+    clearQuestion()
+    result = answer.text
+    spokenResult = answer.speech
   }
   func classify(_ text: String, model: Dashboard) async {
     guard !text.isEmpty else { return }
@@ -156,10 +178,8 @@ struct LearningReport: Decodable {
     defer { if request == revision { reasoning = false } }
     let key = epoch
     do {
-      struct Route: Decodable { let intent: String }
-      let data = try await call("/classify", ["question": String(text.prefix(420))])
-      guard key == epoch, request == revision else { return }
-      let intent = try JSONDecoder().decode(Route.self, from: data).intent
+      let intent = try await localRoute(text)
+      guard !Task.isCancelled, key == epoch, request == revision else { return }
       lastIntent = intent
       let routes = [
         "jobs": "jobs", "running": "running", "paused": "paused", "stopped": "stopped",
@@ -178,7 +198,7 @@ struct LearningReport: Decodable {
       canRate = learning
       record("question")
     } catch {
-      if key == epoch, request == revision {
+      if !Task.isCancelled, key == epoch, request == revision {
         spokenResult =
           "Local inference is unavailable. Try asking about memory, Calendar or unread mail."
         result = model.answer(text)
@@ -189,7 +209,8 @@ struct LearningReport: Decodable {
     guard canRate && learning else { return }
     canRate = false
     let intent = lastIntent
-    Task { if learning { await update("/rate", ["helpful": helpful, "intent": intent]) } }
+    let key = epoch
+    Task { if learning && key == epoch { await update("/rate", ["helpful": helpful, "intent": intent]) } }
   }
 }
 
@@ -236,7 +257,7 @@ struct LearningView: View {
     }
     if let report = agent.report {
       Comparison(report: report)
-      RoutingPanel(agent: agent, report: report)
+      RoutingPanel(model: model, report: report)
     }
     Panel("Switching criteria") {
       Text("No automatic takeover").foregroundStyle(gold).bold()

@@ -65,9 +65,29 @@ struct CheckHistory {
       let suite = ShadowRoutes.cases.map { $0.0 }
       precondition(suite.count == 42)
       let good = ShadowRoutes.score(suite, primary: suite)
-      precondition(good.count == 7 && good.values.allSatisfy { $0.qualifies && $0.f1 == 1 })
+      precondition(good.count == 7 && good.values.allSatisfy {
+        $0.qualifies && $0.f1 == 1 && $0.primaryF1 == 1 && $0.agreements == 6
+      })
+      let start = Date()
+      var calls = 0
+      let first = try await LocalTrial.evaluate(reuse: nil, now:start) { _ in
+        defer { calls += 1 }
+        return suite[calls]
+      }
+      let reused = try await LocalTrial.evaluate(reuse:first, now:start.addingTimeInterval(899)) { _ in
+        preconditionFailure("repeated classification")
+      }
+      precondition(calls == 42 && reused.labels == first.labels)
+      precondition(!first.fresh(at:start.addingTimeInterval(-1)))
+      precondition(!first.fresh(at:start.addingTimeInterval(900)))
+      let localOnly=ShadowRoutes.score(first.labels,primary:nil)
+      precondition(localOnly.values.allSatisfy{$0.primaryF1 == nil && $0.agreements == nil})
+      let oldScore = try JSONDecoder().decode(RouteScore.self,from:Data(#"{"total":6,"correct":5,"extra":1,"primary":5}"#.utf8))
+      precondition(oldScore.primaryF1 == nil && !oldScore.qualifies)
       var bad = suite
       bad[0] = "network"
+      let paired=ShadowRoutes.score(suite,primary:bad)
+      precondition(paired["network"]?.primaryExtra == 1 && paired[suite[0]]?.agreements == 5)
       let scores = ShadowRoutes.score(bad, primary: suite)
       precondition(scores[suite[0]]?.qualifies == false && scores["network"]?.extra == 1)
       precondition(ShadowRoutes.score(suite, primary: []).isEmpty)
@@ -80,17 +100,42 @@ struct CheckHistory {
       controls.state.memories = [Thought(subject: "Fiction", relation: "needs", object: "review")]
       precondition(controls.recall("remembered Fiction")?.contains("review") == true)
       precondition(controls.recall("ordinary question") == nil)
+      precondition(!controls.remember(Thought(subject:"  FICTION ",relation:" Needs ",object:"REVIEW")))
+      precondition(controls.remember(Thought(subject:"Fiction",relation:"needs",object:"a decision")))
+      precondition(controls.state.memories.count == 2)
+      precondition(controls.recall("What do you remember about fiction?")!.components(separatedBy:"\n").count==2)
+      precondition(controls.recall("remembered needs")!.contains("a decision"))
+      precondition(Thought.unique(controls.state.memories+controls.state.memories).count==2)
       controls.rate("time", 1)
       precondition(controls.state.feedback.isEmpty)
       controls.set(.adapt, true)
-      for _ in 0..<12 { controls.rate("time", -1) }
-      precondition(controls.state.feedback["time"] == -4)
       let base = Date()
+      for _ in 0..<12 { controls.rate("time", -1, now:base) }
+      precondition(controls.state.feedback["time"] == -1)
+      controls.rate("time", 1, now:base)
+      precondition(controls.state.feedback["time"] == 1)
+      for index in 1...10 {
+        controls.rate("time", -1, now:Calendar.current.date(byAdding:.day,value:index,to:base)!)
+      }
+      precondition(controls.state.feedback["time"] == -4)
+      let high = Advisory(id:"security",title:"",detail:"",evidence:"",priority:100,destination:.shield)
+      let normal = Advisory(id:"time",title:"",detail:"",evidence:"",priority:84,destination:.personal)
+      precondition(Outlook.ranked([normal,high],votes:["security":-4,"time":4]).first?.id=="security")
+      let encoded = try JSONEncoder().encode(controls.state)
+      var legacy = try JSONSerialization.jsonObject(with:encoded) as! [String:Any]
+      legacy.removeValue(forKey:"votes")
+      let restored = try JSONDecoder().decode(ControlState.self,from:JSONSerialization.data(withJSONObject:legacy))
+      precondition(restored.votes==nil && restored.memories.count==2 && restored.feedback["time"] == -4)
       let history = (1...4).map { day in
         ActivitySlice(start: Calendar.current.date(byAdding: .day, value: -day, to: base)!.addingTimeInterval(1800),
                       minutes: 10, app: "Planner", meeting: false)
       }
       precondition(Outlook.nextApp(history, at: base)?.0 == "Planner")
+      let blocks = history.map { ActivitySlice(start:$0.start.addingTimeInterval(-1800), minutes:40,app:$0.app,meeting:false) }
+      let forecast = Outlook.nextApp(blocks+history,at:base)
+      precondition(forecast?.1==4 && forecast?.2==4)
+      precondition(Outlook.nextApp(Array(repeating:history[0],count:10),at:base)==nil)
+      print("Deduplication, evidence reuse, daily vote correction, activity overlap and 6.5 state migration passed.")
       let samples = (0..<6).map { n in
         Checkpoint(date: base.addingTimeInterval(Double(n*180)), use: ["Test": [10, n*100]],
                    charge: 95-n, plugged: 0, dns: nil)
@@ -402,6 +447,13 @@ struct CheckHistory {
     print("Orbit priority ordering, sustained load, missing samples, modes and privacy passed.")
     let gb = ProcessInfo.processInfo.physicalMemory / 1_073_741_824
     d.pulse.reading.memory = 50
+    d.learner.preview(LiveAnswer("sample","performance"))
+    precondition(!d.learner.canRate && d.learner.result=="sample")
+    let nextHour = d.liveAnswer("What should I focus on next?")
+    precondition(nextHour?.intent=="advice" && nextHour?.text.contains("Calendar unavailable")==true)
+    d.controls.state.memories=[Thought(subject:"Project",relation:"owner",object:"Fictional Person")]
+    await d.learner.classify("What do you remember about Project?",model:d)
+    precondition(d.learner.result.contains("Fictional Person") && !d.learner.spokenResult.contains("Fictional Person"))
     await d.learner.classify("How much memory do I have?", model: d)
     precondition(d.learner.result.contains("\(gb) GB") && d.learner.result.contains("50%"))
     precondition(d.learner.spokenResult == d.learner.result)

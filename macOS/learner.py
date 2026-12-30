@@ -325,6 +325,7 @@ def status(state):
         cards.append(
             dict(
                 slot=int(n),
+                inputDigest=m.get("inputDigest"),
                 comparison=compare([m]),
                 weights=m.get("weights", []),
                 influence=m.get("influence", []),
@@ -476,8 +477,8 @@ def classify(question):
     ):
         return "network"
     if re.search(
-        r"\b(calendar|appointments?|meetings?|free time)\b", normalized
-    ) and not re.search(r"\bjobs?\b", normalized):
+        r"\b(calendar|appointments?|meetings?|free time|my schedule|my agenda)\b", normalized
+    ) and not re.search(r"\b(jobs?|launchd|cron|whatsapp|tasks?)\b", normalized):
         return "calendar"
     if re.search(r"\b(unread|inbox|emails?)\b", normalized):
         return "mail"

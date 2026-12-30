@@ -102,7 +102,14 @@ import AppKit
     let sec = (motion ? seconds : floor(seconds)).truncatingRemainder(dividingBy: 60)
     let origin = CGPoint(x: 640, y: 299)
     let bg = NSColor(srgbRed: 0.006, green: 0.02, blue: 0.048, alpha: 1)
-    let blue = NSColor(srgbRed: 0.08, green: 0.38, blue: 1, alpha: 1)
+    let cyan: NSColor, mint:NSColor, violet:NSColor, blue:NSColor
+    switch data.theme {
+    case .orbital: (cyan,mint,violet,blue)=(Self.cyan,Self.mint,Self.violet,NSColor(srgbRed:0.08,green:0.38,blue:1,alpha:1))
+    case .cyberpunk: (cyan,mint,violet,blue)=(.systemPink,Self.cyan,.magenta,.purple)
+    case .deep: (cyan,mint,violet,blue)=(Self.violet,Self.cyan,.systemIndigo,.systemPurple)
+    case .minimal: (cyan,mint,violet,blue)=(Self.ink,Self.muted,Self.ink,.gray)
+    case .tactical: (cyan,mint,violet,blue)=(Self.mint,.systemGreen,Self.gold,.systemTeal)
+    }
     let coral = NSColor(srgbRed: 1, green: 0.38, blue: 0.34, alpha: 1)
     let faint = cyan.withAlphaComponent(0.18)
     c.setFillColor(bg.cgColor)
@@ -206,7 +213,7 @@ import AppKit
       let y = 299 + Double(i) * 48
       line(-500, y, 1800, y, cyan.withAlphaComponent(0.033))
     }
-    for i in 0..<1050 {
+    for i in 0..<(data.theme == .minimal || data.theme == .tactical ? 0:data.theme == .deep ? 1850:1050) {
       let x = Double(i * 3011 % 2039) - 380
       let y = Double(i * i * 157 % 1201) - 250
       let intensity = 0.28 + 0.2 * sin(Double(i) + t * 0.45)
@@ -215,6 +222,12 @@ import AppKit
     }
     // Three orbital planes. Front and back halves are composited around the sphere.
     func orbits(front: Bool) {
+      if data.theme == .minimal { return }
+      if data.theme == .tactical {
+        line(310,299,970,299,cyan.withAlphaComponent(0.35))
+        line(640,28,640,575,cyan.withAlphaComponent(0.35))
+        return
+      }
       for (i, color) in [cyan, violet, mint].enumerated() {
         let angle = [-0.41, 0.49, -0.86][i]
         let major = [306.0, 283.0, 246.0][i]
@@ -291,7 +304,7 @@ import AppKit
     c.setLineWidth(0.75)
     c.strokePath()
     var groups = [[CGRect]](repeating: [], count: 4)
-    for v in mesh {
+    for v in mesh where data.theme != .minimal {
       let z = v.z * p - v.x * q
       let depth = 0.955 * z + 0.296 * v.y
       if depth <= 0 { continue }

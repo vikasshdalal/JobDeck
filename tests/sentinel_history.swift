@@ -20,6 +20,49 @@ struct CheckHistory {
     return SentinelScan(findings: rows, marks: marks, full: full)
   }
   @MainActor static func main() async throws {
+    precondition(Conversation.wake("Hey Job Deck, memory", phrase: "Hey Jobdeck") == "memory")
+    precondition(Set(Personality.allCases.map { $0.style("Memory") }).count == 4)
+    let tick = Date()
+    var dialogue = Conversation()
+    _ = dialogue.resolve("How much memory do I have?", now: tick)
+    precondition(dialogue.resolve("How much is left?", now: tick) == "memory")
+    precondition(dialogue.resolve("Again", now: tick.addingTimeInterval(301)) == "Again")
+    _ = dialogue.resolve("WhatsApp quota")
+    precondition(dialogue.resolve("And account two?") == "whatsapp quota account 2")
+    precondition(Conversation.wake("Hey, Deck! Memory?", phrase: "hey deck") == "Memory?")
+    precondition(Conversation.wake("not hey deck", phrase: "hey deck") == nil)
+    precondition(Conversation.wake("hey deckhand", phrase: "hey deck") == nil)
+    precondition(Conversation.wake("Hey Deck", phrase: "hey deck") == "")
+    guard
+      case .reminder("Stretch", let due)? = VoicePlan.parse(
+        "Remind me to Stretch in 15 minutes", jobs: [], now: tick),
+      due == tick.addingTimeInterval(900),
+      case .schedule("Backup", let at?)? = VoicePlan.parse(
+        "Schedule job Backup daily at 9 PM", jobs: []),
+      Calendar.current.component(.hour, from: at) == 21,
+      case .application(_, "com.apple.Safari")? = VoicePlan.parse("Open Safari", jobs: []),
+      case .invalid? = VoicePlan.parse("Run job Missing", jobs: []),
+      case .invalid? = VoicePlan.parse("Remind me to stretch at 29:60", jobs: []),
+      VoicePlan.parse("Run an arbitrary command", jobs: []) == nil
+    else { fatalError("Voice review regression") }
+    for (hour, expected) in [(7, SceneMode.morning), (12, .work), (20, .evening), (23, .night)] {
+      precondition(
+        SceneMode.choose(hour: hour, alert: false, meeting: false, travel: false, developing: false)
+          == expected)
+    }
+    precondition(
+      SceneMode.choose(hour: 8, alert: true, meeting: true, travel: true, developing: true)
+        == .security)
+    precondition(
+      SceneMode.choose(hour: 8, alert: false, meeting: true, travel: true, developing: true)
+        == .meeting)
+    precondition(
+      SceneMode.choose(hour: 8, alert: false, meeting: false, travel: true, developing: true)
+        == .travel)
+    precondition(
+      SceneMode.choose(hour: 8, alert: false, meeting: false, travel: false, developing: true)
+        == .developer)
+    print("Context priorities, wake phrase, follow-ups, expiry and action previews passed.")
     let phone = PocketHealth(Data([27, 3, 73, 1, 1, 1, 1]))
     precondition(phone?.detail.contains("73%") == true && phone?.fresh == true)
     for invalid: [UInt8] in [[27, 3, 73], [27, 3, 130, 0, 0, 0, 1], [27, 3, 100, 0, 3, 1, 1]] {

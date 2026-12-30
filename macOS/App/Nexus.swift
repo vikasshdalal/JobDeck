@@ -4,6 +4,7 @@ import SwiftUI
 enum NexusPage: String, CaseIterable {
   case learning = "Local AI"
   case brief = "Briefing"
+  case studio = "Studio"
   case timeline = "Timeline"
   case health = "Mac health"
   case storage = "Storage"
@@ -18,6 +19,7 @@ enum NexusPage: String, CaseIterable {
   var symbol: String {
     switch self {
     case .learning: return "brain.head.profile"
+    case .studio: return "slider.horizontal.3"
     case .brief: return "sparkles"
     case .timeline: return "point.3.connected.trianglepath.dotted"
     case .health: return "waveform.path.ecg"
@@ -82,6 +84,7 @@ struct Nexus: View {
   @ObservedObject var pulse: Pulse
   @ObservedObject var monitor: SentinelMonitor
   @ObservedObject var hub: Communications
+  @Environment(\.accessibilityReduceMotion) var reducedMotion
   @State var app = ""
   @State var undo: ReviewUndo?
   @State var pending: ReviewTopic?
@@ -143,11 +146,14 @@ struct Nexus: View {
             VStack(alignment: .leading, spacing: 14) {
               page
             }.frame(maxWidth: .infinity, alignment: .leading).padding(1).id("pageTop")
-          }.id(model.panel).onChange(of: selected?.id) { _, id in
+          }.id(model.panel)
+            .transition(reducedMotion ? .opacity : .scale(scale:0.975,anchor:.topLeading).combined(with:.opacity))
+            .onChange(of: selected?.id) { _, id in
             if id != nil { proxy.scrollTo("pageTop", anchor: .top) }
           }
         }
-      }.padding(.horizontal, 26).padding(.top, 38).padding(.bottom, 16)
+      }.animation(reducedMotion ? nil:.easeOut(duration:0.24),value:model.panel)
+        .padding(.horizontal, 26).padding(.top, 38).padding(.bottom, 16)
     }
     .alert(
       "Record this review as complete?",
@@ -169,6 +175,7 @@ struct Nexus: View {
   @ViewBuilder var page: some View {
     switch model.panel {
     case .learning: LearningView(agent: model.learner, model: model)
+    case .studio: Studio(model: model, desk: model.desk)
     case .brief: briefing
     case .timeline: timeline
     case .health: health
@@ -186,7 +193,8 @@ struct Nexus: View {
   var briefing: some View {
     let h = Calendar.current.component(.hour, from: model.day.now)
     return Group {
-      Ask(model: model, voice: pulse.voice, agent: model.learner)
+      CommandStrip(model: model, day: model.day, pulse: pulse, monitor: monitor)
+      Ask(model: model, voice: pulse.voice, agent: model.learner, reply: model.reply)
       DayPanel(day: model.day)
       Panel("Daily briefing  /  " + Date().formatted(date: .long, time: .omitted)) {
         Text(h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening").font(
@@ -523,6 +531,7 @@ struct Nexus: View {
           "Optional external HEAD request. Timing covers this endpoint only. A failed probe can indicate an endpoint or network problem."
         ).foregroundStyle(steel)
       }
+      NetworkAtlas()
       Panel("App connections · TCP and UDP") {
         Text(
           "Latest sample · " + (pulse.book.flowDate?.formatted() ?? "waiting")

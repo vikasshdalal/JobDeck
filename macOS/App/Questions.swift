@@ -99,6 +99,13 @@ extension Dashboard {
       return LiveAnswer(Date().formatted(date: .complete, time: .shortened), "day")
     }
     if has("whatsapp", "whats app", "what s app", "quota", "bridge", "chats") {
+      for slot in 1...2 where has("account \(slot)", slot == 1 ? "account one" : "account two") {
+        let line = quotas[slot - 1]
+        let speech = communications.account[slot]?.today.map {
+          "Account \(slot) has \($0.remaining) of \($0.limit) AI attempts left today."
+        }
+        return LiveAnswer(line, "whatsapp", speak: speech ?? "No current quota.")
+      }
       return LiveAnswer(quotas.joined(separator: "\n"), "whatsapp", speak: spokenQuota)
     }
     if has("outlook", "gmail") && !has("apple mail") {
@@ -249,7 +256,56 @@ struct Ask: View {
   let model: Dashboard
   @ObservedObject var voice: VoiceInput
   @ObservedObject var agent: LocalAgent
-  @StateObject private var reply = VoiceReply()
+  @ObservedObject var reply: VoiceReply
+  @AppStorage("studio.personality") private var personality = Personality.professional
+  @AppStorage("studio.phrase") private var phrase = "Hello Orbit"
+  @State private var conversation = Conversation()
+  @State private var plan: VoicePlan?
+  @State private var saving = false
+  @State private var message = ""
+  @State private var armed = false
+  @State private var listening: Task<Void, Never>?
+  @State private var until = Date.distantPast
+  private func disarm() {
+    armed = false
+    listening?.cancel()
+    listening = nil
+    until = .distantPast
+    voice.stop()
+  }
+  private func listen() {
+    cancel()
+    input = ""
+    armed = true
+    listening = Task { @MainActor in
+      while armed && !Task.isCancelled && NSApp.isActive {
+        if !voice.active && !reply.talking && !agent.reasoning && plan == nil && !saving {
+          await voice.start(
+            update: { _ in },
+            submit: { text in
+              guard armed, NSApp.isActive else { return }
+              let wake = Conversation.wake(text, phrase: phrase)
+              guard let question = wake ?? (Date() < until ? text : nil) else { return }
+              until = .distantPast
+              if question.isEmpty {
+                until = Date().addingTimeInterval(12)
+              } else {
+                ask(question, spoken: true)
+              }
+            })
+          while voice.active && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(160)) }
+          guard armed && !Task.isCancelled else { return }
+          if !["Microphone off", "No sound detected", "No words recognized", "Using the last"]
+            .contains(where: { voice.status.hasPrefix($0) })
+          {
+            armed = false
+            return
+          }
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+      }
+    }
+  }
   @AppStorage("briefing.speakAnswers") private var speak = true
   @State private var showingVoice = false
   @State private var input = ""
@@ -259,6 +315,8 @@ struct Ask: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   private func cancel() {
     task?.cancel()
+    message = ""
+    plan = nil
     reply.stop()
     aloud = ""
     agent.clearQuestion()
@@ -266,10 +324,37 @@ struct Ask: View {
   private func ask(_ value: String, spoken: Bool = false, preview: Bool = false) {
     cancel()
     input = value
-    let question = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    let raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    if ["forget that", "forget context", "clear context"].contains(raw.lowercased()) && !preview {
+      conversation = Conversation()
+      message = "Conversation context cleared."
+      if spoken && speak { reply.say(message) }
+      return
+    }
+    let question = preview ? raw : conversation.resolve(raw)
     guard !question.isEmpty else { return }
+    if !preview
+      && ["hands free off", "stop listening", "disarm"].contains(
+        Conversation.words(question).joined(separator: " "))
+    {
+      disarm()
+      message = "Microphone off"
+      return
+    }
     if let destination = LocalDestination.resolve(question) {
-      if !preview { destination.visit(model) }
+      if !preview {
+        if armed { disarm() }
+        destination.visit(model)
+      }
+      return
+    }
+    if let review = VoicePlan.parse(question, jobs: model.active) {
+      guard !preview else { return }
+      if armed { disarm() }
+      plan = review
+      if spoken && speak {
+        reply.say(review.allowed ? "Review the action on screen." : "Check the request on screen.")
+      }
       return
     }
     task = Task { @MainActor in
@@ -280,7 +365,7 @@ struct Ask: View {
       guard !Task.isCancelled else { return }
       await agent.classify(question, model: model)
       guard !Task.isCancelled, !agent.result.isEmpty else { return }
-      aloud = agent.spokenResult
+      aloud = personality.style(agent.spokenResult)
       if spoken && speak && NSApp.isActive { reply.say(aloud) }
     }
   }
@@ -299,9 +384,11 @@ struct Ask: View {
           "Ask about your Mac, today or WhatsApp…",
           text: Binding(get: { input }, set: { ask($0, preview: true) })
         )
-        .textFieldStyle(.plain).font(.title3).focused($focus).disabled(voice.active)
+        .textFieldStyle(.plain).font(.title3).focused($focus).disabled(
+          voice.active || armed || saving
+        )
         .onSubmit { ask(input) }
-        if !input.isEmpty && !voice.active {
+        if !input.isEmpty && !voice.active && !armed && !saving {
           Button {
             cancel()
             input = ""
@@ -313,9 +400,11 @@ struct Ask: View {
         }
         Button("Ask") { ask(input) }.buttonStyle(ControlStyle(tint: ice)).disabled(
           input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || voice.active
-            || agent.reasoning)
+            || agent.reasoning || armed || saving)
         Button {
-          if voice.active {
+          if armed {
+            disarm()
+          } else if voice.active {
             voice.finish()
           } else {
             cancel()
@@ -327,23 +416,24 @@ struct Ask: View {
           }
         } label: {
           Label(
-            voice.recording ? "Stop" : voice.active ? "Cancel" : "Speak",
+            armed ? "Disarm" : voice.recording ? "Stop" : voice.active ? "Cancel" : "Speak",
             systemImage: voice.active ? "stop.fill" : "mic.fill")
-        }.buttonStyle(ControlStyle(tint: voice.active ? danger : ice))
+        }.buttonStyle(ControlStyle(tint: voice.active ? danger : ice)).disabled(saving)
       }
       HStack {
-        if voice.recording {
-          ProgressView(value: voice.level).tint(ice).frame(width: 62).accessibilityLabel(
-            "Input level")
+        if voice.recording || reply.talking {
+          ActivityWave(voice: voice, reply: reply)
         }
         Text(
-          voice.active || (!voice.status.isEmpty && input.isEmpty)
-            ? voice.status
-            : agent.reasoning
-              ? "Checking locally…"
-              : reply.talking
-                ? "Speaking answer…"
-                : "On this Mac  /  Pause to submit by voice · Return to run a command"
+          armed
+            ? (reply.talking ? "Speaking…" : until > Date() ? "Ask now…" : "Wake · " + phrase)
+            : voice.active || (!voice.status.isEmpty && input.isEmpty)
+              ? voice.status
+              : agent.reasoning
+                ? "Checking locally…"
+                : reply.talking
+                  ? "Speaking answer…"
+                  : "On this Mac  /  Pause to submit by voice · Return to run a command"
         )
         .font(.callout).foregroundStyle(voice.active ? ice : steel)
         Spacer()
@@ -351,14 +441,52 @@ struct Ask: View {
           showingVoice = true
         } label: {
           Label("Voice", systemImage: "slider.horizontal.3").fixedSize()
-        }.buttonStyle(ControlStyle(tint: ice)).disabled(voice.active || agent.reasoning)
+        }.buttonStyle(ControlStyle(tint: ice)).disabled(armed || voice.active || agent.reasoning)
           .help("Configure and preview the assistant voice")
           .popover(isPresented: $showingVoice) { AssistantVoiceSettings(reply: reply) }
         Toggle("Speak answers", isOn: $speak).toggleStyle(.switch).controlSize(.small).onChange(
           of: speak
         ) { if !speak { reply.stop() } }
       }
-      if !agent.result.isEmpty {
+      HStack {
+        Button(armed ? "Disarm hands-free" : "Hands-free") {
+          if armed { disarm() } else { listen() }
+        }.disabled(
+          saving
+            || (!armed && (voice.active || !(2...5).contains(Conversation.words(phrase).count))))
+        Text(armed ? "On-device microphone · leave Briefing to stop" : "Wake phrase · " + phrase)
+          .lineLimit(1).foregroundStyle(steel)
+        Spacer()
+        Button("Forget context") {
+          disarm()
+          ask("forget context")
+        }.disabled(saving)
+      }.buttonStyle(ControlStyle(tint: ice))
+      if !message.isEmpty { Text(message).foregroundStyle(ice) }
+      if let item = plan {
+        Text(item.summary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        HStack {
+          if item.allowed {
+            Button("Approve") {
+              guard !saving else { return }
+              saving = true
+              reply.stop()
+              Task { @MainActor in
+                do { message = try await item.approve(model) } catch {
+                  message = error.localizedDescription
+                }
+                saving = false
+                plan = nil
+                input = ""
+              }
+            }
+          }
+          Button("Cancel") {
+            cancel()
+            input = ""
+          }
+        }.buttonStyle(ControlStyle(tint: gold)).disabled(saving)
+      } else if !agent.result.isEmpty {
         VStack(alignment: .leading, spacing: 10) {
           HStack {
             Image(systemName: "scope").foregroundStyle(mintLight)
@@ -370,9 +498,9 @@ struct Ask: View {
             }
             Button(reply.talking ? "Stop audio" : "Read aloud") {
               if reply.talking { reply.stop() } else { reply.say(aloud) }
-            }.disabled(aloud.isEmpty)
+            }.disabled(aloud.isEmpty || (armed && !reply.talking))
           }.buttonStyle(ControlStyle(tint: ice))
-          Text(agent.result).textSelection(.enabled).font(
+          Text(personality.style(agent.result)).textSelection(.enabled).font(
             .system(size: 16, weight: .medium, design: .rounded)
           ).fixedSize(horizontal: false, vertical: true)
         }.padding(13).background(mintLight.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
@@ -380,7 +508,7 @@ struct Ask: View {
             Capsule().fill(mintLight).frame(width: 3).padding(.vertical, 8).shadow(
               color: mintLight, radius: 6)
           }
-      } else if !voice.active && !agent.reasoning {
+      } else if !voice.active && !agent.reasoning && !armed {
         HStack {
           ForEach(
             ["My day", "Memory", "WhatsApp quota", "Free time", "Open Mac health"], id: \.self
@@ -391,11 +519,16 @@ struct Ask: View {
       }
     }.padding(16).panel().onAppear { focus = true }.onDisappear {
       cancel()
-      voice.stop()
+      conversation = Conversation()
+      disarm()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+      if armed { disarm() }
     }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification))
     { _ in
       reply.stop()
+      if armed { disarm() }
       if voice.recording || (voice.active && !input.isEmpty) {
         voice.stop("Microphone off · Jobdeck lost focus")
       }

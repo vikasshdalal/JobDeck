@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 5.5 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 6.0 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -23,7 +23,17 @@ The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Appl
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
 
-## New in 5.5
+## New in 6.0
+
+Open **Studio** on Overview or press **⌘K → Studio**. [Choose a context](docs/Guide.md#studio-and-context), adjust the theme and enable the floating command island. Automatic mode follows your day, meetings, time zone, developer apps and security priorities.
+
+- **Displays** — A responsive 3D energy sphere, translucent panels, optional startup greeting, five visual themes, adaptive Orbit and separate boards for health, daily planning and security.
+- **[Voice](docs/Guide.md#voice-commands-and-follow-ups)** — Ask a follow-up, see a live waveform, choose a personality or enable a custom wake phrase for a session. Review proposed reminders and managed job actions before approval.
+- **[Connection globe](docs/Guide.md#offline-connection-globe)** — Count external connections and optionally map approximate regions using a local CSV index.
+
+![Studio with a fictional morning schedule and display preferences](docs/images/studio.png)
+
+## Also in this release
 
 - **Orbit full screen** — press **⇧⌘D**, then double-click the instrument or use **Full screen**. The controls fade while you watch. Move the pointer to bring them back.
 - **[Assistant voice](docs/Guide.md#assistant-voice)** — open **⌘K → Briefing → Voice** to preview installed English accents, choose a voice and adjust speed, pitch and volume. Spoken summaries use conversational wording and leave private lists on screen.

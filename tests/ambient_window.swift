@@ -63,6 +63,27 @@ import SwiftUI
       print(
         "Orbit entered and exited native full screen, restored dimensions and left the focused dashboard alone."
       )
+      d.desk.setup(d) {}
+      d.desk.showIsland(true)
+      guard let island = d.desk.island, island.isVisible else { fatalError("Missing island") }
+      let originalHeight = island.frame.height
+      d.desk.expanded = true
+      d.desk.resize()
+      precondition(island.frame.height > originalHeight)
+      d.desk.showIsland(false)
+      precondition(!island.isVisible)
+      for screen in d.desk.screens {
+        let id = DisplayDesk.key(screen)
+        for type in [DisplayDesk.Assignment.system,.day,.security] {
+          d.desk.assign(screen,type)
+          try? await Task.sleep(for:.milliseconds(160))
+          guard let board=d.desk.boards[id] else { fatalError("Board missing") }
+          precondition(board.isVisible && board.frame == screen.visibleFrame)
+          d.desk.remove(id)
+          precondition(!board.isVisible)
+        }
+      }
+      print("Island and three board types passed on \(d.desk.screens.count) displays.")
       app.terminate(nil)
     }
     app.run()

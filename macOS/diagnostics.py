@@ -259,10 +259,12 @@ def inventory(home):
 def diagnostics(request):
     home = Path.home()
     task = request.get("task")
-    if task == "flows":
+    if task in ("flows", "atlas"):
         code, raw = run("/usr/sbin/lsof", "-nP", "-iTCP", "-iUDP", "-FpcPn")
         if code != 0:
             raise ValueError("Network snapshot unavailable")
+        if task == "atlas":
+            return atlas(raw, home / ".local/share/mac-job-dashboard/regions.sqlite")
         return flows(raw)
     if task == "cloud":
         return cloud_inventory(home)
@@ -410,3 +412,49 @@ def grants(bundle):
                 scope + " grants · protected by macOS. Review in Privacy & Security."
             )
     return result
+
+
+def atlas(raw, index):
+    """Return aggregate counts only. Never save or emit peer addresses."""
+    import ipaddress
+    import sqlite3
+    from collections import Counter
+
+    peers = Counter()
+    for line in raw.splitlines():
+        if not line.startswith("n") or "->" not in line:
+            continue
+        host, _, port = line.rsplit("->", 1)[1].rpartition(":")
+        try:
+            ip = ipaddress.ip_address(host.strip("[]").split("%")[0])
+        except ValueError:
+            continue
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if port.isdigit() and ip.is_global and not ip.is_multicast:
+            peers[ip] += 1
+    total = sum(peers.values())
+    regions = Counter()
+    if not index.is_file() or index.is_symlink():
+        return [f"{total} external · no offline index · all unmapped"]
+    db = sqlite3.connect(index.as_uri() + "?mode=ro&immutable=1", uri=True)
+    try:
+        db.execute("PRAGMA trusted_schema=OFF")
+        bits = sorted((b for b, in db.execute("SELECT DISTINCT bits FROM regions")), reverse=True)
+        for ip, count in peers.items():
+            for prefix in bits:
+                if not 0 <= prefix <= ip.max_prefixlen:
+                    continue
+                network = ipaddress.ip_network((ip, prefix), strict=False)
+                row = db.execute(
+                    "SELECT lat,lon FROM regions WHERE network=? AND bits=?",
+                    (network.network_address.packed, prefix),
+                ).fetchone()
+                if row:
+                    regions[row] += count
+                    break
+    finally:
+        db.close()
+    unknown = total - sum(regions.values())
+    return [f"{total} external · {len(regions)} regions · {unknown} unmapped"] + [
+        f"{lat},{lon},{count}" for (lat, lon), count in regions.most_common()
+    ]

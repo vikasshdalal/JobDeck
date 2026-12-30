@@ -72,6 +72,58 @@ WhatsApp summaries refresh while Jobdeck is running, approximately every
 30 seconds in the foreground. ⌘R on Overview refreshes the jobs, WhatsApp
 and active Sentinel monitoring. Unavailable counts display a dash.
 
+## Studio and context
+
+Open **Studio** from Overview or **⌘K → Studio**. The command strip follows the selected context in Briefing, the island and adaptive Ambient. Choose a mode to pin it. Return to **Automatic** to follow local signals.
+
+| Mode | What triggers it in Automatic | What the strip shows |
+| --- | --- | --- |
+| Security | Current, active Sentinel scan with priorities | Priorities, reviews, scan status and job issues |
+| Meeting | An appointment in progress or starting within ten minutes | Current and pending meetings, next start and network speed |
+| Travel | The Mac time zone differs from the home zone stored at first launch | Power, traffic and next appointment |
+| Developer | A running, unhidden Xcode, VS Code, Terminal or iTerm2 | CPU, memory, thermal reading and free disk |
+| Morning | 05:00 to 08:59 | Next appointment, starts left, due reminders and unread count |
+| Work | 09:00 to 16:59 | Next start, running jobs, issues and reminders |
+| Evening | 17:00 to 21:59 | Reminders, unread count, job issues and free space |
+| Night | 22:00 to 04:59 | Thermal state, disk capacity and job status |
+
+The first matching row wins. A mode changes what appears on screen. It never changes a schedule, a reply setting or a security control. Use **Use current zone** to reset the home zone. Travel needs no location permission. Missing data is marked with a dash.
+
+- **Visuals** — Choose Orbital, Cyberpunk, Deep Space, Minimalist or Tactical. The palette changes panel highlights, the projected energy sphere and the Orbit instrument. The sphere responds to listening, processing, replies, resource pressure and Sentinel priorities. Reduce Motion and Reduce Transparency in macOS adjust the effects.
+- **Command island** — Enable the floating panel in Studio. Click the CPU and memory strip at the top of the primary display for two context readings and shortcuts. The × button turns it off. The island can appear over other apps and full-screen spaces.
+- **Dedicated displays** — Assign System health, Daily intelligence or Security to a connected monitor. Choose Off or Close display to dismiss a board. Assignments end on quit or disconnection. Displays show aggregate information. Hide the island and close boards before sharing sensitive screens.
+- **Startup** — The short launch overlay shows available resource readings and job, Sentinel and account counts. Missing readings can still be loading when it fades. Turn it off or enable an optional greeting in Studio. The greeting is independent of Speak answers.
+
+### Offline connection globe
+
+Open **⌘K → Network → Capture snapshot**. The snapshot counts visible external socket entries. Drag the globe to rotate it or choose a region. The separate globe in Orbit is illustrative.
+
+To display approximate regions, supply a licensed offline IPv4 or IPv6 City Blocks CSV with the columns `network`, `latitude` and `longitude`. In the extracted source folder run the following, substituting your paths. You can pass one file or both in the same import.
+
+```sh
+bash scripts/python.sh macOS/import_atlas.py "/path/to/Blocks-IPv4.csv" "/path/to/Blocks-IPv6.csv"
+```
+
+The importer replaces the previous local index at `~/.local/share/mac-job-dashboard/regions.sqlite` after validating the input. Keep the data files outside the repository. Reopen Network and capture again. Remove the index to disable mapping. The app uses the longest matching prefix and rounds coordinates to five degrees. Unknown endpoints stay unmapped. Locations can represent a network gateway, proxy or hosting provider. No IP address is sent to a lookup service or saved in the index by capturing a snapshot.
+
+### Voice commands and follow-ups
+
+Choose **Professional**, **Friendly**, **Witty** or **Executive** in Studio for local response phrasing. Voice selection, speed and pitch remain in Briefing. The waveform shows microphone level during capture and word timing during playback. Click it to submit or stop.
+
+**Hands-free** is off at launch. Configure a two-to-five-word wake phrase in Studio, then enable Hands-free in Briefing. Say “Hello Orbit, how much memory do I have?” or say the phrase alone and follow with a question within twelve seconds. The app runs short on-device recognition sessions while armed. Pauses between sessions can miss speech. Disarm, switch away from Briefing or leave the app to stop. A wake phrase is not identity verification.
+
+The last supported topic stays in memory for five minutes after a submitted question. Try “How much is left?” after asking about memory or “And account two?” after WhatsApp quota. Say “Forget context” or leave Briefing to clear it. This context stores only the topic. Repeat requests can retrieve fresh readings, never repeat a write.
+
+| Request | Expected behavior |
+| --- | --- |
+| Open Mac health | Navigate immediately on submission. Calendar, Mail and Reminders also have direct navigation. |
+| Open Safari | Review the app before launch. Other supported names include Notes, Calculator, Finder, Music, Xcode, Messages, Maps, Terminal and System Settings. |
+| Remind me to stretch in 15 minutes | Review the title and due time. Approve to save in the default Reminders list. You can also say “tomorrow at 9 AM”. |
+| Schedule job Report daily at 9 AM | Approve to open the job editor with a name and time. Enter the command yourself and confirm the schedule before saving. |
+| Run job Report | Review a unique, controllable managed job. Pause job and Resume job also require explicit approval. Run may enable a schedule. |
+
+Typing a partial request never authorizes a change. Review the action on screen, especially the name, time and command. Cancel to discard. Jobdeck never treats speech as shell code. These controls do not send WhatsApp messages.
+
 ## Mac resources and Orbit
 
 ![Orbit display in the sample environment](images/orbit.png)
@@ -99,7 +151,7 @@ and progress through the local day. Graphs show up to 60 recent samples.
 Processor, memory and free space use fixed percentage scales. Network and
 temperature graphs scale to their recent peaks. A dash means no reading.
 
-**Operations** shows running jobs, live WhatsApp accounts and their
+In the Orbit sliders menu, turn off **Adaptive** for the original layouts. **Operations** shows running jobs, live WhatsApp accounts and their
 combined remaining attempts, Sentinel checks and local training examples.
 **Today** switches the lower strip to appointments, the next start,
 unread Apple Mail and due reminders. If connected, timed events can
@@ -145,8 +197,8 @@ or low storage. Amber signals other job, bridge or monitoring issues.
   failed in the last 24 hours?” or “WhatsApp quota”. Memory usage and
   remaining capacity are estimates from macOS VM page statistics.
   Explicit commands like “Open Mac health”, “Show Storage” and “Open Calendar”
-  navigate to a Jobdeck panel or the corresponding local app. Only exact
-  navigation commands run, on submit or completed voice input.
+  navigate to a Jobdeck panel or the corresponding local app. These navigation commands run on submit or completed voice input.
+  Other supported actions have a separate review step.
 - Click **Speak** and wait for the input name and level meter, then ask
   your question. A short pause or **Stop** submits the transcript once.
   **Speak answers** controls automatic read-aloud for spoken questions.
@@ -160,8 +212,8 @@ or low storage. Amber signals other job, bridge or monitoring issues.
   Audio is never saved by Jobdeck.
 - **Today** on Overview opens Briefing. Connect Calendar, Mail or Reminders
   individually and approve the corresponding macOS prompt. Calendar and
-  Reminders use EventKit full read access because macOS has no read-only
-  grant for these records. Jobdeck makes no edits. Apple Mail requires
+  Reminders use EventKit full access. Calendar is read only. Jobdeck saves
+  new reminders only after you approve the specific request. Apple Mail requires
   Automation access and must be running. Jobdeck asks only for the combined
   inbox unread count. Other email apps are outside this count.
   Use the menu on a card to disconnect it. To revoke the underlying grant,

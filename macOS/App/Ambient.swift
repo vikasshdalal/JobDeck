@@ -129,6 +129,9 @@ struct Ambient: View {
   @ObservedObject var hub: Communications
   @ObservedObject var agent: LocalAgent
   @ObservedObject var day: DayCenter
+  @AppStorage("studio.theme") var theme = OrbitTheme.orbital
+  @AppStorage("studio.mode") var mode = SceneMode.auto
+  @AppStorage("studio.adaptive") var adaptive = true
   @AppStorage("orbit.day") var showDay = false
   @Environment(\.accessibilityReduceMotion) private var reduced
   @AppStorage("orbit.private") var privateMode = false
@@ -152,7 +155,14 @@ struct Ambient: View {
   @State private var held = false
   @State private var changed = Date()
   private var snapshot: OrbitData {
-    var data = model.orbitSnapshot(privateMode: privateMode, today: showDay)
+    let scene = privateMode || !adaptive ? SceneMode.auto : model.sceneMode(mode)
+    let useDay = adaptive ? [.morning,.meeting,.evening].contains(scene) : showDay
+    var data = model.orbitSnapshot(privateMode: privateMode, today: useDay)
+    data.theme = theme
+    if adaptive && !privateMode {
+      data.scene = scene.rawValue.uppercased()
+      data.summary = model.metrics(scene).map { ($0.0.uppercased(),$0.1) }
+    }
     data.index = data.signals.firstIndex(where: { $0.id == selection }) ?? 0
     return data
   }
@@ -219,8 +229,13 @@ struct Ambient: View {
         let compact = geometry.size.width < 860
         HStack(spacing: compact ? 8 : 14) {
           Toggle("Private", isOn: $privateMode).help("Show only local device readings and insights")
-          Toggle("Today", isOn: $showDay).disabled(privateMode).help(
-            "Show the day strip and calendar insights")
+          Menu {
+            Picker("Theme",selection:$theme) {
+              ForEach(OrbitTheme.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+            }
+            Toggle("Adaptive",isOn:$adaptive)
+            Toggle("Today",isOn:$showDay).disabled(privateMode || adaptive)
+          } label: { Image(systemName:"slider.horizontal.3") }.fixedSize().help("Theme and layout")
           Toggle("Motion", isOn: Binding(get: { motion }, set: { still = !$0 })).disabled(reduced)
           Spacer(minLength: 2)
           HStack(spacing: 10) {

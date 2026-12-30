@@ -171,6 +171,8 @@ struct Editor: Identifiable {
   let id = UUID()
   var job: Job?
   var duplicate = false
+  var draftName: String?
+  var draftTime: Date?
 }
 
 @MainActor
@@ -178,6 +180,8 @@ final class Dashboard: ObservableObject {
   let providers = ProviderChecks()
   let learner = LocalAgent()
   let pulse = Pulse()
+  let desk = DisplayDesk()
+  let reply = VoiceReply()
   let day = DayCenter()
   @Published var panel = NexusPage.brief
   func open(_ target: NexusPage) {

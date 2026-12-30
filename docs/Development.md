@@ -46,7 +46,7 @@ xcodebuild -project Companion/JobdeckPocket.xcodeproj -target JobdeckPocket -sdk
 
 To test Orbit in a graphical session, run the following separately. It opens
 two temporary windows, focuses the second, requests full screen on Orbit
-and checks that exiting restores the original size. Avoid changing focus
+and checks that exiting restores the original size. It expands the island and briefly places all three board types on each connected screen. Avoid changing focus
 during this test.
 
     work="$(mktemp -d)"

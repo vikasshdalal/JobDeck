@@ -15,12 +15,7 @@ extension View {
     font(.system(size: size, weight: .semibold, design: .monospaced)).tracking(1.4)
   }
   func panel(_ radius: CGFloat = 14) -> some View {
-    background(
-      LinearGradient(
-        colors: [deck, deck.opacity(0.56)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    )
-    .clipShape(RoundedRectangle(cornerRadius: radius))
-    .overlay(RoundedRectangle(cornerRadius: radius).stroke(stroke))
+    modifier(GlassPanel(radius: radius))
   }
 }
 

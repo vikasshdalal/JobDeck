@@ -11,3 +11,6 @@ xcrun swiftc -swift-version 5 -D JOBDECK_TEST -parse-as-library macOS/App/*.swif
 say -v Samantha -o "$work/test.aiff" 'How much memory do I have?'
 afconvert -f WAVE -d LEI16@48000 -c 1 "$work/test.aiff" "$work/test.wav"
 "$work/test" "$work/test.wav" memory have
+say -v Samantha -o "$work/test.aiff" 'Hello Orbit, how much memory do I have?'
+afconvert -f WAVE -d LEI16@48000 -c 1 "$work/test.aiff" "$work/test.wav"
+"$work/test" "$work/test.wav" memory have wake

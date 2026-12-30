@@ -98,6 +98,13 @@ struct SpeechProfile: Codable, Equatable {
   private let defaults: UserDefaults
   private var current: AVSpeechUtterance?
   @Published private(set) var talking = false
+  @Published private(set) var beat = 0.0
+  nonisolated func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,willSpeakRangeOfSpeechString range:NSRange,utterance:AVSpeechUtterance) {
+    Task { @MainActor in
+      guard current === utterance else {return}
+      beat = min(1,0.18+Double(range.length)*0.12)
+    }
+  }
   @Published private(set) var voices: [ReplyVoice] = []
   @Published var profile: SpeechProfile {
     didSet {

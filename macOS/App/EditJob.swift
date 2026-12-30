@@ -21,15 +21,15 @@ struct EditJob: View {
     self.editor = editor
     let j = editor.job
     let schedule = j?.scheduleData
-    _name = State(initialValue: (j?.name ?? "") + (editor.duplicate ? " copy" : ""))
+    _name = State(initialValue: (j?.name ?? editor.draftName ?? "") + (editor.duplicate ? " copy" : ""))
     _command = State(initialValue: j?.command ?? "")
     _cwd = State(initialValue: j?.cwd ?? FileManager.default.homeDirectoryForCurrentUser.path)
-    _kind = State(initialValue: j?.kind ?? (model.page == .cron ? "cron" : "launchd"))
-    _type = State(initialValue: j?.kind == "cron" ? "interval" : schedule?.type ?? "interval")
+    _kind = State(initialValue: j?.kind ?? (editor.draftName != nil ? "launchd" : model.page == .cron ? "cron" : "launchd"))
+    _type = State(initialValue: editor.draftTime != nil ? "daily" : j?.kind == "cron" ? "interval" : schedule?.type ?? "interval")
     _interval = State(initialValue: String(schedule?.seconds ?? 3600))
     let parts = schedule?.time?.split(separator: ":").compactMap { Int($0) } ?? [9, 0]
     _time = State(
-      initialValue: Calendar.current.date(
+      initialValue: editor.draftTime ?? Calendar.current.date(
         bySettingHour: parts.first ?? 9, minute: parts.last ?? 0, second: 0, of: .now) ?? .now)
     _day = State(initialValue: (schedule?.weekday ?? 1) % 7)
     _cron = State(initialValue: schedule?.expression ?? "0 9 * * 1-5")

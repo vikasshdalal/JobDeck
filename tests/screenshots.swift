@@ -49,11 +49,11 @@
         cpu: 17, memory: 48, free: 245e9, total: 512e9, swap: 0, down: 3.2e6, up: 421e3,
         temperature: 43, thermal: "Nominal")
       for (name, area) in [
-        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("sentinel", .security),
+        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("sentinel", .security),
         ("whatsapp", .whatsapp),
       ] {
         model.area = area
-        model.panel = .brief
+        model.panel = name == "studio" ? .studio : .brief
         let view = NSHostingView(
           rootView: Workspace(model: model).frame(width: 1280, height: 900).preferredColorScheme(
             .dark

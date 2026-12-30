@@ -85,7 +85,13 @@ struct OrbitSignal: Equatable, Identifiable {
   }
 }
 
+enum OrbitTheme:String,CaseIterable {
+  case orbital = "Orbital", cyberpunk = "Cyberpunk", deep = "Deep Space"
+  case minimal = "Minimalist", tactical = "Tactical"
+}
+
 struct OrbitData {
+  var theme = OrbitTheme.orbital
   var reading = Readout()
   var trace = [Readout]()
   var summary: [(String, String)] = []

@@ -7,7 +7,8 @@ import SwiftUI
 struct JobdeckApp: App {
   @StateObject private var model = Dashboard()
   @Environment(\.openWindow) var openWindow
-  @State private var boot = true
+  @State private var boot = UserDefaults.standard.object(forKey:"studio.boot") as? Bool ?? true
+  @State private var greeted = false
   var body: some Scene {
     Window("Jobdeck", id: "dashboard") {
       Workspace(model: model)
@@ -38,19 +39,30 @@ struct JobdeckApp: App {
           model.pulse.start(model)
           model.day.start()
           let open = openWindow
+          model.desk.setup(model) {
+            open(id:"dashboard")
+            NSApp.activate(ignoringOtherApps:true)
+          }
           model.pulse.widget.setup(model) { id in
             open(id: id)
             NSApp.activate(ignoringOtherApps: true)
           }
           Task {
-            try? await Task.sleep(for: .milliseconds(1350))
-            withAnimation(.easeOut(duration: 0.24)) { boot = false }
+            try? await Task.sleep(for: .milliseconds(2100))
+            withAnimation(.easeOut(duration: 0.36)) { boot = false }
+            if !greeted {
+              greeted = true
+              if UserDefaults.standard.bool(forKey:"studio.greet"),NSApp.isActive,!model.pulse.voice.active,!model.reply.talking {
+                model.reply.say((Personality(rawValue:UserDefaults.standard.string(forKey:"studio.personality") ?? "") ?? .professional).greeting)
+              }
+            }
           }
           while !Task.isCancelled {
             await model.refresh()
             try? await Task.sleep(for: .seconds(NSApp.isActive ? 6 : 30))
           }
         }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)) { _ in model.desk.layout() }
         .onReceive(
           NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
         ) { _ in
@@ -337,6 +349,9 @@ struct Workspace: View {
     HStack(spacing: 14) {
       Text(model.page.rawValue).font(.system(size: 30, weight: .semibold)).tracking(-0.8)
       Spacer()
+      Button { model.open(.studio) } label: {
+        Label("Studio",systemImage:"slider.horizontal.3")
+      }.buttonStyle(.plain).help("Studio · Context, island, displays and voice").accessibilityLabel("Studio")
       Button {
         model.open(.brief)
       } label: {

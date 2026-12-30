@@ -56,13 +56,13 @@ def build(tmp):
                         CFBundleTypeRole="Viewer",
                     )
                 ],
-                CFBundleVersion="14",
-                CFBundleShortVersionString="5.5",
+                CFBundleVersion="15",
+                CFBundleShortVersionString="6.0",
                 NSCalendarsFullAccessUsageDescription="Count today’s appointments and check free time locally. Jobdeck does not edit your calendar.",
-                NSRemindersFullAccessUsageDescription="Count incomplete reminders due through today on this Mac. Jobdeck does not edit reminders.",
+                NSRemindersFullAccessUsageDescription="Count due reminders and save reminders you explicitly approve.",
                 NSAppleEventsUsageDescription="Read the Apple Mail inbox unread count locally. Jobdeck does not request message bodies or send mail.",
                 CFBundlePackageType="APPL",
-                NSMicrophoneUsageDescription="Listen while you ask Jobdeck a question.",
+                NSMicrophoneUsageDescription="Listen locally for your question or wake phrase while you enable hands-free Briefing.",
                 NSSpeechRecognitionUsageDescription="Transcribe your question on this Mac.",
                 NSLocalNetworkUsageDescription="Connect to your paired Jobdeck companion over Wi-Fi.",
                 NSBonjourServices=["_jobdeck5._tcp"],
@@ -85,8 +85,8 @@ def build(tmp):
                 CFBundleDisplayName="Jobdeck Orbit",
                 CFBundleName="Jobdeck Orbit",
                 CFBundlePackageType="BNDL",
-                CFBundleShortVersionString="5.5",
-                CFBundleVersion="14",
+                CFBundleShortVersionString="6.0",
+                CFBundleVersion="15",
                 NSPrincipalClass="JobdeckOrbitSaver",
                 LSMinimumSystemVersion="14.0",
             )
@@ -243,7 +243,7 @@ def build(tmp):
     )
     (image / "Applications").symlink_to("/Applications", target_is_directory=True)
     (image / "Read Me.txt").write_text(
-        "Jobdeck 5.5 for Apple silicon • macOS 14+\n\n"
+        "Jobdeck 6.0 for Apple silicon • macOS 14+\n\n"
         "Drag Jobdeck to Applications, then open it there. Keep the app in that location "
         "so cron jobs can use its built-in runner. The job manager includes Python. Optional WhatsApp services require separate setup with scripts/whatsapp.py. See the Jobdeck README.\n\n"
         "Optional screen saver · open Jobdeck Orbit.saver and select it in Wallpaper settings.\n\n"

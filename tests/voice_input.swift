@@ -118,6 +118,10 @@ import Speech
       try await local.finish()
       for _ in 0..<100 where !done { try await Task.sleep(for: .milliseconds(20)) }
       print("Run", index, done, transcript)
+      if CommandLine.arguments.last == "wake" {
+        let question = Conversation.wake(transcript, phrase: "Hello Orbit")
+        precondition(question?.lowercased().contains("memory") == true)
+      }
       precondition(
         done && submissions.count == index && submissions.last == transcript
           && transcript.lowercased().contains(CommandLine.arguments[2])

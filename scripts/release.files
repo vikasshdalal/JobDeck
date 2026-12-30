@@ -75,13 +75,16 @@ docs/images/briefing.png
 docs/images/orbit.png
 docs/images/overview.png
 docs/images/sentinel.png
+docs/images/studio.png
 docs/images/voice.png
 docs/images/whatsapp.png
 job_manager.py
 macOS/App/Ambient.swift
 macOS/App/Assistant.swift
 macOS/App/AssistantVoice.swift
+macOS/App/CommandCenter.swift
 macOS/App/Comparison.swift
+macOS/App/Conversation.swift
 macOS/App/DayPanel.swift
 macOS/App/Display.swift
 macOS/App/EditJob.swift
@@ -95,6 +98,7 @@ macOS/App/LocalChannel.swift
 macOS/App/LocalForms.swift
 macOS/App/Model.swift
 macOS/App/Monitoring.swift
+macOS/App/NetworkAtlas.swift
 macOS/App/Nexus.swift
 macOS/App/Orbit.swift
 macOS/App/OrbitBrain.swift
@@ -108,6 +112,7 @@ macOS/App/Readout.swift
 macOS/App/Sentinel.swift
 macOS/App/SentinelMonitor.swift
 macOS/App/SentinelReviews.swift
+macOS/App/Studio.swift
 macOS/App/Telemetry.swift
 macOS/App/Today.swift
 macOS/App/Voice.swift
@@ -126,6 +131,7 @@ macOS/diagnostics.py
 macOS/engine.c
 macOS/forms.py
 macOS/icon.swift
+macOS/import_atlas.py
 macOS/install_local.py
 macOS/learner.py
 macOS/sentinel.py
@@ -143,6 +149,7 @@ tests/orbit_preview.m
 tests/phone_transport.swift
 tests/screenshots.swift
 tests/sentinel_history.swift
+tests/test_atlas.py
 tests/test_communication.py
 tests/test_desktop.py
 tests/test_developer_mirror.py

@@ -34,15 +34,15 @@ If you already have a standalone arm64 CPython 3.11 with built-in extension modu
 
 1. Check the **Overview** totals and press **⌘R**. A blank account panel or dash is expected for sources you have yet to configure.
 2. Press **⌘N**. For a harmless first job, choose launchd, name it “Clock check”, set the command to `/bin/date`, select your home folder and choose a daily time. Save, choose **Run now** and open its output log. Archive the job once finished. Jobs run with your user permissions.
-3. In **⌘K → Briefing**, type “How much memory do I have?” and press Return. Click **Speak** only if you want microphone access. Enable **Speak answers** to hear the reply. For a silent typed response use **Read aloud** when needed.
-4. Click the lightning bolt to choose the menu bar readout. Open Orbit with **⇧⌘D**, choose **Private** for a shared screen or select **Screen saver**. Select the installed saver in System Settings and set the lock delay separately.
+3. In **⌘K → Briefing**, type “How much memory do I have?” and press Return. Use **Speak** for one question or start **Hands-free** for a local listening session. Both require microphone access. Enable **Speak answers** to hear the reply. For a silent typed response use **Read aloud** when needed.
+4. Open [Studio](Guide.md#studio-and-context) for display assignments, themes, the island and voice preferences. Click the lightning bolt to choose the menu bar readout. Open Orbit with **⇧⌘D**, choose **Private** for a shared screen or select **Screen saver**. Select the installed saver in System Settings and set the lock delay separately.
 5. Check **Sentinel → Assessment**. Follow the specific steps shown for findings. Use **Reviews** for password and provider checks and **Monitoring** for reminders. Optional login is in the gear menu.
 
 ## Optional permissions and connections
 
 | Feature | Enable it | Scope |
 | --- | --- | --- |
-| Day summary | Briefing → connect each source individually | Calendar and Reminders require EventKit full access. Mail needs Automation permission and the Apple Mail app running. Jobdeck reads counts and timing. |
+| Day summary | Briefing → connect each source individually | Calendar and Reminders require EventKit full access. Mail needs Automation permission and the Apple Mail app running. Jobdeck reads counts and timing. A separately approved reminder goes to your default list. |
 | Voice | Briefing → Speak | Select an input, grant Microphone and, if requested, Speech Recognition. On-device US English support depends on installed speech assets. |
 | Monitoring | Sentinel → Monitoring | Allow notifications for new issues and reminders. Review protected settings manually if the app reports Unknown. |
 | Identity | Nexus → Identity | Optional breach checks need your email and a Have I Been Pwned subscription key. Start a session only if you want to send both to the provider. Review passwords directly in Passwords. |

@@ -72,6 +72,43 @@ WhatsApp summaries refresh while Jobdeck is running, approximately every
 30 seconds in the foreground. ⌘R on Overview refreshes the jobs, WhatsApp
 and active Sentinel monitoring. Unavailable counts display a dash.
 
+## Personal intelligence
+
+Open **⌘K → Intelligence**. Connect Calendar, Reminders and Apple Mail individually in Briefing. All are optional. The daily cards refresh in the running Mac app. A missing feed is unavailable, and an observation count only covers what Jobdeck actually saw.
+
+![Intelligence with a fictional day and focus suggestion](images/intelligence.png)
+
+### Day, preparation and travel
+
+- **Morning and evening (D1, D6)** — Select either briefing or choose Read aloud. Morning includes weather when enabled, appointments, unread counts, due tasks and warnings observed since 22:00 the previous evening through the morning start. Evening includes ended appointments, completed reminders, remaining work and tomorrow’s counts. Future job coverage is limited to the next known daily or weekly managed run.
+- **Meeting preparation (D2)** — The next meeting card shows timing and concurrent starts. Turn on title matching for local context from Library. Related excerpts appear on this Mac. With alerts enabled, the app checks every 20 seconds for an appointment starting within five minutes. Calendar refresh, sleep and notification settings affect timing.
+- **Commute (D3)** — Select an arrival time or Next meeting. Enter distance and average speed, then choose a buffer. The offline estimate rounds travel time up to the next minute. Alternatively enter two places and explicitly request a one-time driving estimate from Apple Maps. It uses the first match. The departure is based on the chosen time and does not follow later calendar changes. Clear the trip after use.
+- **Focus (D7)** — Recommendations use gaps of at least 25 minutes between busy appointments. Workload can increase the target to 45 minutes. Several recent Jobdeck alerts or warnings shorten it and add a ten-minute settling period. Jobdeck does not read notifications from other apps or change macOS Focus.
+- **Alerts (A10, X4)** — Turn on notifications for meeting preparation, departure, briefings, low storage, unusual resource peaks, schedule overlaps and recurring failures. Jobdeck limits repeated risk reminders to once per four hours per running session. Morning starts at 08:00 or the observed median first-active hour, limited to 05:00–11:00. Evening starts at 18:00. Automatic spoken morning summaries require a separate switch, an active Jobdeck window and no ongoing appointment. Shared spaces can hear them.
+- **Weather** — Enter decimal latitude and longitude separated by a comma, then enable weather. Jobdeck remembers a rounded pair and retrieves current conditions about hourly from [Open-Meteo](https://open-meteo.com/). Disconnect to remove it. Network calls are optional. Check provider terms before deploying an integration commercially.
+
+Try “Morning briefing”, “Meeting prep”, “When should I leave?”, “Focus plan”, “Personal alerts” or “Evening debrief” in Briefing.
+
+### Session library and commitments
+
+**Library (A15)** accepts pasted notes or selected files and folders. Ask “Which invoice mentions the renewal deadline?” The search ranks matching terms, related words and filenames and shows source excerpts. Reveal opens the file location. This is local text retrieval. It does not generate an answer from the web.
+
+Only choose folders whose contents you want to review. Use UTF-8 TXT or Markdown, RTF or text PDFs. A file import examines up to 1,500 entries, keeps up to 150 items and reads up to 40,000 characters per file or 2 million characters per batch. PDFs use up to 40 pages. Hidden directory entries, symlinks, unreadable files and files over 6 MB are skipped.
+
+**Mail and commitments (D4, D5)** use only material you bring into the session. In Apple Mail, highlight messages, switch to Jobdeck, click Import selected Mail and confirm. A separate Automation permission may appear. Up to 20 selected subjects and excerpts of up to 4,000 characters each are returned to Jobdeck. This import does not run during routine inbox counts. You can paste a note instead. English language cues flag possible requests, deadlines and promises. A flagged message may already be resolved. Review or dismiss it. Edit the reminder and its due time, then approve to save it to your default list.
+
+Clear library removes imported sources and suggestions. They also expire eight hours after the last import or when you quit. Approved reminders are independent and can sync through the account that owns the list.
+
+### Screen help and activity history
+
+**Screen (A16)** reads just one window. Click Capture and switch to the target app within five seconds. Return to Jobdeck to see text recognized by Vision. macOS may require Screen & System Audio Recording permission. Avoid private windows. You can paste an error instead. Review or redact the text before choosing Explain with local Qwen. The optional worker receives at most 2,400 characters. It has no action tools. Clear or leave the pane to discard its visible results. Treat model advice as unverified.
+
+**Routine (D8, X1)** starts off. Enable it to sample the active app approximately once a minute during recent keyboard or pointer activity. The local timeline records app names, time ranges and whether they overlap a timed appointment. It does not record typed text, URLs, window titles or screen contents. Search today, yesterday, the previous calendar week or month, or all retained samples. Review the most-used app, frequent app switches, recurring time blocks and meeting patterns. These are observed habits, not proof of preference or attendance. Pause to stop new collection. Erase history stops collection and removes the journal. Samples older than 62 days are pruned while running and at startup.
+
+### Model comparison
+
+**Models (A17)** requires the [local Qwen runtime](Setup.md#local-ai). Run five fictional prompts and expand each result to inspect both answers. The ChatGPT answers are fixed examples supplied with this release. No request is made to ChatGPT. Both answers face the same checks for expected facts, explanation cues, omission of a fictional marker and concise wording. These small deterministic checks can miss mistakes. Review the text before drawing conclusions. Reset scores clears the last counts. The test never changes providers, trains on personal text or sends WhatsApp messages.
+
 ## Studio and context
 
 Open **Studio** from Overview or **⌘K → Studio**. The command strip follows the selected context in Briefing, the island and adaptive Ambient. Choose a mode to pin it. Return to **Automatic** to follow local signals.
@@ -214,8 +251,8 @@ or low storage. Amber signals other job, bridge or monitoring issues.
   individually and approve the corresponding macOS prompt. Calendar and
   Reminders use EventKit full access. Calendar is read only. Jobdeck saves
   new reminders only after you approve the specific request. Apple Mail requires
-  Automation access and must be running. Jobdeck asks only for the combined
-  inbox unread count. Other email apps are outside this count.
+  Automation access and must be running. Automatic updates ask only for the combined
+  inbox unread count. Importing selected messages is a separate manual action. Other email apps are outside this count.
   Use the menu on a card to disconnect it. To revoke the underlying grant,
   use System Settings → Privacy & Security.
 - Today counts timed events overlapping the local day, including past
@@ -228,7 +265,7 @@ or low storage. Amber signals other job, bridge or monitoring issues.
 - Connected counts also appear in the Mac resources popover. Enable **Today**
   in Orbit to show them there. **Private** suppresses them, and the separate
   screen saver remains device-only. The day panel holds timing and counts
-  in memory. No subjects, titles or message text are recorded for training.
+  in memory. Optional title matching also holds meeting titles while enabled. No subjects, titles or message text are recorded for training.
 - **Timeline** combines sampled job transitions, Sentinel activity, bridge
   changes, daily message totals and system events. Select a row to inspect
   observations within ten minutes and the closest telemetry sample. This

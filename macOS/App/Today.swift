@@ -1,11 +1,12 @@
 import EventKit
 import SwiftUI
 
-// Keep only timing and availability. No event titles, people or account names.
+// Titles are session-only and require the additional meeting context preference.
 struct DayPlan {
   struct Meeting {
     let slot: DateInterval
     var busy = true
+    var subject: String? = nil
   }
   var meetings: [Meeting]
   var allDay: Int
@@ -44,7 +45,7 @@ struct DayPlan {
       gap.end == range.end ? "midnight" : gap.end.formatted(date: .omitted, time: .shortened)
     return "Free \(start) to \(end)"
   }
-  static func read(_ store: EKEventStore, at now: Date) -> DayPlan? {
+  static func read(_ store: EKEventStore, at now: Date, withSubject: Bool = false) -> DayPlan? {
     guard let range = Calendar.current.dateInterval(of: .day, for: now),
       EKEventStore.authorizationStatus(for: .event) == .fullAccess
     else { return nil }
@@ -62,7 +63,9 @@ struct DayPlan {
         continue
       }
       let interval = DateInterval(start: max(start, range.start), end: min(end, range.end))
-      result.meetings.append(Meeting(slot: interval, busy: e.availability != .free))
+      result.meetings.append(
+        Meeting(slot: interval, busy: e.availability != .free, subject: withSubject ? e.title : nil)
+      )
     }
     return result
   }
@@ -88,7 +91,7 @@ enum DaySource: String, CaseIterable {
   }
 }
 
-// The only Mail request is core/getd for the unified inbox's unread count.
+// The automatic counter only asks for the unified inbox's unread count.
 // Address the running PID so a refresh cannot launch Mail.
 enum MailCounter {
   typealias D = NSAppleEventDescriptor
@@ -129,6 +132,16 @@ enum MailCounter {
 
 @MainActor final class DayCenter: ObservableObject {
   @Published private(set) var plan: DayPlan?
+  @Published private(set) var tomorrow: DayPlan?
+  @Published private(set) var completedToday: Int?
+  @Published private(set) var dueTomorrow: Int?
+  @Published private(set) var titles = UserDefaults.standard.bool(forKey: "personal.meetingTitles")
+  func setTitles(_ value: Bool) {
+    titles = value
+    UserDefaults.standard.set(value, forKey: "personal.meetingTitles")
+    plan = nil
+    refresh()
+  }
   @Published private(set) var unread: Int?
   @Published private(set) var due: Int?
   @Published private(set) var notes: [DaySource: String] = [:]
@@ -155,6 +168,9 @@ enum MailCounter {
     now = date
     if changed {
       plan = nil
+      tomorrow = nil
+      completedToday = nil
+      dueTomorrow = nil
       due = nil
     }
     if changed || abs(date.timeIntervalSince(last)) >= 60 { refresh() }
@@ -169,8 +185,15 @@ enum MailCounter {
   }
   func clear(_ s: DaySource) {
     switch s {
-    case .calendar: plan = nil
-    case .reminders: due = nil
+    case .calendar:
+      plan = nil
+      tomorrow = nil
+      titles = false
+      UserDefaults.standard.removeObject(forKey: "personal.meetingTitles")
+    case .reminders:
+      due = nil
+      completedToday = nil
+      dueTomorrow = nil
     case .inbox: unread = nil
     }
   }
@@ -196,8 +219,19 @@ enum MailCounter {
           }
           let store = events
           let date = Date()
-          let value = await Task.detached(priority: .utility) { DayPlan.read(store, at: date) }
-            .value
+          let context = titles
+          let (value, following) = await Task.detached(priority: .utility) {
+            let today = DayPlan.read(store, at: date, withSubject: context)
+            let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: date).flatMap {
+              DayPlan.read(store, at: $0)
+            }
+            return (today, tomorrow)
+          }.value
+          guard context == titles else {
+            last = .distantPast
+            return
+          }
+          tomorrow = following
           guard let value, value.range.contains(Date()) else {
             throw MailCounter.Status.unavailable
           }
@@ -224,9 +258,22 @@ enum MailCounter {
           let end = Calendar.current.dateInterval(of: .day, for: Date())!.end
           let p = tasks.predicateForIncompleteReminders(
             withDueDateStarting: nil, ending: end.addingTimeInterval(-0.001), calendars: nil)
-          let count: Int? = await withCheckedContinuation { continuation in
-            tasks.fetchReminders(matching: p) { list in continuation.resume(returning: list?.count)
+          @MainActor func countMatches(_ predicate: NSPredicate) async -> Int? {
+            await withCheckedContinuation { continuation in
+              tasks.fetchReminders(matching: predicate) { list in
+                continuation.resume(returning: list?.count)
+              }
             }
+          }
+          let count = await countMatches(p)
+          let finished = tasks.predicateForCompletedReminders(
+            withCompletionDateStarting: Calendar.current.startOfDay(for: Date()), ending: Date(),
+            calendars: nil)
+          completedToday = await countMatches(finished)
+          if let limit = Calendar.current.date(byAdding: .day, value: 1, to: end) {
+            let later = tasks.predicateForIncompleteReminders(
+              withDueDateStarting: end, ending: limit.addingTimeInterval(-0.001), calendars: nil)
+            dueTomorrow = await countMatches(later)
           }
           guard let count, Date() < end else { throw MailCounter.Status.unavailable }
           due = count

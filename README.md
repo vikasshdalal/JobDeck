@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 6.0 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 6.1 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -23,7 +23,19 @@ The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Appl
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
 
-## New in 6.0
+## New in 6.1
+
+Open **⌘K → Intelligence** for the [personal intelligence guide](docs/Guide.md#personal-intelligence). Start with the daily view and enable only the sources you want.
+
+- **Day** combines morning and evening summaries, weather, five-minute meeting preparation, travel estimates, proactive alerts and focus suggestions.
+- **Library** searches selected documents and highlights possible commitments, deadlines and replies in imported messages and notes.
+- **Screen** reads a single window on request. Review the text before asking the optional offline model for help.
+- **Routine** shows patterns and a searchable timeline from optional active app sampling.
+- **Models** compares local Qwen answers with fixed ChatGPT examples using fictional data.
+
+![Jobdeck Intelligence displaying a fictional morning briefing and meeting preparation](docs/images/intelligence.png)
+
+## Studio and displays
 
 Open **Studio** on Overview or press **⌘K → Studio**. [Choose a context](docs/Guide.md#studio-and-context), adjust the theme and enable the floating command island. Automatic mode follows your day, meetings, time zone, developer apps and security priorities.
 

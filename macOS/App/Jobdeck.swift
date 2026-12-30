@@ -38,6 +38,7 @@ struct JobdeckApp: App {
           model.learner.start(model)
           model.pulse.start(model)
           model.day.start()
+          model.personal.start(model)
           let open = openWindow
           model.desk.setup(model) {
             open(id:"dashboard")

@@ -18,6 +18,16 @@
 
 The Mac job engine uses local pipes. The app loads bundled forms through a custom WebKit scheme. Build again after changing those forms. The packaged app and the optional installed WhatsApp runtime have different lifecycles. Development does not require an active sender.
 
+## Intelligence checks
+
+The Swift history harness covers file boundaries, ranking, deadlines, calendar gaps, weather decoding, commute arithmetic and activity retention. Python tests include contradictory model answers and a fictional privacy marker. To check Vision without granting capture access, run the following against a synthetic bitmap.
+
+```sh
+work="$(mktemp -d)"
+xcrun swiftc -D JOBDECK_TEST -swift-version 5 -parse-as-library macOS/App/*.swift tests/window_text.swift -o "$work/check"
+"$work/check"
+```
+
 ## Checks
 
 Run from the top-level source directory on an Apple silicon development Mac. Build first to exercise the packaged engine checks. Use a disposable macOS user when testing the UI with actual job creation or linking.

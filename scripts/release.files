@@ -72,6 +72,7 @@ docs/Guide.md
 docs/Setup.md
 docs/WhatsApp.md
 docs/images/briefing.png
+docs/images/intelligence.png
 docs/images/orbit.png
 docs/images/overview.png
 docs/images/sentinel.png
@@ -91,6 +92,7 @@ macOS/App/EditJob.swift
 macOS/App/Hardware.swift
 macOS/App/Insights.swift
 macOS/App/Inspector.swift
+macOS/App/IntelligenceView.swift
 macOS/App/Jobdeck.swift
 macOS/App/Learning.swift
 macOS/App/Link.swift
@@ -104,11 +106,14 @@ macOS/App/Orbit.swift
 macOS/App/OrbitBrain.swift
 macOS/App/OrbitSignals.swift
 macOS/App/PermissionPanel.swift
+macOS/App/PersonalCenter.swift
+macOS/App/PersonalSources.swift
 macOS/App/PhoneHost.swift
 macOS/App/Providers.swift
 macOS/App/Pulse.swift
 macOS/App/Questions.swift
 macOS/App/Readout.swift
+macOS/App/Routine.swift
 macOS/App/Sentinel.swift
 macOS/App/SentinelMonitor.swift
 macOS/App/SentinelReviews.swift
@@ -153,6 +158,7 @@ tests/test_atlas.py
 tests/test_communication.py
 tests/test_desktop.py
 tests/test_developer_mirror.py
+tests/test_intelligence.py
 tests/test_job_manager.py
 tests/test_learning.py
 tests/test_nexus.py
@@ -162,3 +168,4 @@ tests/test_sentinel.py
 tests/test_startup.py
 tests/test_strategy.py
 tests/voice_input.swift
+tests/window_text.swift

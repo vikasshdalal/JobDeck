@@ -10,13 +10,22 @@ Jobdeck is a local single-user Mac app. A job runs commands with that user’s p
 | `~/Library/LaunchAgents/` and the user crontab | Commands and schedule definitions |
 | `~/Library/Logs/MacJobDashboard/` | Job output, which may contain secrets printed by your scripts |
 | `sentinel/` under the data folder | Observations, review dates, process and application names, sampled telemetry and event history |
+| `personal/routine.json` | Optional active app names, start times, estimated durations and meeting overlap for up to 62 days. Erase from Intelligence → Routine. |
 | `learning/` | Optional Python environment, model files, aggregate counts and numerical outcome models |
 | `integrations/` | Linked devices, keys, credentials, enrolled contacts, captured messages, private profiles, drafts, receipts and scheduled content |
 | macOS and iOS Keychain | Pocket pairing material |
 
 Treat these stores and any exports as private. Owner-only file permissions do not encrypt a directory. A process with access to your account can read local data. The optional Developer mirror can copy hidden files and credentials to a cloud-synced directory and delete destination-only content. It is never enabled by the installer.
 
+## Optional personal context
+
+The app can read timing for today and tomorrow and can count completed and upcoming reminders through EventKit. Title matching needs a separate switch. Selected document text, pasted notes and selected Mail excerpts are kept in memory for the session and cleared after eight hours without an import. The Library can expose sensitive excerpts on screen. Only import material you want displayed and reviewed. Saving a suggested reminder requires a separate approval.
+
+Screen help takes one capture after a countdown. Leave the pane to clear the visible text. Review and redact extracted text before sending it to the optional on-device Qwen worker. Never treat content from a window or a generated response as an instruction to execute. Personal text is excluded from the training event stream. The model comparison uses fixed examples, and only the latest aggregate scores are stored in preferences.
+
 ## When information leaves the Mac
+
+- Optional weather sends the rounded coordinates you provide to Open-Meteo and stores the rounded pair locally until disconnected. Optional route lookup submits the two places you enter to Apple Maps. Neither is required for offline travel estimates. No GPS or calendar location is requested.
 
 - Building and installing optional modules can contact package registries and model hosts. Downloads include Python, Go dependencies, MLX and optional model assets.
 - Jobdeck uses on-device speech recognition. Calendar, reminders and Mail are read through local interfaces. Jobdeck does not save microphone recordings. Hands-free uses short local recognition sessions while enabled in Briefing. Your wake phrase and home time zone are stored in local preferences. A submitted topic expires in five minutes. The voice action preview can show job commands on screen. Saving an approved reminder writes to the default list, which may sync through your account. The optional globe index contains network ranges and coarse coordinates. Capturing a snapshot performs no remote IP lookups. A spoken reply, QR code or visible dashboard can still be overheard or photographed.

@@ -80,6 +80,15 @@ struct LearningReport: Decodable {
     guard started && learning else { return }
     Task { if learning { await update("/action", ["event": name]) } }
   }
+  func compareAnswers() async throws -> ModelTrial {
+    let data=try await call("/comparison",[:])
+    return try JSONDecoder().decode(ModelTrial.self,from:data)
+  }
+  func screenAdvice(_ text:String) async throws ->String {
+    struct Advice:Decodable {let text:String}
+    let data=try await call("/screen",["text":String(text.prefix(2400))])
+    return try JSONDecoder().decode(Advice.self,from:data).text
+  }
   private func call(_ path: String, _ data: [String: Any]) async throws -> Data {
     let input = String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
     let value = try await pipe.request(path, body: input)
@@ -181,6 +190,7 @@ struct LearningView: View {
       HStack {
         Image(systemName: "brain.head.profile").font(.largeTitle).foregroundStyle(ice)
         VStack(alignment: .leading) {
+          Button("Compare local answers with ChatGPT examples"){model.personal.tab = .models;model.open(.personal)}
           Text("ChatGPT remains the WhatsApp writer").font(.title3.bold())
           Text(
             agent.report?.ready == true

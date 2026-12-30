@@ -20,8 +20,71 @@ struct CheckHistory {
     return SentinelScan(findings: rows, marks: marks, full: full)
   }
   @MainActor static func main() async throws {
-    precondition(Conversation.wake("Hey Job Deck, memory", phrase: "Hey Jobdeck") == "memory")
-    precondition(Set(Personality.allCases.map { $0.style("Memory") }).count == 4)
+    do {
+      let current = Date()
+      let cal = Calendar.current
+      let morning = cal.startOfDay(for: current).addingTimeInterval(9 * 3600)
+      var journal = RoutineJournal()
+      for i in (1...3).reversed() {
+        let first = cal.date(byAdding: .day, value: -i, to: morning)!
+        journal.observe("Editor", meeting: false, at: first)
+        journal.observe("Editor", meeting: false, at: first.addingTimeInterval(60))
+        journal.observe("Planner", meeting: true, at: first.addingTimeInterval(120))
+        journal.observe("Planner", meeting: true, at: first.addingTimeInterval(120))
+      }
+      precondition(journal.samples.count == 6 && journal.pattern().days == 3)
+      precondition(journal.pattern().lines.contains { $0.contains("Editor → Planner") })
+      precondition(journal.search("meeting", period: .yesterday, now: current).count == 1)
+      precondition(journal.search("editor", period: .yesterday, now: current).first?.minutes == 2)
+      journal.prune(current.addingTimeInterval(64 * 86400))
+      precondition(journal.samples.isEmpty)
+      let docs = [
+        PersonalText(name: "Travel", body: "Itinerary and train times", kind: .document),
+        PersonalText(
+          name: "Renewal", body: "I’ll send the invoice by Friday. Please confirm.", kind: .mail),
+      ]
+      let hits = PersonalText.rank("Where is my billing deadline?", in: docs)
+      precondition(hits.first?.source.name == "Renewal")
+      let leads = PersonalText.leads(docs)
+      precondition(leads.count == 1 && leads[0].tags.count == 3)
+      let trip = LocalTravel(destination: current, travel: 35, buffer: 10)
+      precondition(trip.leave == current.addingTimeInterval(-2700))
+      precondition(LocalTravel.estimate(distance: 25, speed: 50) == 30)
+      precondition(LocalTravel.estimate(distance: 25, speed: 0) == nil)
+      precondition(WeatherReading.coordinates("12.34, -56.78") == "12.3,-56.8")
+      precondition(WeatherReading.coordinates("91,0") == nil)
+      let sampleWeather = try JSONDecoder().decode(
+        WeatherReading.self,
+        from: Data(#"{"current":{"temperature_2m":12.0,"weather_code":61}}"#.utf8))
+      precondition(sampleWeather.summary.contains("Rain"))
+      let range = DateInterval(start: morning, end: morning.addingTimeInterval(8 * 3600))
+      let focusPlan = DayPlan(
+        meetings: [
+          .init(slot: DateInterval(start: morning, end: morning.addingTimeInterval(3600)))
+        ],
+        allDay: 0, range: range)
+      precondition(
+        PersonalDigest.focusSlot(focusPlan, at: morning, workload: 6, interruptions: 0).hasPrefix(
+          "45 min"))
+      precondition(
+        PersonalDigest.focusSlot(focusPlan, at: morning, workload: 6, interruptions: 4).hasPrefix(
+          "25 min"))
+      precondition(WindowHelp.suggest("No space left on device").contains("Storage"))
+      let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let note = root.appendingPathComponent("sample.md")
+      try Data("A fictional note".utf8).write(to: note)
+      try FileManager.default.createSymbolicLink(
+        at: root.appendingPathComponent("skip.txt"), withDestinationURL: note)
+      try Data("hidden".utf8).write(to: root.appendingPathComponent(".hidden.txt"))
+      precondition(PersonalText.load([root]).map(\.name) == ["sample.md"])
+      print(
+        "Intelligence passed for calendar gaps, history, commitments, matching, storage advice, file boundaries, weather and travel."
+      )
+      precondition(Conversation.wake("Hey Job Deck, memory", phrase: "Hey Jobdeck") == "memory")
+      precondition(Set(Personality.allCases.map { $0.style("Memory") }).count == 4)
+    }
     let tick = Date()
     var dialogue = Conversation()
     _ = dialogue.resolve("How much memory do I have?", now: tick)

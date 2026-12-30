@@ -4,6 +4,7 @@ import SwiftUI
 enum NexusPage: String, CaseIterable {
   case learning = "Local AI"
   case brief = "Briefing"
+  case personal = "Intelligence"
   case studio = "Studio"
   case timeline = "Timeline"
   case health = "Mac health"
@@ -19,6 +20,7 @@ enum NexusPage: String, CaseIterable {
   var symbol: String {
     switch self {
     case .learning: return "brain.head.profile"
+    case .personal: return "sparkles.rectangle.stack"
     case .studio: return "slider.horizontal.3"
     case .brief: return "sparkles"
     case .timeline: return "point.3.connected.trianglepath.dotted"
@@ -175,6 +177,7 @@ struct Nexus: View {
   @ViewBuilder var page: some View {
     switch model.panel {
     case .learning: LearningView(agent: model.learner, model: model)
+    case .personal: IntelligenceView(model:model,center:model.personal,day:model.day,agent:model.learner)
     case .studio: Studio(model: model, desk: model.desk)
     case .brief: briefing
     case .timeline: timeline
@@ -195,6 +198,7 @@ struct Nexus: View {
     return Group {
       CommandStrip(model: model, day: model.day, pulse: pulse, monitor: monitor)
       Ask(model: model, voice: pulse.voice, agent: model.learner, reply: model.reply)
+      DailyStrip(model:model,center:model.personal)
       DayPanel(day: model.day)
       Panel("Daily briefing  /  " + Date().formatted(date: .long, time: .omitted)) {
         Text(h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening").font(

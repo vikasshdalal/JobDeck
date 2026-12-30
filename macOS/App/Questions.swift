@@ -85,6 +85,7 @@ extension Dashboard {
       return LiveAnswer(
         "Questions are read-only. Use the relevant controls to make a change.", "unsupported")
     }
+    if let answer=personal.answer(q) {return answer}
     let r = pulse.reading
     if ["today", "what s on today", "what is on today", "what s left today"].contains(q)
       || has(

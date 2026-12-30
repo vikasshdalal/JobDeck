@@ -48,12 +48,19 @@
       model.pulse.reading = Readout(
         cpu: 17, memory: 48, free: 245e9, total: 512e9, swap: 0, down: 3.2e6, up: 421e3,
         temperature: 43, thermal: "Nominal")
+      model.personal.digest = PersonalDigest(
+        morning:"Clear · 12 °C. Three appointments left today. The next starts in 40 minutes. 12 unread · 3 reminders due. One overnight warning observed.",
+        evening:"Three timed events ended. Two reminders completed. Two appointments tomorrow.",
+        focus:"30 min from 10:20 AM · 3 items due · 1 recent alert",
+        prep:"In 40 min · 30 min scheduled. Review the agenda and open commitments.",
+        alert:["Two busy appointments overlap. Review your calendar."],
+        next:model.day.plan?.next(model.day.now))
       for (name, area) in [
-        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("sentinel", .security),
+        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("intelligence", .nexus), ("sentinel", .security),
         ("whatsapp", .whatsapp),
       ] {
         model.area = area
-        model.panel = name == "studio" ? .studio : .brief
+        model.panel = name == "studio" ? .studio : name == "intelligence" ? .personal : .brief
         let view = NSHostingView(
           rootView: Workspace(model: model).frame(width: 1280, height: 900).preferredColorScheme(
             .dark

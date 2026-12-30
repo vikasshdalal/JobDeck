@@ -30,6 +30,10 @@ Open **/Applications/Jobdeck.app** after ejecting the disk image. Review any mac
 
 If you already have a standalone arm64 CPython 3.11 with built-in extension modules, set `JOBDECK_PYTHON` to its absolute installation directory. It must contain `bin/python3.11`, `include/python3.11/Python.h`, `lib/libpython3.11.dylib` and the standard library with its license. A normal virtual environment cannot supply those files. Use the same setting when running optional setup commands.
 
+## Personal intelligence settings
+
+Open [Intelligence](Guide.md#personal-intelligence) with **⌘K → Intelligence**. The dashboard can use existing Calendar, Reminders and Mail permissions. Click **Connect day sources** to change them. Meeting title matching, alerts, spoken summaries, activity sampling, weather and Maps lookup have separate controls. To try the library without any permissions, add a sample note such as “I will confirm the invoice by Friday” and review the suggestion. Screen Help also accepts pasted text. The optional local AI setup below enables model comparisons and Qwen explanations.
+
 ## First run
 
 1. Check the **Overview** totals and press **⌘R**. A blank account panel or dash is expected for sources you have yet to configure.

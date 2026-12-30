@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Out of office</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/local_api.js" defer></script>
+  <script defer src="/away.js"></script>
+</head>
+<body class="settings-page">
+<header><strong>Conversation assistant</strong><a class="back-link" href="/">Conversations</a></header>
+<main class="settings-main">
+  <h1>Out of office</h1>
+  <p id="account-hint" class="small muted"></p>
+  <form id="away-form" class="profile-card">
+    <label class="check-row"><input id="enabled" type="checkbox"> Enable away replies</label>
+    <label class="check-row"><input id="everyone" type="checkbox"> Everyone on this number, including unsaved senders</label>
+    <section id="sassy-info" hidden>
+      <div class="greeting-heading">
+        <label for="greeting">Sassy greeting</label>
+        <button type="button" id="reset-greeting" class="quiet">Restore default</button>
+      </div>
+      <textarea id="greeting" maxlength="240" rows="2" aria-describedby="public-warning"></textarea>
+      <p class="small muted" id="public-warning">This greeting is public. Keep personal details out of it. Sassy uses it once per chat during this absence.</p>
+      <label class="check-row"><input id="include-availability" type="checkbox"> Add availability automatically</label>
+      <div class="greeting-heading">
+        <strong class="small">First reply preview</strong>
+        <button id="edit-full" class="quiet" type="button" disabled>Edit full message</button>
+      </div>
+      <div id="greeting-preview" aria-live="polite">
+        <p id="public-note" dir="auto"></p>
+        <p class="small muted" id="group-note" dir="auto" hidden></p>
+      </div>
+      <p class="small muted" id="greeting-hint"></p>
+    </section>
+    <fieldset id="audience" hidden>
+      <legend>Selected contacts · one away reply each</legend>
+      <p class="small muted">Send the exact away message once to selected direct chats. Groups still require a Sassy request.</p>
+      <div id="people"></div>
+    </fieldset>
+    <label for="wording" id="wording-label">Away message</label>
+    <textarea id="wording" maxlength="240" rows="2" placeholder="I’m out of the office today. I’ll get back to you tomorrow."></textarea>
+    <p id="availability-help" class="small muted">For availability, Sassy uses simple public wording, a return date like “back on January 12” or the end time. The end time controls when replies stop.</p>
+    <div class="dates">
+      <label>Starts<input id="starts" type="datetime-local"></label>
+      <label>Ends<input id="ends" type="datetime-local"></label>
+    </div>
+    <p class="small muted" id="zone"></p>
+    <button id="save" type="submit" class="primary" disabled>Save away settings</button>
+    <p id="result" role="status"></p>
+  </form>
+  <p id="reply-behavior" class="small muted">Sassy replies to new direct texts. In groups, address her with “Sassy,” to ask a question. She can add a short answer, joke or suggestion to the greeting. She can’t quote private history or take actions. Pauses, opt-outs and limits still apply.</p>
+</main>
+</body>
+</html>

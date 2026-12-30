@@ -1,0 +1,90 @@
+#if JOBDECK_SCREENSHOTS
+  import SwiftUI
+  import AppKit
+
+  // Render real views from deterministic sample records. No app startup, accounts,
+  // permissions, persistence, service workers or inventory are involved.
+  @main struct Screenshots {
+    @MainActor static func main() throws {
+      let app = NSApplication.shared
+      app.setActivationPolicy(.prohibited)
+      let model = Dashboard()
+      let now = Date()
+      model.refreshed = now
+      model.day.populateExample()
+      model.refreshed = model.day.now
+      model.sentinel.populateExample()
+      model.pins = []
+      model.jobs = [
+        "Archive design exports", "Build documentation", "Check backup status",
+        "Generate test report", "Index project notes", "Prepare weekly digest",
+        "Render preview images", "Sync product catalog", "Update local cache",
+      ].enumerated().map { i, name in
+        let running = [0, 2, 4].contains(i)
+        let stamp = String(format: "%02d:00", i * 2 + 4)
+        return Job(
+          id: "demo-\(i)", name: name, kind: "launchd", scope: "user", command: "/usr/bin/true",
+          cwd: "", status: running ? "running" : i == 6 ? "disabled" : "scheduled",
+          schedule: "Daily", scheduleData: Schedule(type: "daily", time: stamp), stdout: "",
+          stderr: "", label: "example.\(i)", path: nil, lastExit: "0", pid: running ? 100 + i : nil,
+          archivedAt: nil, managed: true, controllable: true, running: running, keepAlive: false,
+          manualRun: false)
+      }
+      let f = DateFormatter()
+      f.locale = Locale(identifier: "en_US_POSIX")
+      f.dateFormat = "yyyy-MM-dd"
+      f.timeZone = TimeZone(identifier: "America/Toronto")
+      for slot in 1...2 {
+        let u = DailyUsage(
+          records: slot * 42, incoming: slot * 9, outgoing: slot * 5, sent: slot * 4, capped: 0,
+          used: slot * 8, limit: 120, contactLimit: 30, zone: "America/Toronto",
+          day: f.string(from: now))
+        model.communications.account[slot] = AccountHealth(
+          slot: slot, contacts: slot * 3, ending: slot == 1 ? "0101" : "0102", away: "Off",
+          connected: true, verified: true, running: true, paused: false, latency: 12, usage: u)
+      }
+      model.communications.queue = QueueHealth(
+        armed: 0, count: 3, enabled: false, paused: true, tick: nil)
+      model.pulse.reading = Readout(
+        cpu: 17, memory: 48, free: 245e9, total: 512e9, swap: 0, down: 3.2e6, up: 421e3,
+        temperature: 43, thermal: "Nominal")
+      for (name, area) in [
+        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("sentinel", .security),
+        ("whatsapp", .whatsapp),
+      ] {
+        model.area = area
+        model.panel = .brief
+        let view = NSHostingView(
+          rootView: Workspace(model: model).frame(width: 1280, height: 900).preferredColorScheme(
+            .dark
+          ).tint(ice))
+        try capture(view, name: name)
+      }
+      let voice = VoiceReply(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+      voice.refresh()
+      let settings = NSHostingView(rootView: AssistantVoiceSettings(reply: voice).background(space))
+      try capture(settings, name: "voice")
+    }
+    @MainActor static func capture<Content: View>(_ view: NSHostingView<Content>, name: String)
+      throws
+    {
+      view.appearance = NSAppearance(named: .darkAqua)
+      view.frame = NSRect(origin: .zero, size: view.fittingSize)
+      let window = NSWindow(
+        contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      window.contentView = view
+      window.appearance = view.appearance
+      view.layoutSubtreeIfNeeded()
+      RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+      let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+      view.cacheDisplay(in: view.bounds, to: bitmap)
+      // A window capture can inherit the monitor's ICC profile and hardware name.
+      guard let standard = bitmap.converting(to: .sRGB, renderingIntent: .default),
+        let png = standard.representation(using: .png, properties: [:])
+      else { throw CocoaError(.fileWriteUnknown) }
+      try png.write(
+        to: URL(fileURLWithPath: "docs/images/" + name + ".png"))
+      window.contentView = nil
+    }
+  }
+#endif

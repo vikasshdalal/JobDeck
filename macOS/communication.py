@@ -1,0 +1,711 @@
+"""Jobdeck's private stdio adapter. One persistent model per account, no listener."""
+
+import base64
+from datetime import timedelta
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import sys
+import threading
+import time
+from urllib.parse import parse_qs, urlsplit
+
+REPOS = Path.home() / ".local/share/mac-job-dashboard/integrations"
+CONTROL = frozenset(
+    """
+    start_bridge preview_away sync_contacts contact_choices save_shared_contact
+    request_account_contact list_groups add_second_account open_second_account
+    send_web_draft edit_web_draft original_draft voice_profile_save assistant_introduction
+    read_receipts relink_device finish_relink import_studio_chat save_away reply_preferences
+    sync_contact pause refresh_pairing stop start_assistant resume interval contact_pause
+    add_contact add_group verify_contact confirm_contact cancel_contact
+""".split()
+)
+SCHEDULE = frozenset(
+    "headless-enable pause dry-run contact draft review arm cancel edit safari-disable".split()
+)
+
+
+class Unavailable(Exception):
+    pass
+
+
+def activate(folder):
+    root = REPOS / folder
+    if not root.is_dir() or root.stat().st_uid != os.getuid():
+        raise Unavailable("Workspace not found. Check the local WhatsApp installation.")
+    os.chdir(root)
+    sys.path.insert(0, str(root))
+    return root
+
+
+def roster(accounts, root):
+    rows = accounts.roster(root)["accounts"]
+    return {
+        "accounts": [
+            dict(
+                row,
+                url="jdlocal://" + ("primary" if row["slot"] == 1 else "second") + "/",
+            )
+            for row in rows
+        ]
+    }
+
+
+EVENT_METRICS = {
+    "live_generation_started": "attempts",
+    "live_send_verified": "verified",
+    "live_generation_backoff": "backoff",
+    "live_incoming_owner_review": "withheld",
+    "live_send_not_started": "aborted",
+    "live_send_uncertain": "uncertain",
+    "web_draft_created": "drafts",
+}
+
+
+def patterns(worker, api, expanded=False):
+    """Project journal metadata to numeric categories. Never fetch a text field."""
+    examples = []
+    outcomes = {
+        "live_send_verified": 0,
+        "live_incoming_owner_review": 1,
+        "live_generation_backoff": 2,
+        "live_send_not_started": 3,
+        "live_send_uncertain": 4,
+        "live_authorship_question_skipped": 5,
+    }
+    for cid in worker.identities:
+        recent, previous = 0, 5
+        attempts = {}
+        tail = []
+        last = None
+        for e in worker.store.events(cid):
+            kind = e["kind"]
+            payload = e.get("payload") or {}
+            if (
+                kind == "captured_message"
+                and payload.get("direction") == "incoming"
+                and not payload.get("revision")
+            ):
+                recent = min(4, recent + 1)
+            elif kind == "live_generation_started":
+                target = payload.get("reply_to")
+                if target:
+                    at = api.instant(e["recorded_at"]).astimezone(worker.zone)
+                    mode = 1 if str(target).startswith("checkin") else 0
+                    row = [at.hour // 6, recent, previous, mode]
+                    if expanded:
+                        if not tail:
+                            row[2] = 6
+                        gap = (
+                            4
+                            if last is None
+                            else sum(
+                                (at - last).total_seconds() >= v
+                                for v in (60, 600, 3600)
+                            )
+                        )
+                        row.extend(
+                            [
+                                at.weekday(),
+                                gap,
+                                min(3, tail.count(1)),
+                                min(3, sum(i in (2, 3, 4) for i in tail)),
+                            ]
+                        )
+                    attempts[target] = row
+            elif kind in outcomes:
+                label = outcomes[kind]
+                key = payload.get("reply_to")
+                if key and key in attempts:
+                    example = attempts.pop(key)
+                    examples.append((api.instant(e["recorded_at"]), example + [label]))
+                    previous = label
+                    last = api.instant(e["recorded_at"])
+                    tail = (tail + [label])[-8:]
+                recent = 0
+    return {
+        "samples": [row for _, row in sorted(examples, key=lambda r: r[0])[-20000:]]
+    }
+
+
+def bridge_history(folder, client, instant):
+    """Reconstruct verified intervals from the bridge's independent watchdog."""
+    path = folder / "bridge.stderr.log"
+    now = time.time()
+    start = now - 86400
+    log = []
+    try:
+        if not path.is_symlink() and path.is_file():
+            with path.open("rb") as stream:
+                stream.seek(max(0, path.stat().st_size - 4194304))
+                for line in stream:
+                    if not line.startswith(b"capture_continuity "):
+                        continue
+                    try:
+                        item = json.loads(line[19:])
+                        stamp = instant(item["at"]).timestamp()
+                        if stamp <= now and item["event"] in (
+                            "verified",
+                            "invalidated",
+                            "watchdog_started",
+                        ):
+                            log.append((stamp, item["event"], item["reason"]))
+                    except (TypeError, ValueError, KeyError):
+                        continue
+    except OSError:
+        pass
+    try:
+        live = client.call("/v1/status")["capture_continuity"]
+        since = instant(live["since"]).timestamp() if live["verified"] else None
+        observed = instant(live["observed_at"]).timestamp()
+        if now - observed > 20 or observed > now + 5:
+            since = None
+    except Exception:
+        since = None
+    verified = down = drops = 0
+    reasons = []
+    for i, (stamp, event, reason) in enumerate(log):
+        if event == "invalidated" and stamp >= start:
+            drops += 1
+            reasons.append(
+                [
+                    int(stamp),
+                    reason if re.fullmatch("[a-z_]{1,60}", reason) else "unknown",
+                ]
+            )
+        if i + 1 == len(log):
+            continue
+        stop, next_event, _ = log[i + 1]
+        if next_event == "watchdog_started" or stamp > stop:
+            continue
+        duration = max(0, min(stop, since or now) - max(stamp, start))
+        if event == "verified" and next_event == "invalidated":
+            verified += duration
+        if event == "invalidated" and next_event == "verified":
+            down += duration
+    if since is not None:
+        verified += max(0, now - max(start, since))
+    return dict(
+        verified=int(verified),
+        gap=int(down),
+        drops=drops,
+        continuous=int(max(0, now - since)) if since else None,
+        changes=[dict(at=t, reason=r) for t, r in reasons[-8:][::-1]],
+    )
+
+
+def schedule_receipts():
+    import sqlite3
+
+    db = REPOS / "WhatsAppScheduler/.runtime/queue.sqlite3"
+    if db.is_symlink() or not db.is_file():
+        return None
+    try:
+        with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1) as con:
+            rows = con.execute(
+                "SELECT evidence FROM messages WHERE state='sent' AND evidence IS NOT NULL"
+            )
+            return {
+                item["message_id"]
+                for row in rows
+                if (item := json.loads(row[0])) and item.get("message_id")
+            }
+    except (sqlite3.Error, TypeError, ValueError, AttributeError):
+        return None
+
+
+def outbox_ids(folder):
+    import sqlite3
+
+    path = folder / "messages.db"
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1) as con:
+            return {
+                row[0]
+                for row in con.execute(
+                    "SELECT message_id FROM outbox WHERE message_id!=''"
+                )
+            }
+    except sqlite3.Error:
+        return None
+
+
+def analytics(worker, api, scheduled=None, outbox=None):
+    """Daily totals in the worker zone. No draft texts or conversation identifiers."""
+    now = api.instant(worker.clock()).astimezone(worker.zone)
+    days = {
+        (now.date() - timedelta(days=i)).isoformat(): dict(
+            incoming=0,
+            outgoing=0,
+            other=0,
+            scheduled=0,
+            manual=0,
+            automation=0,
+            imported=0,
+            external=0,
+            bridge=0,
+            **dict.fromkeys(EVENT_METRICS.values(), 0),
+        )
+        for i in range(30)
+    }
+    held = uncertain = paused = drafts = 0
+    activity = dict.fromkeys((1, 7, 30), 0)
+    for cid in worker.identities:
+        events = worker.store.events(cid)
+        history, _ = api.captured_history(events)
+        state = worker.state(cid)
+        held += bool(state["hold"])
+        paused += bool(state["paused"])
+        uncertain += len(state["reserved"])
+        verified = set()
+        manual = set()
+        recent = set()
+        for e in events:
+            kind = e["kind"]
+            if kind == "live_send_reconciled":
+                payload = e.get("payload", {})
+                if payload.get(
+                    "outcome"
+                ) == "not_clicked_owner_replied" and payload.get("owner_message_id"):
+                    manual.add(payload["owner_message_id"])
+            if kind not in EVENT_METRICS:
+                continue
+            payload = e.get("payload", {})
+            if kind == "live_send_verified":
+                verified.add(payload.get("message_id"))
+            key = (
+                api.instant(e["recorded_at"]).astimezone(worker.zone).date().isoformat()
+            )
+            if key in days:
+                days[key][EVENT_METRICS[kind]] += 1
+                if kind == "web_draft_created" and payload.get("reply_to"):
+                    recent.add(payload["reply_to"])
+        drafts += len(recent.difference(state["processed"]))
+        active_days = set()
+        for mid, item in history.items():
+            stamp = api.message_time(item)
+            if stamp is None or stamp > now:
+                continue
+            row = days.get(stamp.astimezone(worker.zone).date().isoformat())
+            direction = item.get("direction")
+            if row is not None and direction in ("incoming", "outgoing"):
+                active_days.add(stamp.astimezone(worker.zone).date())
+                row[direction] += 1
+                if direction == "outgoing":
+                    origin = (
+                        "automation"
+                        if mid in verified
+                        else "scheduled"
+                        if scheduled and mid in scheduled
+                        else "manual"
+                        if mid in manual
+                        else "imported"
+                        if item.get("source") == "studio_export"
+                        else "bridge"
+                        if outbox is not None and mid in outbox
+                        else "external"
+                        if outbox is not None
+                        and scheduled is not None
+                        and item.get("source") == "whatsapp_headless_bridge"
+                        else "other"
+                    )
+                    row[origin] += 1
+        if active_days:
+            age = (now.date() - max(active_days)).days
+            for period in activity:
+                activity[period] += age < period
+    return dict(
+        activity={str(k): v for k, v in activity.items()},
+        days=[dict(day=k, **v) for k, v in days.items()],
+        held=held,
+        uncertain=uncertain,
+        paused=paused,
+        drafts=drafts,
+        zone=worker.zone.key,
+    )
+
+
+def account_usage(worker, api):
+    """Return aggregate counters only, using the worker's local-day quota rules."""
+    now = api.instant(worker.clock()).astimezone(worker.zone)
+    records = incoming = outgoing = sent = used = capped = 0
+    for cid in worker.identities:
+        events = worker.store.events(cid)
+        history, _ = api.captured_history(events)
+        records += len(history)
+        for item in history.values():
+            stamp = api.message_time(item)
+            if stamp is not None and stamp.astimezone(worker.zone).date() == now.date():
+                incoming += item.get("direction") == "incoming"
+                outgoing += item.get("direction") == "outgoing"
+
+        # Match LiveWorker._generate_and_send. A generation that failed or was
+        # withheld still used an attempt. A scheduled send is not a generation.
+        def today(kind):
+            return worker._today_count([e for e in events if e["kind"] == kind])
+
+        attempts = today("live_generation_started")
+        used += attempts
+        sent += today("live_send_verified")
+        send_limit = api.preferences(events, worker.contact_limit)["daily_limit"]
+        capped += (
+            attempts >= worker.contact_limit
+            or today("live_send_reserved") >= send_limit
+        )
+    if api.instant(worker.clock()).astimezone(worker.zone).date() != now.date():
+        return None  # Never publish a snapshot that straddles a quota reset.
+    return dict(
+        records=records,
+        incoming=incoming,
+        outgoing=outgoing,
+        sent=sent,
+        capped=capped,
+        used=used,
+        limit=worker.total_limit,
+        contactLimit=worker.contact_limit,
+        zone=worker.zone.key,
+        day=now.date().isoformat(),
+    )
+
+
+class Assistant:
+    def __init__(self, slot):
+        if slot not in (1, 2):
+            raise ValueError()
+        self.slot = slot
+        os.environ["CONVERSATION_ACCOUNT"] = "second" if slot == 2 else "primary"
+        self.root = activate("WhatsAppConversationAssistant")
+        from conversation_assistant import control_panel, away, sassy
+
+        self.api, self.away, self.sassy = control_panel, away, sassy
+        if (
+            control_panel.SECOND != (slot == 2)
+            or not (control_panel.PROJECT / ".private/scope.json").is_file()
+        ):
+            raise Unavailable("Account unavailable. Check the account link in Jobdeck.")
+        self.model = control_panel.PanelModel()
+        self.expected = (control_panel.AssistantError, Unavailable)
+
+    def read(self, path, q):
+        # Another reader or a worker can briefly own the journal lock. Retry
+        # only the read-only summary, never a command or a failed integrity check.
+        if path in ("/api/summary", "/api/insights", "/api/patterns"):
+            for delay in (0.3, 0.7):
+                try:
+                    return self._read(path, q)
+                except self.api.AssistantError as exc:
+                    if str(exc) != "assistant_busy":
+                        raise
+                    time.sleep(delay)
+        return self._read(path, q)
+
+    def _read(self, path, q):
+        m = self.model
+        if path == "/api/status":
+            return m.status()
+        if path == "/api/pairing-status":
+            return m.pairing()
+        if path == "/api/pairing-qr":
+            data = self.api.HeadlessClient(
+                m.project / ".private/headless/auth.token"
+            ).qr_image()
+            return {"png": base64.b64encode(data).decode()}
+        if path == "/api/accounts":
+            return roster(self.api.accounts, self.root)
+        if path == "/api/history":
+            return m.history(
+                q.get("contact", ""),
+                q.get("q", "")[:200],
+                int(q.get("offset", 0)),
+                int(q["snapshot"]) if "snapshot" in q else None,
+            )
+        if path == "/api/away":
+            worker, _ = m.worker()
+            rule = self.away.settings(worker)
+            return {
+                "ending": worker.account[-4:],
+                "rule": rule,
+                "default_greeting": self.sassy.DEFAULT_GREETING,
+                "public_summary": self.sassy.public_summary(rule),
+                "contacts": [
+                    {"id": i.contact_id, "label": i.label}
+                    for i in worker.identities.values()
+                ],
+            }
+        if path == "/api/summary":
+            start = time.monotonic()
+            link = m.pairing()
+            latency = int((time.monotonic() - start) * 1000)
+            worker, _ = m.worker()
+            service = m.service()
+            rule = self.away.settings(worker)
+            from conversation_assistant.types import instant
+
+            active = bool(
+                rule["enabled"]
+                and instant(rule["start"])
+                <= instant(worker.clock())
+                < instant(rule["end"])
+            )
+            try:
+                usage = account_usage(worker, self.api)
+            except self.api.AssistantError as exc:
+                if str(exc) == "assistant_busy":
+                    raise
+                usage = None
+            except (OSError, ValueError, KeyError, TypeError):
+                usage = None
+            return dict(
+                slot=self.slot,
+                latency=latency,
+                ending=worker.account[-4:],
+                connected=bool(link.get("connected")),
+                verified=bool(link.get("verified")),
+                running=service["running"],
+                paused=worker.store.controls()["paused"],
+                contacts=len(worker.identities),
+                usage=usage,
+                away="Active"
+                if active
+                else "Scheduled"
+                if rule["enabled"] and instant(rule["start"]) > instant(worker.clock())
+                else "Off",
+            )
+        if path == "/api/patterns":
+            worker, _ = m.worker()
+            return patterns(worker, self.api, q.get("version") == "2")
+        if path == "/api/insights":
+            worker, _ = m.worker()
+            scheduled = schedule_receipts() if self.slot == 1 else set()
+            folder = m.project / ".private/headless"
+            result = analytics(worker, self.api, scheduled, outbox_ids(folder))
+            result["watchdog"] = bridge_history(
+                folder, self.api.HeadlessClient(folder / "auth.token"), self.api.instant
+            )
+            result["scheduleKnown"] = scheduled is not None
+            return result
+        raise Unavailable("Unknown account view.")
+
+    def write(self, path, data):
+        name = path.removeprefix("/api/control/")
+        if not path.startswith("/api/control/") or name not in CONTROL:
+            raise Unavailable("Unsupported control.")
+        m = self.model
+        # Opening the second workspace must never reinstall the former web panel.
+        if name in ("open_second_account", "add_second_account"):
+            if self.slot != 1:
+                raise Unavailable("Open accounts from the first number.")
+            with m.lock:
+                if name == "add_second_account":
+                    self.api.accounts.create_secondary(self.root, data.get("phone"))
+                if not roster(self.api.accounts, self.root)["accounts"][1]["ending"]:
+                    raise Unavailable("Add the second number first.")
+            return {"status": "second_workspace_ready", "url": "jdlocal://second/"}
+        # The app directs this one explicit request to the selected owner's pipe.
+        # Leave validation, duplicate checks and the pending state to that model.
+        if name == "request_account_contact" and (
+            type(data.get("slot")) is not int or data["slot"] != self.slot
+        ):
+            raise Unavailable("Account mismatch. No contact was added.")
+        result = m.action(name, data)
+        if name == "contact_choices":
+            result["accounts"] = [
+                a
+                for a in roster(self.api.accounts, self.root)["accounts"]
+                if a["ending"]
+            ]
+        return result
+
+
+class Schedules:
+    """Uses the existing outbox, its locks, epoch checks and exact approval rules."""
+
+    def __init__(self):
+        root = activate("WhatsAppScheduler")
+        if not (root / ".runtime/queue.sqlite3").is_file():
+            raise Unavailable("Existing scheduler queue not found.")
+        import scheduler
+
+        self.api = scheduler
+        self.store = scheduler.Store()
+        self.expected = (scheduler.QueueError, Unavailable)
+
+    def read(self, path, q):
+        s = self.store
+        if path == "/api/status":
+            from bulk_preview import list_previews
+
+            get = s.get_setting
+            return dict(
+                service="whatsapp-scheduler",
+                host=socket.gethostname(),
+                timezone="America/Toronto",
+                paused=get("paused", True),
+                safari_enabled=get("safari_enabled", False),
+                execution_backend=get("execution_backend", "safari"),
+                execution_enabled=s.execution_ready(),
+                android_enabled=get("android_enabled", False),
+                contacts=s.list_contacts(),
+                messages=s.messages(),
+                bulk_previews=list_previews(s),
+                last_tick=get("last_tick"),
+                caffeine_guard={"enabled": False, "active": False},
+                caffeine_guard_error=get("caffeine_guard_last_error"),
+                live_send_tested=get("live_send_tested", False),
+                setup_check=get("setup_check", None),
+            )
+        if path == "/api/readiness":
+            try:
+                return self.api.adapter(s).readiness()
+            except self.api.QueueError as e:
+                return dict(
+                    backend=s.get_setting("execution_backend"),
+                    ready=False,
+                    blocker=str(e),
+                )
+        if path == "/api/summary":
+            rows = s.messages()
+            return dict(
+                armed=sum(r["state"] == "armed" for r in rows),
+                count=len(rows),
+                paused=s.get_setting("paused", True),
+                enabled=s.execution_ready(),
+                tick=s.get_setting("last_tick"),
+            )
+        if re.fullmatch(r"/bulk-preview/[a-f0-9]{64}", path):
+            f = s.path / "import-previews" / (path.split("/")[-1] + ".html")
+            if f.is_file() and not f.is_symlink():
+                return {"document": f.read_text()}
+        raise Unavailable("Unknown schedule view.")
+
+    def write(self, path, data):
+        key = path.removeprefix("/api/")
+        if not path.startswith("/api/") or key not in SCHEDULE:
+            raise Unavailable("Unsupported schedule control.")
+        s = self.store
+        if key == "pause":
+            return dict(ok=True, inflight=s.pause(data.get("paused")))
+        if key == "safari-disable":
+            return dict(ok=True, inflight=s.disable_execution())
+        if key == "dry-run":
+            return self.api.dispatcher(s).tick(dry_run=True)
+        if key == "draft":
+            return s.preview(
+                s.create(
+                    *(
+                        data.get(k)
+                        for k in ("contact_id", "body", "when", "fold", "request_id")
+                    )
+                )
+            )
+        mid = data.get("id")
+        if key == "review":
+            return s.preview(mid)
+        if key == "edit":
+            s.edit(mid, data.get("body"), data.get("when"), data.get("fold"))
+            return s.preview(mid)
+        if key == "cancel":
+            s.cancel(mid)
+            return {"ok": True}
+        if key == "arm":
+            if not s.execution_ready():
+                raise Unavailable("Verify the sender before arming.")
+            s.arm(mid, data.get("code"))
+            return {"ok": True}
+        if key == "contact":
+            # The installed headless scheduler permits only its approved binding.
+            raise Unavailable("Only the existing verified recipient is supported.")
+        if s.get_setting("execution_backend") != "headless":
+            raise Unavailable("Headless backend not selected.")
+        with s.sender_lock() as acquired:
+            if not acquired:
+                raise Unavailable("Sender busy.")
+            epoch = s.get_setting("safety_epoch", 0)
+            binding = s.get_setting("headless_binding", {})
+            self.api.adapter(s).prepare(s.contact(binding.get("id")), {})
+            with s.connect() as db:
+                settings = {
+                    r["key"]: json.loads(r["value"])
+                    for r in db.execute("SELECT * FROM settings")
+                }
+                if (
+                    settings.get("safety_epoch", 0) != epoch
+                    or settings.get("headless_binding") != binding
+                    or settings.get("execution_backend") != "headless"
+                ):
+                    raise Unavailable("Scheduler changed during verification.")
+                db.execute(
+                    "INSERT OR REPLACE INTO settings VALUES('headless_enabled','true')"
+                )
+                s._event(
+                    db,
+                    None,
+                    "headless_enabled",
+                    "exact_existing_binding_reverified_no_send",
+                )
+        return dict(ok=True, sent=False, paused=s.get_setting("paused", True))
+
+
+def dispatch(model, packet):
+    method = packet["method"]
+    url = urlsplit(packet["path"])
+    if url.netloc or url.scheme or url.fragment:
+        raise Unavailable("Invalid local operation.")
+    if method == "GET":
+        return model.read(url.path, {k: v[0] for k, v in parse_qs(url.query).items()})
+    if method != "POST" or url.query:
+        raise Unavailable("Unsupported request.")
+    body = packet["body"]
+    limit = (
+        8388608
+        if url.path == "/api/control/import_studio_chat"
+        else 65536
+        if isinstance(model, Schedules)
+        else 18000
+    )
+    if not isinstance(body, str) or not 0 < len(body.encode()) <= limit:
+        raise Unavailable("Invalid request size.")
+    data = json.loads(body)
+    if not isinstance(data, dict):
+        raise Unavailable("Invalid request.")
+    return model.write(url.path, data)
+
+
+def main():
+    os.umask(0o077)
+    slot = int(sys.argv[1])
+    if slot not in (1, 2, 3):
+        return 2
+    model = Schedules() if slot == 3 else Assistant(slot)
+    lock = threading.Lock()
+    out = sys.stdout
+    sys.stdout = sys.stderr
+
+    def answer(packet):
+        result = {"id": packet["id"]}
+        try:
+            result["value"] = dispatch(model, packet)
+        except model.expected as e:
+            result["error"] = str(e)
+        except Exception:
+            result["error"] = (
+                "Local request failed. Check current state before trying again."
+            )
+        encoded = json.dumps(result, separators=(",", ":"))
+        with lock:
+            print(encoded, file=out, flush=True)
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        for line in sys.stdin.buffer:
+            pool.submit(answer, json.loads(line))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

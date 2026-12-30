@@ -1,0 +1,235 @@
+import SwiftUI
+
+struct LearningReport: Decodable {
+  struct Account: Decodable, Identifiable {
+    let slot, size, tested, verified, review, failures: Int
+    let accuracy, baseline, recall: Double?
+    let comparison: [Scorecard]
+    let influence: [Factor]
+    let weights: [Double]
+    let cutoff: Double?
+    let tuned: Int
+    var id: Int { slot }
+  }
+  let comparison: [Scorecard]
+  let actionTests: Int
+  let actionTop, actionThree, actionBaseline: Double?
+  let routes: [String: [String: Int]]
+  let accounts: [Account]
+  let actions, positive, negative: Int
+  let next: String?
+  let ready: Bool
+}
+
+@MainActor final class LocalAgent: ObservableObject {
+  private let pipe = LocalChannel(4)
+  private var started = false
+  private var epoch = 0
+  @Published private(set) var learning = !UserDefaults.standard.bool(forKey: "learningOff")
+  @Published var report: LearningReport?
+  @Published var last: Date?
+  @Published var issue: String?
+  @Published var training = false
+  @Published var reasoning = false
+  @Published var result = ""
+  @Published var canRate = false
+
+  private(set) var spokenResult = ""
+  private var lastIntent = "unsupported"
+  @Published var testing = false
+  @Published var test: TopicTest?
+  func benchmark() async {
+    guard !testing && !reasoning else { return }
+    testing = true
+    defer { testing = false }
+    do {
+      let out = try await call("/benchmark", [:])
+      test = try JSONDecoder().decode(TopicTest.self, from: out)
+    } catch { issue = "Local routing test failed. Check the MLX runtime." }
+  }
+  func start(_ model: Dashboard) {
+    guard !started else { return }
+    started = true
+    model.communications.controlEvent = { [weak self] kind in self?.record(kind) }
+    model.sentinel.event = { [weak self] kind in self?.record(kind) }
+    model.pulse.event = { [weak self] kind in self?.record(kind) }
+    Task {
+      await update("/status", [:])
+      try? await Task.sleep(for: .seconds(6))
+      while !Task.isCancelled {
+        if learning { await sync(model.communications) }
+        try? await Task.sleep(for: .seconds(180))
+      }
+    }
+  }
+  func setLearning(_ enabled: Bool) {
+    epoch += 1
+    learning = enabled
+    UserDefaults.standard.set(!enabled, forKey: "learningOff")
+  }
+  func forget() async {
+    setLearning(false)
+    reasoning = false
+    result = ""
+    spokenResult = ""
+    canRate = false
+    last = nil
+    await update("/reset", [:])
+  }
+  func record(_ name: String) {
+    guard started && learning else { return }
+    Task { if learning { await update("/action", ["event": name]) } }
+  }
+  private func call(_ path: String, _ data: [String: Any]) async throws -> Data {
+    let input = String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+    let value = try await pipe.request(path, body: input)
+    return try JSONSerialization.data(withJSONObject: value)
+  }
+  private func update(_ path: String, _ data: [String: Any]) async {
+    do {
+      let out = try await call(path, data)
+      report = try JSONDecoder().decode(LearningReport.self, from: out)
+    } catch {
+      issue = "Local worker unavailable. Check the MLX installation and folder permissions."
+    }
+  }
+  func sync(_ hub: Communications) async {
+    guard learning && !training else { return }
+    training = true
+    defer { training = false }
+    let key = epoch
+    issue = nil
+    for i in 1...2 {
+      do {
+        let packet = try await hub.request(i, "/api/patterns?version=2") as? [String: Any]
+        guard learning, key == epoch else { return }
+        guard let samples = packet?["samples"] as? [[Int]] else {
+          throw Engine.failure("Missing samples")
+        }
+        await update("/train", ["slot": i, "samples": samples])
+      } catch { issue = "Account \(i) journal unavailable · previous model retained" }
+    }
+    if issue == nil && key == epoch { last = Date() }
+  }
+  private var revision = 0
+  func clearQuestion() {
+    revision += 1
+    reasoning = false
+    result = ""
+    spokenResult = ""
+    canRate = false
+  }
+  func classify(_ text: String, model: Dashboard) async {
+    guard !text.isEmpty else { return }
+    clearQuestion()
+    if let answer = model.liveAnswer(text) {
+      spokenResult = answer.speech
+      result = answer.text
+      lastIntent = answer.intent
+      canRate = learning
+      record("question")
+      return
+    }
+    reasoning = true
+    let request = revision
+    defer { if request == revision { reasoning = false } }
+    let key = epoch
+    do {
+      struct Route: Decodable { let intent: String }
+      let data = try await call("/classify", ["question": String(text.prefix(420))])
+      guard key == epoch, request == revision else { return }
+      let intent = try JSONDecoder().decode(Route.self, from: data).intent
+      lastIntent = intent
+      let routes = [
+        "jobs": "jobs", "running": "running", "paused": "paused", "stopped": "stopped",
+        "scheduled": "scheduled",
+        "failures": "failed jobs", "upcoming": "upcoming", "security": "sentinel",
+        "whatsapp": "quota", "storage": "disk",
+        "backup": "backup", "network": "network", "performance": "cpu", "timeline": "timeline",
+        "advice": "recommend", "calendar": "calendar", "mail": "unread mail",
+        "reminders": "reminders", "day": "my day",
+      ]
+      let query = intent == "recent" ? "failures recent " + text : routes[intent] ?? text
+      let answer = model.liveAnswer(query)
+      spokenResult =
+        answer?.speech ?? "Try asking about your Mac, appointments, unread mail, jobs or WhatsApp."
+      result = answer?.text ?? model.dashboardAnswer(query)
+      canRate = learning
+      record("question")
+    } catch {
+      if key == epoch, request == revision {
+        spokenResult =
+          "Local inference is unavailable. Try asking about memory, Calendar or unread mail."
+        result = model.answer(text)
+      }
+    }
+  }
+  func rate(_ helpful: Bool) {
+    guard canRate && learning else { return }
+    canRate = false
+    let intent = lastIntent
+    Task { if learning { await update("/rate", ["helpful": helpful, "intent": intent]) } }
+  }
+}
+
+struct LearningView: View {
+  @ObservedObject var agent: LocalAgent
+  let model: Dashboard
+  @State var confirm = false
+  var body: some View {
+    Panel("Local learning  /  shadow mode") {
+      HStack {
+        Image(systemName: "brain.head.profile").font(.largeTitle).foregroundStyle(ice)
+        VStack(alignment: .leading) {
+          Text("ChatGPT remains the WhatsApp writer").font(.title3.bold())
+          Text(
+            agent.report?.ready == true
+              ? "Qwen3 4B · local question routing · MLX" : "Checking local runtime…"
+          ).foregroundStyle(steel)
+        }
+        Spacer()
+        Toggle("Learn", isOn: Binding(get: { agent.learning }, set: agent.setLearning)).toggleStyle(
+          .switch)
+      }
+      if let error = agent.issue { Text(error).foregroundStyle(gold) }
+      Values(items: [
+        ("Action patterns", "\(agent.report?.actions ?? 0)"),
+        ("Rated helpful", "\(agent.report?.positive ?? 0)"),
+        ("Rated unhelpful", "\(agent.report?.negative ?? 0)"),
+      ])
+      Text("Next likely action · " + (agent.report?.next ?? "collecting transitions"))
+        .foregroundStyle(ice)
+      Text(
+        "Only action categories, timing buckets, recent activity counts and outcomes train the local predictor. No message text, identity, typed question, audio or command is saved by this agent. The Qwen weights stay fixed."
+      ).foregroundStyle(steel)
+      HStack {
+        Button(agent.training ? "Updating…" : "Update now") {
+          Task { await agent.sync(model.communications) }
+        }.disabled(!agent.learning || agent.training)
+        Button("Ask a question") { model.open(.brief) }
+        Spacer()
+        Text(agent.last.map { "Updated " + $0.formatted() } ?? "Waiting for journal scan").font(
+          .caption)
+      }.buttonStyle(ControlStyle(tint: ice))
+    }
+    if let report = agent.report {
+      Comparison(report: report)
+      RoutingPanel(agent: agent, report: report)
+    }
+    Panel("Switching criteria") {
+      Text("No automatic takeover").foregroundStyle(gold).bold()
+      Text(
+        "Outcome accuracy cannot measure wording, privacy or judgment. Test local replies separately and approve a provider change before retiring ChatGPT. This agent has no send or job execution tools."
+      )
+      Button("Erase learned counts and pause…") { confirm = true }.buttonStyle(
+        ControlStyle(tint: danger))
+    }.alert("Erase local learning?", isPresented: $confirm) {
+      Button("Erase and pause", role: .destructive) { Task { await agent.forget() } }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text(
+        "Deletes learned counts and feedback only. Re-enabling rebuilds patterns from existing local journals."
+      )
+    }
+  }
+}

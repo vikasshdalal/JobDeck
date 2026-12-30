@@ -1,0 +1,404 @@
+import SwiftUI
+
+extension Readout {
+  var memorySummary: String {
+    let total = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
+    var answer = "Your Mac has \(Int(total.rounded())) GB of memory."
+    if let memory {
+      let used = total * memory / 100
+      answer += String(
+        format: " You’re using about %.1f GB, or %d%%. That leaves roughly %.1f GB available.",
+        used,
+        Int(memory.rounded()), total - used)
+    }
+    return answer
+  }
+}
+
+struct LiveAnswer {
+  let text: String
+  let intent: String
+  // Only aggregate answers are eligible for read-aloud.
+  let speech: String
+  init(_ text: String, _ intent: String, speak: String? = nil) {
+    self.text = text
+    self.intent = intent
+    self.speech = speak ?? text
+  }
+}
+
+enum LocalDestination: Equatable {
+  case panel(NexusPage)
+  case overview
+  case app(DaySource)
+  static func resolve(_ text: String) -> Self? {
+    let words = text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(
+      separator: " ")
+    for prefix in ["open ", "show ", "go to ", "show me ", "take me to "]
+    where words.hasPrefix(prefix) {
+      let name = String(words.dropFirst(prefix.count))
+      if name == "overview" { return .overview }
+      if let view = NexusPage.allCases.first(where: { $0.rawValue.lowercased() == name }) {
+        return .panel(view)
+      }
+      if let app = DaySource.allCases.first(where: {
+        $0.rawValue.lowercased() == name || "my " + $0.rawValue.lowercased() == name
+      }) {
+        return .app(app)
+      }
+    }
+    return nil
+  }
+  @MainActor func visit(_ model: Dashboard) {
+    switch self {
+    case .panel(let page): model.open(page)
+    case .overview: model.navigate(.overview)
+    case .app(let app): app.launch()
+    }
+  }
+}
+
+extension Dashboard {
+  var spokenQuota: String {
+    let accounts = (1...2).compactMap { slot -> String? in
+      guard let usage = communications.account[slot]?.today else { return nil }
+      if usage.remaining == 0 {
+        return "Account \(slot) has used all \(usage.limit) AI attempts for today."
+      }
+      return "Account \(slot) has \(usage.remaining) of its \(usage.limit) AI attempts left today."
+    }
+    if accounts.isEmpty {
+      return "I don’t have a current WhatsApp quota. Check your account connections in Jobdeck."
+    }
+    return accounts.joined(separator: " ")
+  }
+  func liveAnswer(_ text: String) -> LiveAnswer? {
+    let q = text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(
+      separator: " ")
+    let padded = " " + q + " "
+    func has(_ names: String...) -> Bool { names.contains { padded.contains(" " + $0 + " ") } }
+    if has(
+      "delete", "pause", "restart", "send", "resume", "stop", "disable", "enable", "cancel",
+      "create", "book", "reschedule", "remove", "reply", "mark", "write", "compose", "turn off",
+      "turn on", "shut down", "reboot", "run job", "run my jobs", "edit", "run a job")
+    {
+      return LiveAnswer(
+        "Questions are read-only. Use the relevant controls to make a change.", "unsupported")
+    }
+    let r = pulse.reading
+    if ["today", "what s on today", "what is on today", "what s left today"].contains(q)
+      || has(
+        "my day", "day ahead", "briefing", "daily summary", "today s summary", "my morning",
+        "today s overview", "how does today look")
+    {
+      return LiveAnswer(
+        [day.calendarAnswer, day.mailAnswer, day.reminderAnswer].joined(separator: "\n"), "day")
+    }
+    if has("what time is it", "current time", "what day is it", "today s date", "what is the date")
+    {
+      return LiveAnswer(Date().formatted(date: .complete, time: .shortened), "day")
+    }
+    if has("whatsapp", "whats app", "what s app", "quota", "bridge", "chats") {
+      return LiveAnswer(quotas.joined(separator: "\n"), "whatsapp", speak: spokenQuota)
+    }
+    if has("outlook", "gmail") && !has("apple mail") {
+      return LiveAnswer(
+        "I can check the combined Apple Mail inbox. I can’t separate counts by account.", "mail")
+    }
+    if has("unread", "mail", "email", "emails", "inbox", "e mail", "e mails", "mails") {
+      let other = has("meetings", "appointments", "calendar") ? day.calendarAnswer + "\n" : ""
+      return LiveAnswer(other + day.mailAnswer, "mail")
+    }
+    if has("reminders", "reminder", "to dos") { return LiveAnswer(day.reminderAnswer, "reminders") }
+    if !has("job", "jobs", "whatsapp")
+      && has(
+        "calendar", "calender", "appointments", "appointment", "schedule", "meeting", "meetings",
+        "scheduled today", "agenda",
+        "events today", "am i free", "free time", "next event", "focus time", "overlaps",
+        "conflicts", "am i busy", "when am i available", "free window", "free slot", "my agenda",
+        "what s next",
+        "what is next")
+    {
+      if has("tomorrow", "yesterday", "week", "month") {
+        return LiveAnswer(
+          "I can check today’s calendar only. Open Calendar for other dates.", "calendar")
+      }
+      return LiveAnswer(
+        has("free", "overlaps", "gaps", "focus", "conflicts", "busy", "available")
+          ? day.freeAnswer : day.calendarAnswer, "calendar")
+    }
+    if has("memory", "ram", "r a m", "swap", "unified memory") {
+      var answer = r.memorySummary
+      if has("swap") {
+        answer +=
+          r.swap.map { " Your Mac is using \(capacity($0)) of swap." }
+          ?? " I don’t have a swap reading yet."
+      }
+      if has("storage", "disk", "space") {
+        answer +=
+          r.free.map { " You have \(capacity($0)) free on disk." }
+          ?? " I don’t have a disk reading yet."
+      }
+      if has("cpu", "processor") {
+        answer += r.cpu == nil ? " I don’t have a CPU reading yet." : " CPU usage is \(pct(r.cpu))."
+      }
+      return LiveAnswer(answer, "performance")
+    }
+    if has("uptime", "how long has my mac", "since reboot", "since boot") {
+      let formatter = DateComponentsFormatter()
+      formatter.allowedUnits = [.day, .hour, .minute]
+      formatter.unitsStyle = .full
+      formatter.maximumUnitCount = 2
+      let uptime = formatter.string(from: ProcessInfo.processInfo.systemUptime) ?? r.uptime
+      return LiveAnswer("Your Mac has been running for \(uptime).", "performance")
+    }
+    if has("disk", "storage", "space", "drive", "ssd") {
+      guard let free = r.free else {
+        return LiveAnswer("I don’t have a disk reading yet.", "storage")
+      }
+      let amount =
+        "You have \(capacity(free)) free" + (r.total.map { " out of \(capacity($0))" } ?? "")
+        + " on disk."
+      return LiveAnswer(amount + " " + pulse.book.freePrediction, "storage", speak: amount)
+    }
+    if has(
+      "cpu", "processor", "cores", "heat", "temperature", "temp", "hot", "thermal", "battery",
+      "mac health", "system status", "system stats", "how is my mac", "how s my mac")
+    {
+      let heat =
+        r.temperature.map { " The hottest chip sensor reads \(Int($0.rounded())) degrees Celsius." }
+        ?? ""
+      var summary =
+        r.cpu == nil
+        ? "I don’t have a CPU reading yet."
+        : "Your Mac is using \(pct(r.cpu)) of its CPU across \(ProcessInfo.processInfo.activeProcessorCount) active cores."
+      if r.thermal != "Unknown" { summary += " Thermal pressure is \(r.thermal.lowercased())." }
+      summary += heat
+      if has("battery") {
+        summary =
+          r.battery == "No battery reported"
+          ? "Your Mac isn’t reporting a battery."
+          : "Your battery is at " + r.battery.replacingOccurrences(of: " · ", with: ", ") + "."
+      }
+      if has("health", "system", "my mac") { summary += " " + r.memorySummary }
+      return LiveAnswer(summary, "performance")
+    }
+    if has("network", "internet", "upload", "download") {
+      let speeds = [
+        r.down.map { "downloading at " + rate($0) }, r.up.map { "uploading at " + rate($0) },
+      ].compactMap { $0 }
+      let voice =
+        speeds.isEmpty
+        ? "I don’t have a network reading yet."
+        : "Your Mac is " + speeds.joined(separator: " and ") + "."
+      return LiveAnswer(dashboardAnswer("network"), "network", speak: voice)
+    }
+    if has("sentinel", "security", "breach", "password", "privacy") {
+      let answer = dashboardAnswer("security")
+      let stale =
+        sentinel.stale || sentinel.state.paused ? "The last assessment may be out of date. " : ""
+      let priority = sentinel.priorities
+      let due = sentinel.pendingReviews
+      let summary =
+        "Sentinel shows \(priority) priority \(priority == 1 ? "check" : "checks") and \(due) \(due == 1 ? "review" : "reviews") due."
+      return LiveAnswer(answer, "security", speak: stale + summary)
+    }
+    if has(
+      "failures", "failed", "errors", "issues", "exit", "fail", "error", "jobs", "job", "running",
+      "paused", "stopped", "backup", "timeline", "recommend", "changed", "happened", "upcoming")
+    {
+      let answer = dashboardAnswer(q == "job" ? "jobs" : q)
+      let failed = has("failures", "failed", "errors", "issues", "exit", "fail", "error")
+      let jobs = has("jobs", "job", "running", "paused", "stopped")
+      let topic =
+        failed
+        ? (answer.hasPrefix("Observed") ? "recent" : "failures")
+        : has("backup")
+          ? "backup"
+          : has("timeline", "changed", "happened")
+            ? "timeline" : has("upcoming", "next") ? "upcoming" : jobs ? "jobs" : "advice"
+      var speech = "I’ve displayed the details in Briefing."
+      if failed && (answer.hasPrefix("Observed") || answer.hasPrefix("Last nonzero exits")) {
+        speech = String(answer.prefix(while: { !$0.isNewline }))
+      } else if topic == "jobs", answer.first?.isNumber == true,
+        let separator = answer.range(of: " jobs · ")
+      {
+        speech = String(answer[..<separator.lowerBound]) + " jobs."
+        if answer == dashboardAnswer("jobs") {
+          let running = active.filter(\.running).count
+          let issues = active.filter(\.issue).count
+          speech =
+            "You have \(active.count) \(active.count == 1 ? "job" : "jobs") in total. \(running) \(running == 1 ? "is" : "are") running, and \(issues) last exited with an error."
+        }
+      } else if topic == "timeline" {
+        let count = min(8, events.count)
+        speech = "I found \(count) recent \(count == 1 ? "event" : "events") to show you."
+      } else if topic == "advice" {
+        speech =
+          "I have \(advises.count) \(advises.count == 1 ? "item" : "items") in your briefing."
+      } else if topic == "backup" {
+        speech = "Your backup check is on screen."
+      }
+      return LiveAnswer(answer, topic, speak: speech)
+    }
+    return nil
+  }
+}
+
+struct Ask: View {
+  let model: Dashboard
+  @ObservedObject var voice: VoiceInput
+  @ObservedObject var agent: LocalAgent
+  @StateObject private var reply = VoiceReply()
+  @AppStorage("briefing.speakAnswers") private var speak = true
+  @State private var showingVoice = false
+  @State private var input = ""
+  @State private var task: Task<Void, Never>?
+  @State private var aloud = ""
+  @FocusState private var focus: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  private func cancel() {
+    task?.cancel()
+    reply.stop()
+    aloud = ""
+    agent.clearQuestion()
+  }
+  private func ask(_ value: String, spoken: Bool = false, preview: Bool = false) {
+    cancel()
+    input = value
+    let question = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !question.isEmpty else { return }
+    if let destination = LocalDestination.resolve(question) {
+      if !preview { destination.visit(model) }
+      return
+    }
+    task = Task { @MainActor in
+      if preview {
+        do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+        guard model.liveAnswer(question) != nil else { return }
+      }
+      guard !Task.isCancelled else { return }
+      await agent.classify(question, model: model)
+      guard !Task.isCancelled, !agent.result.isEmpty else { return }
+      aloud = agent.spokenResult
+      if spoken && speak && NSApp.isActive { reply.say(aloud) }
+    }
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 12) {
+        Image(systemName: voice.active || reply.talking ? "waveform" : "waveform.and.mic")
+          .font(.title2).foregroundStyle(ice)
+          .symbolEffect(
+            .variableColor.iterative, isActive: !reduced && (voice.recording || reply.talking)
+          )
+          .frame(width: 36, height: 36).background(ice.opacity(0.1), in: Circle())
+          .overlay(Circle().stroke(ice.opacity(0.48)))
+          .shadow(color: ice.opacity(0.36), radius: 6)
+        TextField(
+          "Ask about your Mac, today or WhatsApp…",
+          text: Binding(get: { input }, set: { ask($0, preview: true) })
+        )
+        .textFieldStyle(.plain).font(.title3).focused($focus).disabled(voice.active)
+        .onSubmit { ask(input) }
+        if !input.isEmpty && !voice.active {
+          Button {
+            cancel()
+            input = ""
+            voice.stop()
+            focus = true
+          } label: {
+            Image(systemName: "xmark.circle.fill").foregroundStyle(steel)
+          }.buttonStyle(.plain).help("Clear question").accessibilityLabel("Clear question")
+        }
+        Button("Ask") { ask(input) }.buttonStyle(ControlStyle(tint: ice)).disabled(
+          input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || voice.active
+            || agent.reasoning)
+        Button {
+          if voice.active {
+            voice.finish()
+          } else {
+            cancel()
+            input = ""
+            task = Task {
+              guard !Task.isCancelled else { return }
+              await voice.start(update: { input = $0 }, submit: { ask($0, spoken: true) })
+            }
+          }
+        } label: {
+          Label(
+            voice.recording ? "Stop" : voice.active ? "Cancel" : "Speak",
+            systemImage: voice.active ? "stop.fill" : "mic.fill")
+        }.buttonStyle(ControlStyle(tint: voice.active ? danger : ice))
+      }
+      HStack {
+        if voice.recording {
+          ProgressView(value: voice.level).tint(ice).frame(width: 62).accessibilityLabel(
+            "Input level")
+        }
+        Text(
+          voice.active || (!voice.status.isEmpty && input.isEmpty)
+            ? voice.status
+            : agent.reasoning
+              ? "Checking locally…"
+              : reply.talking
+                ? "Speaking answer…"
+                : "On this Mac  /  Pause to submit by voice · Return to run a command"
+        )
+        .font(.callout).foregroundStyle(voice.active ? ice : steel)
+        Spacer()
+        Button {
+          showingVoice = true
+        } label: {
+          Label("Voice", systemImage: "slider.horizontal.3").fixedSize()
+        }.buttonStyle(ControlStyle(tint: ice)).disabled(voice.active || agent.reasoning)
+          .help("Configure and preview the assistant voice")
+          .popover(isPresented: $showingVoice) { AssistantVoiceSettings(reply: reply) }
+        Toggle("Speak answers", isOn: $speak).toggleStyle(.switch).controlSize(.small).onChange(
+          of: speak
+        ) { if !speak { reply.stop() } }
+      }
+      if !agent.result.isEmpty {
+        VStack(alignment: .leading, spacing: 10) {
+          HStack {
+            Image(systemName: "scope").foregroundStyle(mintLight)
+            Text("LOCAL RESPONSE").micro().foregroundStyle(mintLight)
+            Spacer()
+            if agent.canRate && agent.learning {
+              Button("Helpful") { agent.rate(true) }
+              Button("Missed it") { agent.rate(false) }
+            }
+            Button(reply.talking ? "Stop audio" : "Read aloud") {
+              if reply.talking { reply.stop() } else { reply.say(aloud) }
+            }.disabled(aloud.isEmpty)
+          }.buttonStyle(ControlStyle(tint: ice))
+          Text(agent.result).textSelection(.enabled).font(
+            .system(size: 16, weight: .medium, design: .rounded)
+          ).fixedSize(horizontal: false, vertical: true)
+        }.padding(13).background(mintLight.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+          .overlay(alignment: .leading) {
+            Capsule().fill(mintLight).frame(width: 3).padding(.vertical, 8).shadow(
+              color: mintLight, radius: 6)
+          }
+      } else if !voice.active && !agent.reasoning {
+        HStack {
+          ForEach(
+            ["My day", "Memory", "WhatsApp quota", "Free time", "Open Mac health"], id: \.self
+          ) { q in
+            Button(q) { ask(q) }.buttonStyle(ControlStyle(tint: ice))
+          }
+        }
+      }
+    }.padding(16).panel().onAppear { focus = true }.onDisappear {
+      cancel()
+      voice.stop()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification))
+    { _ in
+      reply.stop()
+      if voice.recording || (voice.active && !input.isEmpty) {
+        voice.stop("Microphone off · Jobdeck lost focus")
+      }
+    }
+  }
+}

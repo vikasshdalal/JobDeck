@@ -1,0 +1,346 @@
+import AVFoundation
+import LocalAuthentication
+import Network
+import SwiftUI
+import UserNotifications
+import VisionKit
+import WatchConnectivity
+
+struct Scanner: UIViewControllerRepresentable {
+  let found: (String) -> Void
+  final class Delegate: NSObject, DataScannerViewControllerDelegate {
+    var found: (String) -> Void
+    init(_ found: @escaping (String) -> Void) { self.found = found }
+    func dataScanner(
+      _ scanner: DataScannerViewController, didAdd added: [RecognizedItem],
+      allItems: [RecognizedItem]
+    ) {
+      for item in added {
+        if case .barcode(let barcode) = item, let text = barcode.payloadStringValue,
+          LinkKey(code: text) != nil
+        {
+          scanner.stopScanning()
+          found(text)
+          break
+        }
+      }
+    }
+  }
+  func makeCoordinator() -> Delegate { Delegate(found) }
+  func makeUIViewController(context: Context) -> DataScannerViewController {
+    let v = DataScannerViewController(
+      recognizedDataTypes: [.barcode(symbologies: [.qr])], recognizesMultipleItems: false,
+      isHighlightingEnabled: true)
+    v.delegate = context.coordinator
+    try? v.startScanning()
+    return v
+  }
+  func updateUIViewController(_ v: DataScannerViewController, context: Context) {}
+}
+
+final class WatchStatus: NSObject, WCSessionDelegate {
+  func session(
+    _ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
+    error: Error?
+  ) {}
+  func sessionDidBecomeInactive(_ session: WCSession) {}
+  func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+  func paired() -> UInt8 {
+    guard WCSession.isSupported() else { return 2 }
+    let session = WCSession.default
+    if session.activationState != .activated {
+      session.delegate = self
+      session.activate()
+      return 2
+    }
+    return session.isPaired ? 1 : 0
+  }
+}
+@MainActor final class Pocket: ObservableObject {
+  let watch = WatchStatus()
+  @Published var shareHealth = false
+  func report() -> Data {
+    let os = ProcessInfo.processInfo.operatingSystemVersion
+    let phone = UIDevice.current
+    phone.isBatteryMonitoringEnabled = true
+    let charge = phone.batteryLevel
+    let auth = LAContext()
+    return Data([
+      PhoneCommand.health.rawValue, UInt8(clamping: os.majorVersion),
+      UInt8(clamping: os.minorVersion),
+      charge < 0 ? 255 : UInt8(clamping: Int((charge * 100).rounded())),
+      phone.batteryState == .charging ? 1 : 0,
+      auth.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) ? 1 : 0,
+      auth.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) ? 1 : 0,
+      watch.paired(),
+    ])
+  }
+  @Published var summary: PhoneSummary?
+  @Published var status = "Waiting for Mac"
+  @Published var result = ""
+  @Published var paired = PairStore.read() != nil
+  @Published var alerts = false
+  @Published var busy = false
+  var authenticating = false
+  private var lastAlert = ""
+  private var connection: NWConnection?
+  private var buffer = Data()
+  func cancel() {
+    connection?.cancel()
+    connection = nil
+    busy = false
+  }
+  func ask(_ action: PhoneCommand, bootstrap: LinkKey? = nil) {
+    guard !busy, let key = bootstrap ?? PairStore.read() else { return }
+    busy = true
+    buffer.removeAll()
+    let target = NWEndpoint.service(
+      name: key.name, type: LinkKey.service, domain: "local.", interface: nil)
+    let c = NWConnection(to: target, using: key.parameters())
+    connection = c
+    c.start(queue: .main)
+    c.send(
+      content: (action == .summary && shareHealth) ? report() : Data([action.rawValue]),
+      completion: .contentProcessed { _ in })
+    receive(c, action)
+    Task {
+      try? await Task.sleep(for: .seconds(12))
+      if self.connection === c { self.failed(action) }
+    }
+  }
+  private func failed(_ action: PhoneCommand) {
+    cancel()
+    status = "Offline · check Wi-Fi and Mac sharing"
+    if action == .pair { status = "Pairing failed · request a fresh code" }
+    if action.rawValue >= 3 { result = "Pause unconfirmed · verify on Mac" }
+  }
+  private func receive(_ c: NWConnection, _ action: PhoneCommand) {
+    c.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, done, error in
+      Task { @MainActor in
+        guard let self, self.connection === c else { return }
+        if let data { self.buffer.append(data) }
+        guard error == nil, self.buffer.count <= 8192 else {
+          self.failed(action)
+          return
+        }
+        guard done else {
+          self.receive(c, action)
+          return
+        }
+        if action == .pair {
+          guard let code = String(data: self.buffer, encoding: .utf8),
+            let key = LinkKey(code: code), PairStore.store(key)
+          else {
+            self.failed(action)
+            return
+          }
+          self.paired = true
+          self.status = "Paired · connecting"
+          self.summary = nil
+          self.cancel()
+          Task {
+            try? await Task.sleep(for: .seconds(1))
+            self.ask(.summary)
+          }
+          return
+        }
+        guard let row = try? JSONDecoder().decode(PhoneSummary.self, from: self.buffer) else {
+          self.failed(action)
+          return
+        }
+        self.summary = row
+        self.status = "Connected"
+        if let message = row.result { self.result = message }
+        self.cancel()
+        let warn =
+          (row.priority ?? 0) > 0 || (row.issues ?? 0) > 0
+          || row.accounts.contains { $0.contains("Disconnected") || $0.contains("Unavailable") }
+        let alert =
+          warn
+          ? "\(row.priority ?? -1)·\(row.issues ?? -1)·\(row.accounts.map{$0.split(separator:" ").first ?? ""})"
+          : ""
+        if self.alerts && warn && self.lastAlert != alert {
+          let message = UNMutableNotificationContent()
+          message.title = "Jobdeck"
+          message.body = "Check the latest Mac or WhatsApp status."
+          message.sound = .default
+          try? await UNUserNotificationCenter.current().add(
+            .init(identifier: "jobdeck.alert", content: message, trigger: nil))
+        }
+        self.lastAlert = alert
+      }
+    }
+  }
+  func pause(_ action: PhoneCommand) async {
+    authenticating = true
+    defer { authenticating = false }
+    let auth = LAContext()
+    guard
+      (try? await auth.evaluatePolicy(
+        .deviceOwnerAuthenticationWithBiometrics,
+        localizedReason: "Approve a WhatsApp pause on your Mac")) == true
+    else {
+      result = "Biometric approval required"
+      return
+    }
+    guard !busy else {
+      result = "Refresh in progress. Try again."
+      return
+    }
+    result = "Waiting for confirmation…"
+    ask(action)
+  }
+}
+
+class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+  func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    UNUserNotificationCenter.current().delegate = self
+    return true
+  }
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+  ) async -> UNNotificationPresentationOptions { [.banner, .sound] }
+}
+@main struct PocketApp: App {
+  @UIApplicationDelegateAdaptor(Alerts.self) var delegate
+  @StateObject var pocket = Pocket()
+  @Environment(\.scenePhase) var phase
+  @State var scan = false
+  @State var pause: PhoneCommand?
+  @State var forget = false
+  var body: some Scene {
+    WindowGroup {
+      NavigationStack {
+        List {
+          Section {
+            Label(pocket.status, systemImage: "desktopcomputer").foregroundStyle(.cyan)
+            if let row = pocket.summary {
+              Text("Snapshot · " + row.date.formatted()).font(.caption)
+              LabeledContent("Running jobs", value: count(row.running))
+              LabeledContent("Exit issues", value: count(row.issues))
+              LabeledContent("Sentinel priorities", value: count(row.priority))
+              LabeledContent("CPU / RAM", value: percent(row.cpu) + " / " + percent(row.ram))
+              LabeledContent(
+                "Free storage",
+                value: row.free.map {
+                  ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file)
+                } ?? "—")
+            }
+          } header: {
+            Text("Mac telemetry")
+          }
+          if pocket.paired {
+            Section("WhatsApp") {
+              if let row = pocket.summary {
+                ForEach(row.accounts.indices, id: \.self) { i in
+                  LabeledContent("Account \(i+1)", value: row.accounts[i])
+                }
+                LabeledContent("Schedules", value: row.queue)
+              }
+              Button("Pause replies on both numbers") { pause = .replies }
+              Button("Pause schedules") { pause = .schedules }
+              Button("Pause both services", role: .destructive) { pause = .both }
+              if !pocket.result.isEmpty { Text(pocket.result).foregroundStyle(.orange) }
+            }
+            Section {
+              Toggle("Share device health for this session", isOn: $pocket.shareHealth)
+                .onChange(of: pocket.shareHealth) { _, on in
+                  if !on { UIDevice.current.isBatteryMonitoringEnabled = false }
+                  pocket.ask(.summary)
+                }
+              Text(
+                "Reports iOS version, battery, paired watch and whether device authentication and biometrics are available. No biometric data or device identifiers."
+              ).font(.caption).foregroundStyle(.secondary)
+              Toggle(
+                "Session alerts",
+                isOn: Binding(
+                  get: { pocket.alerts },
+                  set: { on in
+                    Task {
+                      if on {
+                        pocket.alerts =
+                          (try? await UNUserNotificationCenter.current().requestAuthorization(
+                            options: [.alert, .sound])) == true
+                      } else {
+                        pocket.alerts = false
+                      }
+                    }
+                  }))
+              Button("Refresh") { pocket.ask(.summary) }
+              Button("Forget Mac", role: .destructive) { forget = true }
+            } footer: {
+              Text(
+                "Polls while open on the same local network. Alerts cover newly observed issues. Revoke access on the Mac to invalidate this pairing."
+              )
+            }
+          } else {
+            Section("Connect") {
+              Text(
+                "In Jobdeck on your Mac, open Nexus → iPhone → Pair iPhone. Use the same Wi-Fi network."
+              )
+              Button("Scan private pairing code") {
+                Task {
+                  if await AVCaptureDevice.requestAccess(for: .video),
+                    DataScannerViewController.isSupported, DataScannerViewController.isAvailable
+                  {
+                    scan = true
+                  } else {
+                    pocket.status = "Camera unavailable · check permissions"
+                  }
+                }
+              }
+            }
+          }
+        }.navigationTitle("Jobdeck Pocket")
+          .scrollContentBackground(.hidden).background(
+            LinearGradient(
+              colors: [Color(red: 0.02, green: 0.13, blue: 0.19), .black], startPoint: .topLeading,
+              endPoint: .bottomTrailing)
+          )
+          .sheet(isPresented: $scan) {
+            Scanner { code in
+              scan = false
+              pocket.ask(.pair, bootstrap: LinkKey(code: code))
+            }
+          }
+          .confirmationDialog(
+            "Pause on the Mac? In-flight messages may finish.",
+            isPresented: Binding(get: { pause != nil }, set: { if !$0 { pause = nil } }),
+            titleVisibility: .visible, presenting: pause
+          ) { cmd in
+            Button("Approve with biometrics", role: .destructive) {
+              Task { await pocket.pause(cmd) }
+            }
+          }
+          .alert("Remove this Mac?", isPresented: $forget) {
+            Button("Forget", role: .destructive) {
+              pocket.cancel()
+              if PairStore.remove() {
+                pocket.paired = false
+                pocket.shareHealth = false
+                pocket.summary = nil
+                pocket.status = "Unpaired"
+                pocket.result = ""
+              }
+            }
+            Button("Cancel", role: .cancel) {}
+          }
+      }.tint(.cyan).preferredColorScheme(.dark)
+        .task(id: phase) {
+          guard phase == .active else {
+            if phase == .background { pocket.cancel() }
+            return
+          }
+          while !Task.isCancelled {
+            if pocket.paired && pause == nil && !pocket.authenticating { pocket.ask(.summary) }
+            try? await Task.sleep(for: .seconds(20))
+          }
+        }
+    }
+  }
+  func count(_ x: Int?) -> String { x.map(String.init) ?? "—" }
+  func percent(_ x: Double?) -> String { x.map { "\(Int($0))%" } ?? "—" }
+}

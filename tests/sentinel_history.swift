@@ -1,0 +1,254 @@
+// Run against the same state transitions used by the production monitor.
+import Foundation
+
+@main
+struct CheckHistory {
+  static func scan(
+    _ marks: [String: String], _ ports: [String], full: Bool = true, firewall: String = "ok"
+  ) -> SentinelScan {
+    var rows = [
+      SentinelFinding(
+        id: "listeners", category: "Network", title: "Visible", status: "review", evidence: "test",
+        advice: "", target: "", details: ports)
+    ]
+    if full {
+      rows.append(
+        SentinelFinding(
+          id: "firewall", category: "Mac", title: "Firewall", status: firewall, evidence: "test",
+          advice: "", target: "", details: []))
+    }
+    return SentinelScan(findings: rows, marks: marks, full: full)
+  }
+  @MainActor static func main() async throws {
+    let phone = PocketHealth(Data([27, 3, 73, 1, 1, 1, 1]))
+    precondition(phone?.detail.contains("73%") == true && phone?.fresh == true)
+    for invalid: [UInt8] in [[27, 3, 73], [27, 3, 130, 0, 0, 0, 1], [27, 3, 100, 0, 3, 1, 1]] {
+      precondition(PocketHealth(Data(invalid)) == nil)
+    }
+    precondition(ProviderHTTP.breachURL("a@@b") == nil)
+    precondition(
+      ProviderHTTP.breachURL("a+tag@example.org")?.absoluteString.contains("%2B") == true)
+    let hits = try ProviderHTTP.count((Data(#"[{"Name":"Test"}]"#.utf8), 200))
+    let missing = try ProviderHTTP.count((Data(), 404))
+    precondition(hits == 1 && missing == 0)
+    for status in [200, 401, 429, 503] {
+      precondition((try? ProviderHTTP.count((Data(), status))) == nil)
+    }
+    print("Companion health payload and provider parsing passed.")
+    precondition(Communications.targets(.both) == [1, 2, 3])
+    precondition(Communications.targets(.replies) == [1, 2])
+    precondition(Communications.targets(.schedules) == [3])
+    precondition(Communications.targets(.summary).isEmpty && Communications.targets(.pair).isEmpty)
+    let tmp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+      .appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o750], ofItemAtPath: tmp.path)
+    let originalMode = try FolderMode.access(tmp)
+    let narrowed = try FolderMode.access(tmp, change: originalMode)
+    precondition(narrowed.mode == 0o700)
+    let rejected = try? FolderMode.access(tmp, change: originalMode)
+    precondition(rejected == nil)
+    let restored = try FolderMode.access(tmp, change: originalMode, undo: true)
+    precondition(restored == originalMode)
+    print("Temporary folder approval, stale-state refusal and rollback passed.")
+    let folder = tmp.appendingPathComponent("Demo-" + String(repeating: "a", count: 28))
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    try Data().write(to: folder.appendingPathComponent("info.plist"))
+    precondition(CleanupItem.inspect(folder, root: tmp) == nil)
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date().addingTimeInterval(-31 * 86400)], ofItemAtPath: folder.path)
+    precondition(CleanupItem.inspect(folder, root: tmp) != nil)
+    let alias = tmp.appendingPathComponent("Alias-" + String(repeating: "b", count: 28))
+    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: folder)
+    precondition(CleanupItem.inspect(alias, root: tmp) == nil)
+    print("Cleanup age and symlink guards passed.")
+    var book = RecordBook()
+    let job = Moment(group: "Jobs", text: "test")
+    let evidence = book.investigation(
+      job,
+      events: [
+        job, Moment(group: "Sentinel", text: "update"),
+        Moment(date: Date().addingTimeInterval(-4000), group: "Jobs", text: "test"),
+      ])
+    precondition(evidence.count == 2)
+    var reading = Readout()
+    reading.cpu = 92
+    precondition(book.anomalies(reading).isEmpty)
+    for i in 0...12 {
+      book.history.append(
+        Sample(
+          date: Date().addingTimeInterval(Double(i - 12) * 7500), cpu: 12, memory: 60,
+          free: 100e9 - Double(i) * 1e9))
+    }
+    precondition(book.anomalies(reading).count == 1 && book.freePrediction.contains("days to"))
+    let d = Dashboard()
+    precondition(d.answer("delete my jobs").contains("read-only"))
+    precondition(d.answer("failed jobs in the last 24 hours").contains("Observed"))
+    var load = Readout()
+    load.thermal = "Critical"
+    load.cpu = 85
+    load.memory = 91
+    load.free = 9e9
+    load.total = 512e9
+    let five = Array(repeating: load, count: 5)
+    let observations = OrbitSignal.device(load, five)
+    precondition(observations.prefix(2).map(\.level) == [.urgent, .urgent])
+    precondition(observations.filter { $0.level == .review }.count == 2)
+    precondition(!OrbitSignal.device(load, Array(five.dropLast())).contains { $0.level == .review })
+    var interrupted = five
+    interrupted[2].memory = nil
+    precondition(OrbitSignal.device(load, interrupted).filter { $0.level == .review }.count == 1)
+    let privateOrbit = d.orbitSnapshot(privateMode: true, today: true)
+    precondition(privateOrbit.summary.isEmpty && privateOrbit.scene == "PRIVATE")
+    precondition(privateOrbit.signals == OrbitSignal.device(d.pulse.reading, []))
+    let operations = d.orbitSnapshot(privateMode: false, today: false)
+    precondition(operations.summary.count == 4 && operations.summary[1].1 == "Awaiting data")
+    precondition(!operations.signals.contains { $0.target == .brief })
+    let today = d.orbitSnapshot(privateMode: false, today: true)
+    precondition(today.summary[0].1 == "Connect Calendar" && today.summary[2].1 == "Connect Mail")
+    precondition(today.signals.contains { $0.target == .brief })
+    precondition(Set(today.signals.map(\.id)).count == today.signals.count)
+    print("Orbit priority ordering, sustained load, missing samples, modes and privacy passed.")
+    let gb = ProcessInfo.processInfo.physicalMemory / 1_073_741_824
+    d.pulse.reading.memory = 50
+    await d.learner.classify("How much memory do I have?", model: d)
+    precondition(d.learner.result.contains("\(gb) GB") && d.learner.result.contains("50%"))
+    precondition(d.learner.spokenResult == d.learner.result)
+    precondition(d.answer("how much RAM is available").contains("\(gb) GB"))
+    precondition(!d.answer("which programs are running").contains("GB"))
+    precondition(d.answer("total pending appointments today").contains("Connect Calendar"))
+    precondition(d.answer("How many unread emails?").contains("Connect Mail"))
+    precondition(d.answer("my day").contains("Connect Reminders"))
+    precondition(d.answer("delete all my emails").contains("read-only"))
+    precondition(LocalDestination.resolve("Open Mac Health.") == .panel(.health))
+    precondition(LocalDestination.resolve("Open Mail and send something") == nil)
+    precondition(LocalDestination.resolve("show my calendar") == .app(.calendar))
+    let now = Date()
+    func meeting(_ start: Int, _ end: Int, _ busy: Bool = true) -> DayPlan.Meeting {
+      DayPlan.Meeting(
+        slot: DateInterval(
+          start: now.addingTimeInterval(Double(start * 60)),
+          end: now.addingTimeInterval(Double(end * 60))), busy: busy)
+    }
+    let plan = DayPlan(
+      meetings: [
+        meeting(-10, 0), meeting(0, 15), meeting(5, 30), meeting(31, 42, false), meeting(55, 70),
+      ], allDay: 2, range: DateInterval(start: now.addingTimeInterval(-3600), duration: 10800))
+    precondition(
+      plan.pending(now) == 3 && plan.ongoing(now) == 1
+        && plan.next(now) == now.addingTimeInterval(300))
+    let summary = plan.briefing(now)
+    precondition(
+      summary.contains("3 more appointments") && summary.contains("1 appointment is in progress")
+        && summary.contains("2 all-day events"))
+    let one = DayPlan(meetings: [meeting(10, 20)], allDay: 1, range: plan.range)
+    precondition(
+      one.briefing(now).contains("1 more appointment today.")
+        && one.briefing(now).contains("1 all-day event."))
+    precondition(
+      DayPlan(meetings: [], allDay: 0, range: plan.range).briefing(now).contains(
+        "no timed appointments"))
+    let available = plan.availability(now)
+    precondition(
+      available.overlaps == 1 && available.gap?.duration == 1500
+        && available.gap?.start == now.addingTimeInterval(1800))
+    precondition(plan.availability(plan.range.end.addingTimeInterval(-1499)).gap == nil)
+    let inbox = try MailCounter.property(0x696e_6d62, of: .null())
+    let unread = try MailCounter.property(0x6d62_7563, of: inbox)
+    precondition(unread.descriptorType == typeObjectSpecifier)
+    print(
+      "Briefing passed for \(gb) GB, speech handoff, daily queries, commands, calendar boundaries and Mail descriptor"
+    )
+    let fmt = DateFormatter()
+    fmt.locale = Locale(identifier: "en_US_POSIX")
+    fmt.timeZone = TimeZone(identifier: "UTC")
+    fmt.dateFormat = "yyyy-MM-dd"
+    let speechUsage = DailyUsage(
+      records: 50, incoming: 3, outgoing: 2, sent: 1, capped: 0, used: 17, limit: 120,
+      contactLimit: 30, zone: "UTC", day: fmt.string(from: Date()))
+    d.communications.account[1] = AccountHealth(
+      slot: 1, contacts: 3, ending: "0101", away: "Off", connected: true, verified: true,
+      running: true, paused: false, latency: 1, usage: speechUsage)
+    let spoken = d.liveAnswer("WhatsApp quota")!.speech
+    precondition(
+      spoken == "Account 1 has 103 of its 120 AI attempts left today." && !spoken.contains("0101"))
+    d.communications.account.removeAll()
+    precondition(d.spokenQuota.contains("don’t have a current"))
+    let line = SpeechProfile().utterance("12 GB · 8 MB/s · 50%", voices: []).speechString
+    precondition(line == "12 gigabytes, 8 megabytes per second, 50 percent")
+    print("Conversational day summary, spoken quota privacy and unit pronunciation passed.")
+    var display = Readout()
+    display.total = 1000
+    display.free = 270
+    precondition(display.diskPercent == 73)
+    display.thermal = "Nominal"
+    precondition(display.temperatureText == "Nominal")
+    display.temperature = 47.7
+    precondition(display.temperatureText == "48°C")
+    let scores = try JSONDecoder().decode(
+      LearningReport.self,
+      from: Data(
+        #"{"actions":4,"positive":1,"negative":1,"ready":true,"routes":{},"comparison":[],"accounts":[],"actionTests":0}"#
+          .utf8))
+    precondition(scores.actionTop == nil)
+    reading.sample()
+    precondition(reading.diskRead == nil && reading.diskWrite == nil)
+    try await Task.sleep(for: .milliseconds(100))
+    reading.sample()
+    precondition(reading.free != nil && reading.cpu != nil && reading.memory != nil)
+    print(
+      "Telemetry, anomaly baseline, disk projection, read-only commands and emergency routing passed."
+    )
+    let usage = DailyUsage(
+      records: 45, incoming: 10, outgoing: 8, sent: 3, capped: 1, used: 11, limit: 10,
+      contactLimit: 5,
+      zone: "America/Toronto", day: "2026-07-14")
+    precondition(usage.remaining == 0 && usage.fraction == 0)
+    let formatter = ISO8601DateFormatter()
+    precondition(usage.current(at: formatter.date(from: "2026-07-15T03:59:59Z")!))
+    precondition(!usage.current(at: formatter.date(from: "2026-07-15T04:00:00Z")!))
+    let midday = formatter.date(from: "2026-07-14T16:00:00Z")!
+    book.quotaHistory = (1...3).flatMap { offset -> [QuotaPoint] in
+      let start = midday.addingTimeInterval(Double(-offset * 86400))
+      return [
+        QuotaPoint(date: start, slot: 1, used: 4, zone: usage.zone),
+        QuotaPoint(date: start.addingTimeInterval(11 * 3600), slot: 1, used: 5, zone: usage.zone),
+      ]
+    }
+    precondition(book.pace(slot: 1, usage: usage, now: midday).contains("3 comparable days"))
+    precondition(!book.pace(slot: 2, usage: usage, now: midday).contains("comparable"))
+    let unknown = try JSONDecoder().decode(
+      AccountHealth.self,
+      from: Data(
+        #"{"slot":1,"contacts":2,"ending":"1111","away":"Off","connected":true,"verified":true,"running":true,"paused":true,"usage":null}"#
+          .utf8))
+    precondition(unknown.today == nil && !unknown.operational && unknown.stateLabel == "Paused")
+    print("Quota floor, local reset and unavailable usage passed.")
+    let original = ["a.plist": "1"]
+    let marks = ["a.plist": "2", "sample.app": "2"]
+    var state = SentinelHistory()
+    precondition(!state.apply(scan(original, ["visible"])))
+    let before = state.full
+    precondition(state.apply(scan(marks, ["visible", "new"], full: false)))
+    precondition(state.full == before && state.current.count == 2)
+    precondition(state.events.filter(\.important).count == 3)
+    precondition(!state.apply(scan(marks, ["visible", "new"])))
+    precondition(state.apply(scan(marks, ["visible"], firewall: "high")))
+    precondition(!state.apply(scan(marks, ["visible"], firewall: "high")))
+    state.reminder = Date().addingTimeInterval(-8 * 86400)
+    precondition(state.apply(scan(marks, ["visible"], firewall: "high")))
+    let topic = ReviewTopic.all[0]
+    precondition(state.due(topic))
+    state.reviews[topic.id] = ReviewRecord(followUp: false)
+    precondition(!state.due(topic))
+    state.reviews[topic.id]?.date = Date().addingTimeInterval(-31 * 86400)
+    precondition(state.due(topic))
+    for i in 0...260 { state.log("test", String(i)) }
+    let result = try JSONDecoder().decode(SentinelHistory.self, from: JSONEncoder().encode(state))
+    precondition(result.events.count == 250 && result.events.first?.detail == "260")
+    print(
+      "Sentinel baseline, alert triggers, deduplication, quick refresh, review dates and history retention passed."
+    )
+  }
+}

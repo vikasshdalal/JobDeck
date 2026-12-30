@@ -1,0 +1,385 @@
+# Using Jobdeck
+
+[Start here](../README.md) · [Configuration](Setup.md) · [WhatsApp](WhatsApp.md) · [Privacy](../SECURITY.md)
+
+## Jobs
+
+- Use the lightning bolt menu bar item to reopen the dashboard or jump
+  to running and pinned jobs. The gear menu offers **Open at Login** and
+  shortcuts to logs and LaunchAgents. Login is optional.
+- **⌘N** opens the editor, **⌘F** focuses search, and **⌘R** refreshes.
+  Select a status next to the dial to filter the table. Right-click a
+  job to pin it. **My jobs** groups entries created through Jobdeck.
+- **Up next** shows the next local occurrence of up to three enabled
+  daily or weekly Jobdeck agents. macOS controls actual start times.
+  Interval, cron and custom triggers remain visible in the inventory.
+- Open a job to inspect the command, process, last exit when available,
+  and logs. Follow refreshes the tail. Filtering and copying are local.
+  Duplicating creates a new schedule from the visible command, directory
+  and timing. It does not copy hidden environment variables or session hooks.
+- Run now on a disabled launchd job enables its schedule. Login jobs
+  can run immediately when created or reloaded. Review commands before
+  saving. Select **WhatsApp** in Jobdeck to work with either linked account.
+
+### Schedules, logs and recovery
+
+- Lists user LaunchAgents, shared LaunchAgents, system LaunchDaemons, and the
+  current user's crontab. System jobs are visible but read-only.
+- Creates launchd jobs with interval, daily, weekly, or login schedules. New
+  jobs are saved in `~/Library/LaunchAgents` and registered with launchctl.
+- Creates cron jobs with five-field expressions in the current user's crontab.
+- Runs jobs immediately, pauses and enables schedules, and edits or removes
+  dashboard-created jobs. A paused cron entry stops future runs, not a command
+  already in progress.
+- **Stop run** sends a termination request to the running job while keeping
+  its schedule. Cron runners stop their command and child processes, allowing
+  up to 45 seconds for cleanup. A launchd KeepAlive agent may restart. Use
+  Pause to disable it. Existing cron jobs started outside Jobdeck are not
+  tracked. Their schedules can still be paused or archived.
+- **Archive** stops the tracked run and removes its native schedule. The
+  Archived jobs view keeps its original configuration and logs. **Restore job**
+  brings back its previous schedule and paused/enabled state. Conflicting
+  LaunchAgent files or cron entries are never overwritten.
+- Reads the last 60 KB of a job's configured stdout or stderr log. Existing
+  jobs without log paths show that no log file is configured. Dashboard-created
+  logs are in `~/Library/Logs/MacJobDashboard`.
+
+Before changing an existing crontab, Jobdeck saves a private copy in
+`~/.local/share/mac-job-dashboard/crontab-backups`. Removed launchd plists are
+saved in the dashboard trash directory beside those backups.
+
+New launchd jobs run their command through /bin/zsh -lc with the selected
+working directory. Dashboard-created cron jobs use a small Python runner so
+their output is logged. Existing cron lines are preserved when a dashboard
+cron job changes.
+
+## Overview
+
+Select **Sentinel** for the assessment, or its review count to open the
+privacy checklist. Flagged items are included in reviews due. The local
+check total includes informational observations.
+
+Select **WhatsApp** for account status, either number for its chats, or
+the calendar for the queue. Chats counts enrolled conversations. The
+message total covers captured history. Today's messages count incoming
+and outgoing records with known message times. Verified counts recorded send confirmations, including approved drafts,
+reactions and check-ins. AI attempts left shows each account’s remaining daily
+generation attempts and configured limit. Attempts can fail or be withheld
+and still consume quota. Each number resets at midnight in the integration’s time zone (America/Toronto by default). Per-chat limits, pauses and safety holds still apply. Scheduled
+messages use a separate queue.
+
+WhatsApp summaries refresh while Jobdeck is running, approximately every
+30 seconds in the foreground. ⌘R on Overview refreshes the jobs, WhatsApp
+and active Sentinel monitoring. Unavailable counts display a dash.
+
+## Mac resources and Orbit
+
+![Orbit display in the sample environment](images/orbit.png)
+
+Jobdeck adds a live resource readout next to its lightning bolt menu.
+Click the numbers or press **⇧⌘U** in Jobdeck for 60-sample graphs, disk I/O, swap, capacity and
+network rates. The menu bar can show the combined readout, CPU alone,
+network rates or available space. The bolt menu can hide or show it.
+Sampling normally runs every three seconds. Disk rates aggregate visible
+block storage drivers. Network totals cover en interfaces. Chip peak
+uses the maximum plausible temperature from readable AppleSMC Tp0 sensors.
+Their availability and meaning can vary by chip and OS. Jobdeck falls
+back to macOS thermal state if readings are unavailable.
+
+**⇧⌘D** opens Orbit. Move the window onto your preferred display and choose
+**Full screen** or double-click the instrument. Native full screen applies to
+Orbit alone. After three seconds the controls fade away. Move the pointer
+to restore them and choose **Exit full screen**, or double-click again.
+The controls remain visible with VoiceOver.
+
+The illustrated globe, stars and orbital markers
+are decorative. The cyan, violet and mint arcs track CPU, estimated memory
+and disk use. The clock shows local time with seconds, UTC in the header
+and progress through the local day. Graphs show up to 60 recent samples.
+Processor, memory and free space use fixed percentage scales. Network and
+temperature graphs scale to their recent peaks. A dash means no reading.
+
+**Operations** shows running jobs, live WhatsApp accounts and their
+combined remaining attempts, Sentinel checks and local training examples.
+**Today** switches the lower strip to appointments, the next start,
+unread Apple Mail and due reminders. If connected, timed events can
+highlight an approaching appointment, an overlap or a 25-minute opening.
+Only counts and timing reach the display. Connect sources in Briefing.
+
+The insight strip uses local rules and existing Jobdeck history. Severe
+thermal pressure or less than 10 GB free takes priority. Five consecutive
+samples at or above 85% CPU or 90% memory trigger a review. Other insights
+include unusual loads, recurring job warnings, quota projections, recent
+transfer rates and local prediction performance. Projections depend on
+the available history. No action runs automatically.
+
+- The arrows step through insights. Pause holds the current insight.
+  Automatic rotation runs every 14 seconds. Urgent device readings take
+  precedence. **Inspect** opens the relevant panel in Jobdeck.
+- **Motion** and macOS Reduce Motion control the animation and automatic
+  rotation. The clock and readings still update.
+- **Private** excludes dashboard information, calendar and account signals
+  from the display. Disk reads, writes, swap and uptime replace the usual
+  strip. Inspect is hidden in this mode.
+
+**Screen saver** opens installation and settings options. The separate
+`Jobdeck Orbit.saver` bundle ships in the disk image and application.
+Select Jobdeck Orbit under System Settings → Wallpaper → Screen Saver.
+The saver runs its own aggregate resource sampler without the Jobdeck
+data files, messages, accounts, learner, chip sensor calls or network
+requests. It always uses the private layout. Choosing it as a screen
+saver and setting the lock delay are separate macOS preferences.
+
+## Nexus
+
+![Briefing with fictional day counts](images/briefing.png)
+
+Open **Nexus** with **⌘K**. **⇧⌘D** opens a separate ambient display that can
+move to another monitor and enter full screen. The Overview dial shows the
+job count. Its glow turns red for a Sentinel priority, serious thermal state
+or low storage. Amber signals other job, bridge or monitoring issues.
+
+- **Briefing** displays a local response when you pause after typing a
+  recognized question. Return or **Ask** submits the question immediately.
+  Try “How much memory do I have?”, “When am I free?”, “My day”, “Which jobs
+  failed in the last 24 hours?” or “WhatsApp quota”. Memory usage and
+  remaining capacity are estimates from macOS VM page statistics.
+  Explicit commands like “Open Mac health”, “Show Storage” and “Open Calendar”
+  navigate to a Jobdeck panel or the corresponding local app. Only exact
+  navigation commands run, on submit or completed voice input.
+- Click **Speak** and wait for the input name and level meter, then ask
+  your question. A short pause or **Stop** submits the transcript once.
+  **Speak answers** controls automatic read-aloud for spoken questions.
+  Typed answers are silent unless you choose **Read aloud**. Private lists
+  stay on screen. **Stop audio** interrupts playback. Capture ends after 18
+  seconds, on leaving the page or on losing focus. If the meter stays
+  flat, check mute and System Settings → Sound → Input. Allow Jobdeck
+  microphone access in Privacy & Security. Jobdeck uses the installed US
+  English speech model on macOS 26 and later when available. The older
+  on-device recognizer also requires Speech Recognition access.
+  Audio is never saved by Jobdeck.
+- **Today** on Overview opens Briefing. Connect Calendar, Mail or Reminders
+  individually and approve the corresponding macOS prompt. Calendar and
+  Reminders use EventKit full read access because macOS has no read-only
+  grant for these records. Jobdeck makes no edits. Apple Mail requires
+  Automation access and must be running. Jobdeck asks only for the combined
+  inbox unread count. Other email apps are outside this count.
+  Use the menu on a card to disconnect it. To revoke the underlying grant,
+  use System Settings → Privacy & Security.
+- Today counts timed events overlapping the local day, including past
+  appointments. “Left” counts future starts. In-progress and all-day events
+  appear separately. Declined and canceled events are excluded. The green
+  line marks the next gap of at least 25 minutes between busy timed events.
+  Reminders count incomplete tasks due by the end of today, including overdue
+  items. The app polls connected sources about once per minute. Refresh
+  manually with the circular arrow. A dash means no reading.
+- Connected counts also appear in the Mac resources popover. Enable **Today**
+  in Orbit to show them there. **Private** suppresses them, and the separate
+  screen saver remains device-only. The day panel holds timing and counts
+  in memory. No subjects, titles or message text are recorded for training.
+- **Timeline** combines sampled job transitions, Sentinel activity, bridge
+  changes, daily message totals and system events. Select a row to inspect
+  observations within ten minutes and the closest telemetry sample. This
+  also compares CPU and storage before and after, repeated events and
+  overlapping network, bridge, trust and job changes. Timing alone cannot establish cause. Short jobs and events during sleep may be missed.
+- **Mac health** shows estimated memory, swap, CPU, aggregate en interface
+  rates, thermal pressure, uptime, battery where available and process
+  snapshots. CPU and memory spikes use a baseline of at least 12 samples.
+  **Storage** estimates days to 10 GB free from observed net change once
+  12 samples span a day. Repeated observed nonzero exits in seven days
+  flag a job for review. Quota estimates extrapolate the current local
+  day's pace after three attempts and one elapsed hour. After at least three
+  comparable days the app shows a median and range from prior usage.
+- **Storage** distinguishes the latest local Developer mirror log event
+  from Time Machine history. On-demand checks inspect Xcode, Docker,
+  simulator storage, large files and sensitive-looking filenames under
+  Developer. The inventory is bounded and does not follow project symlinks.
+  Cleanup offers to move individual Xcode build directories older than
+  30 days to Trash with confirmation. Close Xcode and stop builds first.
+  Local OneDrive checks compare a bounded sample of names and file sizes.
+  For a separate remote check, supply a Microsoft public client ID with
+  device-code flow enabled for personal accounts, sign in at Microsoft
+  and approve Files.Read. Jobdeck samples up to 100 remote Developer files
+  and counts visible anonymous links on that folder. Matching sizes do
+  not prove that a backup is complete or recoverable.
+- **Network** samples visible TCP and UDP peers by process, local or
+  external scope and port while Sentinel is active. Peer IPs are discarded.
+  Missing samples can conceal disconnects. Optional internet checks make
+  an HTTPS HEAD request to www.apple.com about once a minute. This sends
+  ordinary request metadata to Apple and can be turned off here.
+- **Identity** uses your provider reviews, flags and optional alert counts.
+  For optional daily Have I Been Pwned checks, enter an email and a
+  subscription key directly in Jobdeck. Both are sent to that provider
+  during the session. Only counts are logged. Password review stays
+  in Passwords. **App trust** verifies bundle signatures progressively.
+  Select an app for Gatekeeper, declared access purposes and any grants
+  visible to Jobdeck. macOS may consult Apple. Review protected grants
+  directly in System Settings. **Devices** differentiates manual records,
+  imported Mac reports and the local connections.
+- **Remediation** supports confirmed review completion and undo. You can approve
+  owner-only Unix mode on the Jobdeck settings directory, either
+  assistant's private directory and scheduler runtime folder. Undo is available in that panel
+  while the same folder and mode are present. Other system settings remain
+  manual. **Security history** charts fresh check totals alongside drift.
+- **WhatsApp** displays aggregate counts over today, seven or thirty local
+  calendar days for either number. Unmatched outgoing messages may include
+  manual replies. Receipts separate assistant, scheduled and other bridge
+  messages. Watchdog history covers known interruptions, verified time
+  and unaccounted periods separately from the dashboard's link samples. Emergency
+  pause can target both reply workers, schedules or both services. It
+  requires confirmation and reports each result separately. Already
+  committed actions can finish. Check the individual controls to resume.
+
+Jobdeck stores bounded, owner-only data in
+`~/.local/share/mac-job-dashboard/sentinel/pulse.json` alongside Sentinel.
+It includes up to 8,640 telemetry samples, 1,200 events, one day of bridge
+samples, alert counts, job state and process names. It contains no message
+bodies, pairing keys or voice recordings. Leave Jobdeck running to collect
+history. Optional internet checks and companion sharing start off.
+
+### Assistant voice
+
+![Assistant voice controls](images/voice.png)
+
+In **⌘K → Briefing → Voice**, select a type and English region, then choose
+a named voice. **Other** lists voices for which macOS does not specify a
+gender. Changing one filter can clear the other if the combination is
+unavailable. **Automatic** prefers Premium, then Enhanced voices among
+the matches. The active selection is displayed under the menus.
+
+Adjust **Speed**, **Pitch** and **Volume**, then click **Preview voice**.
+The sample sentence contains no live data. Changes are saved on this Mac
+and used for spoken answers and **Read aloud**. **Reset** restores automatic
+selection and the default playback settings. To add more voices, open
+System Settings → Accessibility, search for system voices, download an
+English voice and reopen the panel. Available voices vary by Mac.
+If a voice is removed, Jobdeck falls back to an available one.
+
+**Speak answers** controls automatic playback for voice questions.
+A voice choice affects only playback. Recognition still uses US English.
+Jobdeck expands units and speaks aggregate summaries. Job names, phone
+numbers, meeting titles, message bodies and mail subjects stay out of
+these spoken answers. These preferences are separate from WhatsApp
+writing profiles.
+
+## Local learning
+
+**⌘K → Local AI** shows learning status, separate account metrics, a pause
+switch and an erase control. Learning defaults to on when the optional [runtime is installed](Setup.md#local-ai).
+The worker lives alongside Jobdeck while the Mac app runs. Closing the app
+stops the worker. Start Jobdeck at login if you want it running after sign-in.
+The WhatsApp services keep their own schedules and reply rules. The optional ChatGPT writer runs separately. The local worker has no control or send interface.
+
+- Jobdeck forwards fixed event categories for jobs, WhatsApp controls,
+  Sentinel, device and system activity. The learner counts transitions
+  between categories, including background events. It cannot observe
+  actions in unrelated apps or other ChatGPT sessions.
+- At startup and about every three minutes the account adapters match
+  generation starts to recorded results. They pass only integer codes
+  for a six-hour time window, capped recent activity, previous outcome,
+  check-in flag, weekday, gap since the preceding outcome, capped counts
+  of reviews and problems in the previous eight outcomes, and the result. Unmatched attempts are excluded.
+  Each model uses up to 20,000 matched outcomes per account. The worker
+  saves aggregate counts, model weights, transitions and evaluation totals to
+  `~/.local/share/mac-job-dashboard/learning/policy.json` with mode 0600.
+  It does not save conversations, contact IDs, questions, audio or commands.
+  Erasing pauses learning. Re-enabling rebuilds from the existing journals.
+- Compare six strategies by account or pool their evaluation counts.
+  Frequency, hierarchical context, recency and online softmax feed a
+  weighted blend. A sixth strategy adjusts the owner-review threshold.
+  The first 60% seeds the models and the next 20% tunes weights and
+  thresholds. The newest fifth is scored before each update, in outcome
+  order, after ten examples. Tuned thresholds require three validation
+  reviews and enough tuning examples. Runs with overlapping data are
+  not independent. There is no universal score for intelligence.
+- The dashboard reports balanced accuracy, macro F1, precision, recall,
+  false alerts, missed reviews, probability error and calibration. The
+  next-event model measures top-one and top-three hits against a frequency
+  baseline after five prior transitions. Helpful and Missed it record
+  per-topic feedback. Use **Test routing locally** for a repeatable routing
+  regression test with 24 synthetic prompts, including four unsupported
+  requests. These checks cannot validate writing or authorize a change
+  of WhatsApp provider.
+- In **Briefing**, direct questions use current Mac data. **Ask** routes
+  other questions through local rules and, when needed, an offline
+  Qwen3 4B model on this Mac. It chooses
+  a read-only topic and Jobdeck supplies current facts. This model's weights
+  stay fixed. Nothing in this workflow trains on message text.
+
+The optional runtime and model files live alongside policy.json outside
+the project. To provision another compatible Apple silicon Mac from this
+project, run these once using Python 3.11 with internet access.
+
+    bash scripts/python.sh macOS/install_local.py runtime
+    bash scripts/python.sh macOS/install_local.py
+
+The installer uses MLX, a pinned Qwen snapshot and a SHA-256 check on the
+weights. The downloads are separate from the disk image.
+
+## Sentinel
+
+![Example Mac assessment](images/sentinel.png)
+
+Choose **Sentinel** from the Jobs sidebar or menu bar. **Assessment** shows
+checks on this Mac. Select a status or a category to filter. Expand a row for
+evidence, scope and next steps. Priority and Review call for attention.
+Unknown means a check could not be verified. Observed is informational.
+Passed covers only the specific observation. No total safety score is implied.
+
+While Jobdeck runs on an awake Mac, the app watches the local Applications
+and launch folders that were available at startup. Around every 15 minutes
+it rechecks top-level app and launch metadata, a digest of any readable user
+crontab, visible TCP services and selected local permissions. A full check
+runs on startup and daily, adding Mac protections, backup history and a
+limited developer directory review. **Run assessment** also requests a full
+check. No separate privileged helper, web server or startup agent is installed.
+Pause automatic checks under **Monitoring**. Enable optional notifications
+there for new issues and reminders. Quitting Jobdeck stops Sentinel checks.
+
+**Reviews** opens Apple settings, Passwords or a provider site when selected.
+You decide what to enter on each site. The optional Identity session runs only after you start it. Only mark a review complete after checking the provider.
+Follow-up items remain due. Reviews recur after seven or thirty days.
+**Activity** includes changes since the first baseline, weekly reminders and
+a monthly summary. A change alone does not identify malicious activity.
+
+**Report** exports a JSON summary of local check IDs, statuses and times.
+Transfer the file privately. On another Mac, use **Devices → Import Mac
+report** with a nickname. Reports are unverified snapshots. Enter a device
+nickname and add a manual device to track a phone or other system separately.
+The optional live iPhone session is separate from these records.
+
+History is kept in `~/.local/share/mac-job-dashboard/sentinel/history.json`
+with owner-only permissions. It includes the latest local findings and
+metadata, review dates and outcomes, device summaries and up to 250 events.
+It may contain app, process and launch file names and local port numbers.
+Reports omit these details. Keep history private. The checks do not inspect
+password vaults, private messages or key contents. No external service
+receives results automatically. Restricted system settings, unobserved
+connections, malware and undisclosed leaks can remain undetected.
+
+## Jobdeck Pocket for iPhone
+
+Build and sign the iPhone app first using the [setup guide](Setup.md#iphone).
+
+1. On the Mac open **Nexus → iPhone → Pair iPhone** on a trusted local
+   network. Keep the code private. The first successful scan can pair.
+2. On the same Wi-Fi open **Jobdeck Pocket → Scan private pairing code**.
+   Allow Camera and Local Network access as needed. Scan within two minutes.
+3. Pairing uses Bonjour and TLS with a random bootstrap key. A successful
+   exchange replaces it with a fresh key stored in each Keychain. The Mac
+   accepts one paired phone. Use **Reconnect saved iPhone** after relaunch,
+   **Stop sharing** to end the session or **Forget iPhone** to revoke access.
+4. Pocket polls for aggregate status while open. Optional session alerts
+   require notification permission. There is no cloud push or internet
+   relay. Remote pause also requires enabling it on the Mac for the session
+   and approving with biometrics in Pocket. No phone command sends or resumes.
+
+5. **Share device health for this session** optionally reports iOS version,
+   battery, charging status, availability of device authentication and
+   biometrics, and watch pairing. The Mac holds this in memory, labels it
+   stale after 65 seconds and clears it when sharing stops. Watch pairing
+   alone cannot establish the watch's security.
+
+The iPhone development build uses `Companion/JobdeckPocket.xcodeproj`
+and shares `macOS/App/Link.swift`. Build the JobdeckPocket scheme with
+your development team for iOS 17 or later. Provisioning must remain valid.

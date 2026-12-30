@@ -1,0 +1,78 @@
+# WhatsApp in Jobdeck
+
+[Home](../README.md) · [Mac installation](Setup.md) · [Data boundaries](../SECURITY.md)
+
+![Account controls with two fictional linked numbers](images/whatsapp.png)
+
+This optional integration uses the unofficial whatsmeow linked-device library. Availability depends on WhatsApp and the linked account. Check the service terms before use. Only link accounts you control and automate conversations where you have permission. A second running sender can cause duplicate messages. Keep the Mac awake, online and logged in.
+
+The native dashboard hosts local conversation and schedule forms in WebKit. Each account uses a separate process, private account directory, token and loopback bridge. The app uses pipes to reach those controls. No legacy HTTP dashboard needs to be started.
+
+## 1. Install without enabling replies
+
+Use the same checkout and Python as the [Mac build](Setup.md). Install Go 1.26 or later with support for cgo, plus Xcode. The first build downloads the modules listed in the Go manifest. If you use Homebrew, `brew install go` installs the toolchain.
+
+```sh
+go version
+bash scripts/python.sh scripts/whatsapp.py install
+bash scripts/python.sh scripts/whatsapp.py init
+```
+
+**Install** copies only runtime source into `~/.local/share/mac-job-dashboard/integrations/`, creates a separate Python environment and builds two bridges and the Swift image analysis helper. **Init** prompts privately for the primary account number twice. Include a leading plus and country code, without punctuation or spaces. Do not put a number, token or pairing code in a terminal command.
+
+The new account is paused. There are no selected chats, saved messages or scheduled recipients. Cloud writing, automatic replies, away mode, bridge sending and queue execution start off. The installer refuses an existing runtime. Do not point the public build at another installation’s private files.
+
+## 2. Link and verify
+
+1. Reopen Jobdeck. Choose **WhatsApp → Status → First number → Bridge**. Use the QR or relink control. On a fresh setup the relink flow establishes the first connection.
+2. From **Linked Devices** in WhatsApp on the intended phone, scan the code. Keep it private. Choose **Verify linked account and contacts** in Jobdeck. Wait for the persistent bridge to reconnect. Check the account ending and verified state in Status.
+3. If you need a second account, choose **Accounts**, add its different international number, open its Bridge and repeat the scan and verification. The second number has separate reply settings, quotas and away rules.
+4. In **Conversations**, select a linked contact or eligible group, verify its identity and confirm enrollment. Syncing a contact book by itself does not enroll chats. Check each conversation’s pause state. Initial history is a baseline, so do not expect automatic answers to old messages.
+
+**Start WhatsApp bridge** reconnects an existing linked device. **Start assistant** enables eligible replies. Start the bridge first if both are stopped. Reconnecting a previously active account can resume existing rules and schedules. Pause both before troubleshooting. Loopback ports 8769 and 8770 must be free for the corresponding bridges. Never expose them to the network.
+
+## 3. Optional ChatGPT writer
+
+The writer requires an authenticated ChatGPT desktop installation that supplies the compatible CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`. This is an external dependency. If it is missing, leave the writer off. Account pairing and the fixed-message scheduler are separate from cloud generation.
+
+Run only the command for the account you want to authorize, before starting its assistant.
+
+```sh
+bash scripts/python.sh scripts/whatsapp.py writer --account 1
+bash scripts/python.sh scripts/whatsapp.py writer --account 2
+```
+
+Review the prompt and enter the requested confirmation if you agree to cloud processing. Leave the model field empty for the CLI default or supply a supported model ID. **Authorization allows selected conversation context to be sent to the provider.** Relaunch the dashboard to refresh cached settings.
+
+- **Conversations** provides captured history, contact and group controls, draft generation, editing, sending, owner review, tone and voice profiles, introduction settings, reactions, read receipts and optional check-ins. Captured history may be partial. Private exports can contain message text.
+- **Automatic replies** require separate activation. Review the selected contacts, per-chat pauses and pending holds before using **Start assistant** or Resume. Eligible replies can send without another click. Reply generation attempts can consume quota even if a reply is withheld. The default limits are 120 attempts per account and 30 per chat daily. Send limits can apply separately.
+- **Sassy** is the away assistant. Select the account, preview a public greeting and availability, choose the time window and audience, then enable deliberately. Account-wide mode can include unsaved direct senders and groups that explicitly address the assistant. Keep private information out of public replies. Saving a greeting alone does not activate it.
+- **Insights & pause** summarizes day, week or month activity, send confirmations and observed interruptions. Use emergency pause to target workers, schedules or both. Check each result. Actions already in flight can finish.
+
+## 4. Optional fixed-message scheduler
+
+The queue uses **one verified recipient on the first account**. It is independent of the writer. The integration uses **America/Toronto** for schedule entry and default daily limits, even if your Mac uses another time zone. Check daylight saving transitions and review every displayed time.
+
+1. Keep replies and the queue paused. If also enrolling the same person in Conversations, enroll them first with the exact label `Scheduled recipient` so the two bindings can be checked. Otherwise use a different number for the queue.
+2. Run the commands below. The first asks for the destination twice and refuses the owner number or replacement of an existing binding. The second installs the per-user `local.jobdeck.dispatch` LaunchAgent with a 20-second interval. This is optional background automation.
+
+```sh
+bash scripts/python.sh scripts/whatsapp.py recipient
+bash scripts/python.sh scripts/whatsapp.py dispatcher
+```
+
+3. Reopen **Schedules**. Confirm the sender and destination, then use **Verify bridge and re-enable · no send**. Verify that the queue still shows paused. Use **Dry-run queue** to inspect readiness.
+4. Create a draft with an exact body and future time. Use Review to inspect the recipient, message and time. Enter its review code to arm only if you intend to send. Editing clears approval. Cancel an unwanted waiting message before it starts.
+5. **Resume scheduler** permits armed messages to send. Leave it paused for a dry run. A sleeping Mac, missed window or disconnected bridge can prevent a send. Check the receipt before considering a new draft. A server acknowledgment alone cannot confirm delivery or reading. Never automatically repeat an uncertain send.
+
+## Stopping and updating
+
+Quitting Jobdeck leaves independent WhatsApp services running. Pause schedules, disable sending, stop the reply workers and check **Status**. To remove the optional dispatcher installed above, run
+
+```sh
+bash scripts/python.sh scripts/whatsapp.py remove-dispatcher
+```
+
+When retiring the integration, unlink each device on its phone. Use the Mac job inventory to inspect the matching user LaunchAgents. The primary worker uses `local.codex.whatsapp.conversations`, the second adds `.second` and each bridge adds `.headless`. Check the program paths against this runtime before disabling or archiving any of these jobs. Preserve account data privately until you have checked that nothing is active.
+
+If installation stopped during compilation, correct the dependency and run `bash scripts/python.sh scripts/whatsapp.py build` to rebuild the installed source before initialization. It does not refresh that source from another checkout. There is no automated in-place account migration. For a fresh installation, retain a private backup, retire the old services first and pair again. Never merge private account directories into a checkout.

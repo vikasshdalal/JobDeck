@@ -1,34 +1,13 @@
 import SwiftUI
 
-struct HorizonView: View {
-  @ObservedObject var model: Dashboard
-  @ObservedObject var day: DayCenter
-  @ObservedObject var center: PersonalCenter
-  @ObservedObject var controls: ControlRoom
-  @ObservedObject var reply: VoiceReply
-  @AppStorage("life.start") private var start = 9
-  @AppStorage("life.end") private var end = 17
-  @State private var expanded = false
-  @State private var minutes = 25
-  @State private var extra = 15
-  @State private var selection: DateInterval?
-  @State private var reserve = 10
-  @State private var note = ""
-  @State private var owner = UUID()
-  @State private var speakingSince: Date?
-  private var now: Date {
-    #if JOBDECK_SCREENSHOTS
-      day.now
-    #else
-      Date()
-    #endif
-  }
-  private func data(at stamp: Date) -> HorizonReport {
-    let hub = model.communications
+@MainActor extension Dashboard {
+  func horizon(at stamp: Date) -> HorizonReport {
+    let model = self
+    let hub = communications
     var plan = day.notes[.calendar] == nil && DaySource.calendar.enabled ? day.plan : nil
     var checked = hub.lastCheck
-    var first = start
-    var last = end
+    var first = UserDefaults.standard.object(forKey: "life.start") as? Int ?? 9
+    var last = UserDefaults.standard.object(forKey: "life.end") as? Int ?? 17
     #if JOBDECK_SCREENSHOTS
       plan = day.plan
       checked = stamp
@@ -58,6 +37,29 @@ struct HorizonView: View {
       day: today, counts: counts, load: HorizonLoad(model.pulse.reading, trace: model.pulse.trace),
       quotas: accounts)
   }
+}
+
+struct HorizonView: View {
+  @ObservedObject var model: Dashboard
+  @ObservedObject var day: DayCenter
+  @ObservedObject var center: PersonalCenter
+  @ObservedObject var controls: ControlRoom
+  @ObservedObject var reply: VoiceReply
+  @State private var expanded = false
+  @State private var minutes = 25
+  @State private var extra = 15
+  @State private var selection: DateInterval?
+  @State private var reserve = 10
+  @State private var note = ""
+  @State private var owner = UUID()
+  @State private var speakingSince: Date?
+  private var now: Date {
+    #if JOBDECK_SCREENSHOTS
+      day.now
+    #else
+      Date()
+    #endif
+  }
   private var active: Bool { (center.focusUntil ?? .distantPast) > now }
   private var blocked: Bool {
     reply.discreet || model.care.covered || model.pulse.voice.active || active
@@ -67,7 +69,7 @@ struct HorizonView: View {
     speakingSince = nil
   }
   var body: some View {
-    let report = data(at: now)
+    let report = model.horizon(at: now)
     let today = report.day
     VStack(alignment: .leading, spacing: 14) {
       HStack {
@@ -80,7 +82,7 @@ struct HorizonView: View {
             stop()
           } else if !blocked && !reply.talking {
             speakingSince = Date()
-            reply.say(data(at: now).recap, owner: owner)
+            reply.say(model.horizon(at: now).recap, owner: owner)
           }
         }.disabled(reply.owner != owner && (blocked || reply.talking))
       }
@@ -250,7 +252,7 @@ struct HorizonView: View {
           Button(active ? "Pause & bookmark" : "Bookmark now") {
             let stamp = now
             model.bookmark = HorizonBookmark(
-              now: stamp, until: center.focusUntil, note: note, counts: data(at: stamp).counts)
+              now: stamp, until: center.focusUntil, note: note, counts: model.horizon(at: stamp).counts)
             center.focusUntil = nil
             note = ""
           }

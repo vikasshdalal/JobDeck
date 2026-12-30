@@ -8,6 +8,93 @@
 
 [Start here](../README.md) · [Configuration](Setup.md) · [WhatsApp](WhatsApp.md) · [Privacy](../SECURITY.md)
 
+## Daily tools
+
+### Task planner
+
+Add tasks and set working hours in **Intelligence → Life → Plan**. Connect Calendar in **Briefing**. Open **Nexus → Task planner** to compare today's schedules. Without Calendar, Jobdeck can rank tasks but leaves their times unassigned. The planner never edits your calendar or task dates.
+
+| Feature | How to use it |
+| --- | --- |
+| A28 · Priority | Scores combine urgency, short-task points and a learned adjustment. Equal scores favor earlier deadlines. |
+| A29 · Reasons | Each task shows the three score components, its proposed blocks or a reason why it was held. |
+| A30 · Budget | Select 15–720 minutes of work. Watch planned and unused minutes as you change the limits. |
+| A31 · Energy | Choose a maximum effort. Defaults are low through 20 minutes, moderate through 60, then high. Override effort on individual tasks. |
+| A32 · Splitting | Split into chunks up to 45 minutes across calendar gaps. A final piece can be shorter than ten minutes. A task is placed only if every piece fits. |
+| A33 · Buffer | Reserve up to 30 minutes after blocks within each free interval. Breaks consume calendar space outside the work budget. |
+| A34 · Risk | Review overdue tasks, blocks finishing late and items due today that could not be scheduled. Future work is outside today's risk estimate. |
+| A35 · Alternatives | Compare Priority, Earliest due and Quick wins. Select a strategy to apply its order. |
+| A36 · Pins | Prioritize a task within the current budget, effort and calendar limits. |
+| A37 · Defer | Exclude a task until local midnight or restore it early. The original deadline stays visible. |
+| A38 · Feedback | Enable learning from feedback in Policies. Thumbs adjust the score for the task type by three points per vote, bounded at ±15. Disable learning to ignore the adjustments or reset them in the planner. |
+| A39 · Brief | Review the planned count, workload, risks and earliest block. Ask for the task plan in Briefing to hear the totals. |
+
+### Spoken planning commands
+
+Open **⌘K → Briefing → Planning and focus commands** for examples. Type a request or use **Speak** with English recognition. Spoken replies use the existing voice and quiet settings. Focus changes wait for **Approve**. They check the current state again and leave macOS Focus unchanged.
+
+| ID | Example | Result |
+| --- | --- | --- |
+| V28 | My task plan | Hear the current planner totals without task titles. |
+| V29 | Find 30 free minutes | Find the first matching opening in working hours. |
+| V30 | What if my meeting runs over by 15 minutes? | Preview lost time and overlaps for the first ongoing or upcoming busy event. |
+| V31 | Start focus for 25 minutes | Review a 10–180 minute quiet block if it fits now. |
+| V32 | Please pause my focus | Pause the active timer with a new count-only bookmark. Clear any previous bookmark first. |
+| V33 | Resume focus | Review resuming the remaining time and clearing the bookmark. If it does not fit, review Horizon. |
+| V34 | Return briefing | Compare available counts with the bookmark. The private note stays off voice. |
+| V35 | Deadlines at risk | Hear Horizon’s uninterrupted deadline estimate. The planner can differ when tasks are split or deferred. |
+| V36 | Mac workload | Check present resource readings before a heavy task. |
+| V37 | WhatsApp pace | Hear current account totals and estimates when available. |
+
+### Mac history
+
+Open **Nexus → Mac history**. Compare rolling 24-hour, 7-day and 14-day periods. History depends on the Mac being awake and collecting samples. A gap is unknown usage. The busiest and quietest bars describe observed periods only.
+
+![Example CPU use by hour and calendar opening](images/history.png)
+
+| ID | Reading |
+| --- | --- |
+| M28 | Peak CPU and the sample time. |
+| M29 | Longest span of readings at or above 80% CPU with at most seven minutes between samples. |
+| M30 | Difference in memory use between the first and last groups of up to six readings, in percentage points. |
+| M31 | Change in free storage from first to last available reading. |
+| M32, M33 | Busiest and quietest local hour by average CPU. Hours need at least three samples. |
+| M34 | Average CPU compared with the preceding period of equal length. |
+| M35 | Share of five-minute intervals with CPU samples and the two period counts. |
+| M36 | Newest high CPU, high memory or low disk readings. Show more to see older samples. |
+| M37 | Current idle CPU, unused memory percentage, disk space and load advice. |
+| M38 | Choose **Export CSV** and a private destination. Only UTC time, CPU, memory and free bytes are exported. Files may reveal activity patterns. |
+| M39 | Match a 30-minute calendar gap today to a historically quiet hour averaging below 50% CPU, with readings from at least two days. |
+
+### Redact text
+
+Open **Nexus → Redact text** and choose **Try example** or **Paste and check**. Paste accepts plain text through 32 KiB. There is no background clipboard reader. This local check cannot guarantee anonymity. Review names, international formats and any remaining sensitive content manually.
+
+![Fictional redaction preview](images/redact.png)
+
+S30 checks emails, S31 phone numbers, S32 common English street addresses, S33 labeled account identifiers and IBAN-like strings, S34 card-like digit sequences, S35 common token patterns and credential labels, S36 private key blocks and S37 common local paths. Detection is heuristic. Number-like strings may be masked even if they are invalid. Overlaps merge and some patterns mask the rest of a line.
+
+S38 shows the normalized, masked preview. For S39, review the entire preview and check the confirmation box to copy it. If anything remains sensitive, edit your original and check again. **Clear**, leaving the view or activating the privacy cover clears the in-app review. Clipboard history and system clipboard sharing may retain copies. Jobdeck never sends the paste or uses it for training.
+
+### WhatsApp triage
+
+In **Nexus → WhatsApp**, choose the account and **Triage → Analyze 30 days**. The list uses already captured turns, including automated replies. Analyze again after receiving or sending messages. The global reporting period for charts does not change this 30-day snapshot.
+
+![Sample WhatsApp triage and aggregate handoff](images/triage.png)
+
+| ID | How to use it |
+| --- | --- |
+| W26, W27 | Set a 15–1440 minute wait target per account. Filter overdue chats measured from the first unanswered incoming message. |
+| W28, W29 | Filter likely questions. Compare the total message backlog and chat count, including snoozed chats. |
+| W30 | Compare the current wait with the contact’s median from at least three observed replies. This estimate cannot predict an actual reply. |
+| W31 | Choose batches of 1–20 and page through the filtered list. **Review** opens the selected chat. |
+| W32 | Snooze for 15, 60 or 240 minutes. **Snoozed** shows hidden chats and lets you wake one early. Snoozing also hides new activity from that contact during the interval. |
+| W33 | Prioritize contacts within the account. Reset priority and snoozes separately for each account. |
+| W34 | Set a shift length and expected minutes per chat to estimate capacity and remaining work. |
+| W35 | Review an aggregate, selectable handoff without names or messages. Handoff totals cover the full snapshot across filters. |
+
+Triage never sends messages or changes the bridge, scheduler or reply permissions. Planning preferences, type weights, targets and opaque contact references for priority and snoozing use the existing local controls file. Message text stays out of training.
+
 ## Horizon
 
 Open **Nexus → Horizon** or press **⇧⌘J**. Choose your working hours in **Intelligence → Life → Plan**. Enable Calendar in **Briefing** for availability, and optionally connect Mail and Reminders for counts. Existing access choices stay in effect.

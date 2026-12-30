@@ -14,3 +14,13 @@ afconvert -f WAVE -d LEI16@48000 -c 1 "$work/test.aiff" "$work/test.wav"
 say -v Samantha -o "$work/test.aiff" 'Hello Orbit, how much memory do I have?'
 afconvert -f WAVE -d LEI16@48000 -c 1 "$work/test.aiff" "$work/test.wav"
 "$work/test" "$work/test.wav" memory have wake
+# Leave time for the speech recognizer to finalize short commands.
+if [[ "${1:-}" == "--planning" ]]; then
+  for phrase in "My task plan" "Find 30 free minutes" "What if my meeting runs over by 15 minutes" \
+    "Start focus for 25 minutes" "Please pause my focus" "Resume focus" "Return briefing" \
+    "Deadlines at risk" "Mac workload" "WhatsApp pace"; do
+    say -v Samantha -o "$work/test.aiff" "$phrase [[slnc 2000]]"
+    afconvert -f WAVE -d LEI16@48000 -c 1 "$work/test.aiff" "$work/test.wav"
+    "$work/test" "$work/test.wav" --command "$phrase"
+  done
+fi

@@ -88,6 +88,7 @@ docs/VoiceDisplays.md
 docs/WhatsApp.md
 docs/images/briefing.png
 docs/images/galaxy.png
+docs/images/history.png
 docs/images/horizon.png
 docs/images/intelligence.png
 docs/images/life.png
@@ -95,15 +96,18 @@ docs/images/mac-insights.png
 docs/images/operations.png
 docs/images/orbit.png
 docs/images/overview.png
+docs/images/planner.png
 docs/images/pocket.png
 docs/images/pocket70.png
 docs/images/privacy-desk.png
 docs/images/radar.png
+docs/images/redact.png
 docs/images/sentinel.png
 docs/images/shield.png
 docs/images/startup.png
 docs/images/studio.png
 docs/images/timeline.png
+docs/images/triage.png
 docs/images/voice.png
 docs/images/whatsapp.png
 docs/images/workflows.png
@@ -119,6 +123,7 @@ macOS/App/CommunicationReview.swift
 macOS/App/Comparison.swift
 macOS/App/ControlRoom.swift
 macOS/App/Conversation.swift
+macOS/App/DayCommand.swift
 macOS/App/DayDial.swift
 macOS/App/DayPanel.swift
 macOS/App/DeepClean.swift
@@ -140,6 +145,7 @@ macOS/App/LifePlanner.swift
 macOS/App/Link.swift
 macOS/App/LocalChannel.swift
 macOS/App/LocalForms.swift
+macOS/App/MacHistory.swift
 macOS/App/MachineLab.swift
 macOS/App/MessageDesk.swift
 macOS/App/Model.swift
@@ -162,7 +168,9 @@ macOS/App/Providers.swift
 macOS/App/Pulse.swift
 macOS/App/Questions.swift
 macOS/App/Readout.swift
+macOS/App/Redaction.swift
 macOS/App/ReleaseManager.swift
+macOS/App/ReplyQueue.swift
 macOS/App/ReviewEvidence.swift
 macOS/App/Routine.swift
 macOS/App/Sentinel.swift
@@ -171,6 +179,7 @@ macOS/App/SentinelReviews.swift
 macOS/App/ShadowLab.swift
 macOS/App/ShieldView.swift
 macOS/App/Studio.swift
+macOS/App/TaskPlanner.swift
 macOS/App/Telemetry.swift
 macOS/App/TimeTunnel.swift
 macOS/App/Today.swift

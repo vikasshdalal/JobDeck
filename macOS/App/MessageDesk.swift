@@ -85,6 +85,7 @@ struct MessageDesk: View {
   @ObservedObject var hub: Communications
   let slot: Int
   @State private var data: TurnReport?
+  @State private var reportDate=Date.distantPast
   @State private var status = ""
   @State private var contact = ""
   @State private var selection = ""
@@ -102,15 +103,18 @@ struct MessageDesk: View {
         Text("Voice note").tag(2)
         Text("Availability").tag(3)
         Text("Radar").tag(4)
+        Text("Triage").tag(5)
       }.pickerStyle(.segmented).labelsHidden()
-      if page < 2 || page == 4 {
+      if page < 2 || page >= 4 {
         HStack {
           Button(loading ? "Reading…" : "Analyze 30 days") { Task { await refresh() } }.disabled(
             loading)
           Text(status).foregroundStyle(steel)
         }
         if let data {
-          if page == 4 {
+          if page == 5 {
+            TriageView(model:model,controls:model.controls,day:model.day,report:data,slot:slot,stamp:reportDate)
+          } else if page == 4 {
             RadarDesk(model:model, hub:hub, controls:model.controls, slot:slot, report:data)
           } else if page == 0 { attention(data) } else { language(data) }
         }
@@ -135,6 +139,7 @@ struct MessageDesk: View {
       let raw = try await hub.request(slot, "/api/priorities")
       data = try JSONDecoder().decode(
         TurnReport.self, from: JSONSerialization.data(withJSONObject: raw))
+      reportDate=Date()
       status = "Captured turns only · " + Date().formatted(date: .omitted, time: .shortened)
     } catch { status = "History unavailable. Check this account." }
   }

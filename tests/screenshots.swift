@@ -162,6 +162,33 @@
         .frame(width:1280,height:960).background(space).preferredColorScheme(.dark).tint(ice)
       try capture(NSHostingView(rootView:horizon),name:"horizon")
       model.bookmark=nil
+      let pretend=model.day.now
+      _=try FocusChange.start(25).apply(model,now:pretend)
+      precondition(model.personal.focusUntil==pretend.addingTimeInterval(1500))
+      _=try FocusChange.pause(pretend.addingTimeInterval(1500)).apply(model,now:pretend.addingTimeInterval(300))
+      precondition(model.bookmark?.remaining==1200)
+      _=try FocusChange.resume(pretend.addingTimeInterval(300)).apply(model,now:pretend.addingTimeInterval(600))
+      precondition(model.bookmark==nil && model.personal.focusUntil==pretend.addingTimeInterval(1800))
+      model.personal.focusUntil=nil
+      model.pulse.book.history=(0..<4032).reversed().map { n -> Sample in
+        let time=model.day.now.addingTimeInterval(-Double(n)*300)
+        let hour=Calendar.current.component(.hour,from:time)
+        let base=hour<8 ? 12 : hour<13 ? 22 : hour<16 ? 66:33
+        let cpu=n%290<4 ? 91 : Double(base+n%11+(n>=2016 ? 8:0))
+        return Sample(date:time,cpu:cpu,memory:43+Double(n%24),free:240e9+Double(n)*1e6)
+      }
+      for (section,name) in [(NexusPage.planner,"planner"),(.trends,"history"),(.redact,"redact")] {
+        model.panel=section
+        let page=Nexus(model:model,pulse:model.pulse,monitor:model.sentinel,hub:model.communications)
+          .frame(width:1260,height:1040).background(space).preferredColorScheme(.dark).tint(ice)
+        try capture(NSHostingView(rootView:page),name:name)
+      }
+      let sampleQueue=["Design team","Studio desk","Project group","Planning circle"].enumerated().map { index,name in
+        TurnReport.Row(id:"sample-\(index)",label:name,score:50,minutes:[96,82,45,18][index],pending:index+1,questions:index%2,incoming:14,outgoing:11,replies:6,commitment:false,last:nil,typical:30+10*index,token:"sample-\(index)",recent:12,prior:10,delayed:false)
+      }
+      let queue=TriageView(model:model,controls:model.controls,day:model.day,report:TurnReport(rows:sampleQueue,median:32,replies:24),slot:1,stamp:model.day.now)
+        .padding(26).frame(width:920).background(space).preferredColorScheme(.dark).tint(ice)
+      try capture(NSHostingView(rootView:queue),name:"triage")
       let startup=LaunchSequence()
       startup.mode = .full
       startup.stage = .whatsapp

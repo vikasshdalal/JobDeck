@@ -20,6 +20,151 @@ struct CheckHistory {
     }
     return SentinelScan(findings: rows, marks: marks, full: full)
   }
+  @MainActor static func releaseChecks() throws {
+    let cal = Calendar.current
+    let now = cal.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 10))!
+    func t(_ m: Int) -> Date { now.addingTimeInterval(Double(m) * 60) }
+    let plan = DayPlan(
+      meetings: [.init(slot: DateInterval(start: t(30), end: t(50)))], allDay: 0,
+      range: cal.dateInterval(of: .day, for: now)!)
+    let h = HorizonDay(now: now, plan: plan, start: 9, end: 12, tasks: [])
+    let a = LifeTask(title: "Private task", kind: .task, due: t(90), minutes: 60)
+    let b = LifeTask(title: "Bill", kind: .bill, due: t(120), minutes: 15)
+    var s = PlanSettings()
+    func planFor(_ learn: Bool = false) -> TaskPlan {
+      TaskPlan(tasks: [a, b], day: h, settings: s, learn: learn)
+    }
+    s.strategy = .deadline
+    let p = planFor()
+    precondition(
+      p.booked == 75 && p.items[0].blocks.count == 2 && p.items[0].blocks.last?.end == t(80))
+    precondition(p.items[1].blocks.first?.start == t(85) && !p.brief.contains("Private"))
+    s.budget = 45
+    precondition(
+      planFor().booked == 15 && planFor().items[0].risk
+        && planFor().items[1].blocks.first?.start == now)
+    s.budget = 120
+    s.split = false
+    precondition(planFor().items[0].blocks.count == 1 && planFor().items[0].risk)
+    s.strategy = .short
+    precondition(planFor().items.first?.id == b.id)
+    s.pins = [a.id]
+    s.energy = 1
+    precondition(planFor().items.first?.id == a.id && planFor().booked == 15)
+    s.effort[a.id] = 1
+    s.deferred[b.id] = t(120)
+    precondition(planFor().booked == 60)
+    for _ in 0...9 { s.vote(.task, 1) }
+    precondition(planFor(true).items[0].score - planFor().items[0].score == 15)
+    s.prune([b], now: t(130))
+    precondition(s.pins.isEmpty && s.deferred.isEmpty && s.effort.isEmpty)
+    let absent = HorizonDay(now: now, plan: nil, start: 9, end: 12, tasks: [])
+    precondition(TaskPlan(tasks: [a], day: absent, settings: s, learn: false).booked == 0)
+    print(
+      "A28–39 scoring, alternate schedules, budget, energy, split, buffers, risk, pins, deferrals and bounded adaptation passed"
+    )
+    let mapped: [DayCommand] = [
+      .plan, .free(30), .overrun(15), .start(25), .pause, .resume, .changes, .risk, .load, .pace,
+    ]
+    precondition(DayCommand.examples.compactMap(DayCommand.parse) == mapped)
+    precondition(DayCommand.parse("Meeting over around 15 minutes") == .overrun(15))
+    precondition(DayCommand.parse("Cause focus") == nil)
+    precondition(DayCommand.parse("start focus for twenty-five minutes") == (.start(25)))
+    precondition(DayCommand.parse("start focus for 500 minutes") == (.invalid))
+    precondition(
+      DayCommand.parse("do not start focus") == nil
+        && DayCommand.parse("pause focus then open Mail") == nil)
+    let m = Dashboard()
+    let until = Date().addingTimeInterval(300)
+    m.personal.focusUntil = until
+    guard let change = DayCommand.pause.action(m) else { fatalError("Missing approval") }
+    precondition(m.bookmark == nil)
+    _ = try FocusChange.pause(until).apply(m)
+    precondition(m.bookmark != nil && m.personal.focusUntil == nil && change.allowed)
+    do {
+      _ = try FocusChange.pause(until).apply(m)
+      fatalError("Stale request")
+    } catch {}
+    m.care.covered = true
+    do {
+      _ = try FocusChange.start(25).apply(m)
+      fatalError("Concealed request")
+    } catch {}
+    m.care.covered = false
+    print("V28–37 routing, spoken numbers, review, stale and concealed requests passed")
+    var rows = [Sample]()
+    for offset in [-1440, 0] {
+      for minute in [0, 5, 10] {
+        rows.append(Sample(date: t(minute + offset), cpu: 20, memory: 35, free: 30e9))
+        rows.append(Sample(date: t(minute + offset + 60), cpu: 90, memory: 65, free: 25e9))
+      }
+    }
+    let mh = MacHistory(rows, now: t(70), days: 7)
+    precondition(
+      mh.peak?.cpu == 90 && mh.sustained == 10 && mh.anomalies.count == 6 && mh.hours.count == 2)
+    precondition(
+      mh.suggested(h.gaps)?.0.start == now && mh.hours.first?.cpu == 20 && mh.hours.last?.cpu == 90)
+    precondition(mh.csv().split(separator: "\n").count == 13 && !mh.csv().contains("Private"))
+    let h1 = MacHistory(rows, now: t(70), days: 1)
+    precondition(
+      h1.previous.count > 0 && h1.memory != "—" && h1.storage != "—"
+        && h1.change.contains("previously"))
+    precondition(MacHistory([], now: now, days: 1).coverage == 0)
+    print(
+      "M28–39 sample boundaries, activity windows, load streaks, comparisons, trends, alerts and export passed"
+    )
+    let marker = "-----" + "BEGIN " + "PRIVATE" + " KEY-----"
+    let phone = "(202) 555-0101"
+    let checks: [(RedactedText.Kind, String)] = [
+      (.email, "sample@example.org"), (.address, "14 Sample Street, Unit 4"), (.phone, phone),
+      (.card, "0000 1111 2222 3333"), (.account, "Account number 12345678"),
+      (.token, "Bearer " + "fictional-value"),
+      (.key, marker + "\nplaceholder\n"), (.path, "~/Documents/Sample.txt"),
+    ]
+    for (kind, raw) in checks {
+      let r = RedactedText.inspect(raw)
+      precondition(
+        r?.counts[kind] == 1 && r?.preview == "[" + kind.rawValue.uppercased() + "]",
+        "Redaction " + kind.rawValue)
+    }
+    precondition(RedactedText.inspect(String(repeating: "a", count: 32769)) == nil)
+    let masked = RedactedText.inspect("🌊\nBearer sample@example.org\nhello")
+    precondition(masked?.preview == "🌊\n[TOKEN]\nhello")
+    precondition(RedactedText.inspect("sample@\u{200b}example.org")?.preview == "[EMAIL]")
+    print("S30–39 categories, overlapping Unicode spans, incomplete keys and size refusal passed")
+    func row(_ id: String, _ minutes: Int, _ q: Int) -> TurnReport.Row {
+      TurnReport.Row(
+        id: id, label: "Private contact", score: 4, minutes: minutes, pending: 2, questions: q,
+        incoming: 2, outgoing: 4, replies: 4, commitment: false, last: nil, typical: 20, token: id,
+        recent: 3, prior: 3, delayed: false)
+    }
+    let data = TurnReport(
+      rows: [row("A", 59, 1), row("B", 5, 0), row("C", 120, 1)], median: 20, replies: 12)
+    var prefs = TriagePreferences()
+    prefs.targets[1] = 60
+    prefs.pinned.insert("1.B")
+    prefs.snoozed["1.C"] = t(20)
+    let queue = ReplyQueue(data, slot: 1, prefs: prefs, stamp: now, now: t(1))
+    precondition(queue.active.first?.id == "1.B" && queue.backlog == 6 && queue.late == 1)
+    precondition(
+      queue.filtered(lateOnly: true, questions: true, sleeping: false).map(\.id) == ["1.A"])
+    precondition(queue.active[0].typical.contains("14 min") && queue.asleep.count == 1)
+    precondition(ReplyQueue(data, slot: 2, prefs: prefs, stamp: now, now: t(1)).asleep.isEmpty)
+    precondition(ReplyQueue(data, slot: 1, prefs: prefs, stamp: now, now: t(20)).asleep.isEmpty)
+    let handoff = queue.handoff(shift: 5, perChat: 5)
+    precondition(handoff.contains("1 left for later") && !handoff.contains("Private"))
+    var state = try JSONDecoder().decode(
+      ControlState.self, from: JSONEncoder().encode(ControlState()))
+    state.planner = s
+    state.triage = prefs
+    let saved = try JSONEncoder().encode(state)
+    let restored = try JSONDecoder().decode(ControlState.self, from: saved)
+    precondition(restored.triage?.pinned == prefs.pinned && restored.planner?.budget == 120)
+    print(
+      "W26–35 target boundaries, snapshot age, estimates, priority, snooze expiry, account isolation, persistence and private handoff passed"
+    )
+  }
+
   static func horizonChecks() {
     var cal = Calendar.current
     let stamp = cal.date(from: DateComponents(year: 2026, month: 2, day: 12, hour: 10))!
@@ -88,6 +233,7 @@ struct CheckHistory {
   }
 
   @MainActor static func main() async throws {
+    try releaseChecks()
     horizonChecks()
     do {
       let domain=UUID().uuidString

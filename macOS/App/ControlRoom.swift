@@ -32,6 +32,8 @@ struct Checkpoint: Codable {
   var dns: Double?
 }
 struct ControlState: Codable {
+  var planner: PlanSettings?
+  var triage: TriagePreferences?
   var flows:[WorkspaceFlow]?
   var deadlines: [LifeTask]?
   var reconnect: [String:Int]?

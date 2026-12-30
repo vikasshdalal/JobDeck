@@ -373,6 +373,20 @@ struct Ask: View {
       if spoken && speak { reply.say(message) }
       return
     }
+    if let command=DayCommand.parse(raw) {
+      guard !preview else {return}
+      if let change=command.action(model) {
+        if armed {disarm()}
+        plan=change
+        if spoken && speak && NSApp.isActive {reply.say(change.allowed ? "Review the focus change on screen." : change.summary)}
+      } else {
+        let answer=command.answer(model)
+        agent.preview(answer)
+        aloud=answer.speech
+        if spoken && speak && NSApp.isActive {reply.say(aloud)}
+      }
+      return
+    }
     // Private memory lookups must bypass conversation handoff and action parsing.
     if Thought.lookup(raw) != nil {
       guard !preview else { return }
@@ -589,6 +603,9 @@ struct Ask: View {
         }
       }.buttonStyle(ControlStyle(tint: ice)).disabled(
         saving || plan != nil || (voice.active && !armed))
+      DisclosureGroup("Planning and focus commands") {
+        Text(DayCommand.examples.joined(separator:"   ·   ")).textSelection(.enabled).foregroundStyle(steel)
+      }
       if !message.isEmpty { Text(message).foregroundStyle(ice) }
       if let item = plan {
         Text(item.summary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)

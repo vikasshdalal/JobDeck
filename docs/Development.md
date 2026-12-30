@@ -47,7 +47,7 @@ The Python tests use simulated commands and temporary data for the integration o
 The synthetic speech test requires the installed English voice and compatible on-device recognition assets. It renders files without opening the microphone or playing the answer. The Pocket transport fixture uses disposable keys over loopback.
 
 ```sh
-/bin/zsh macOS/check_voice.sh
+/bin/zsh macOS/check_voice.sh --planning
 work="$(mktemp -d)"
 xcrun swiftc -parse-as-library -swift-version 5 macOS/App/Link.swift tests/phone_transport.swift -o "$work/link"
 "$work/link"

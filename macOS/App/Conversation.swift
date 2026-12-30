@@ -113,6 +113,7 @@ struct Conversation {
 
 enum VoicePlan {
   indirect case sequence([VoicePlan])
+  case focusChange(FocusChange)
   case preparation
   case documents([URL], String)
   case layout([WorkspaceApp])
@@ -213,6 +214,7 @@ enum VoicePlan {
     case .sequence(let steps):
       return steps.enumerated().map { "\($0.offset+1) · \($0.element.summary)" }.joined(
         separator: "\n") + "\nStops on failure. Earlier steps stay applied."
+    case .focusChange(let change): return change.summary
     case .preparation: return "Show meeting preparation"
     case .documents(let files, _):
       return "Open matching documents\n" + files.map(\.path).joined(separator: "\n")
@@ -345,6 +347,7 @@ enum VoicePlan {
         }
       }
       return done.joined(separator: "\n")
+    case .focusChange(let change): return try change.apply(model)
     case .preparation: return model.personal.digest.prep
     case .documents(let files, let topic):
       guard model.day.titles, model.personal.digest.nextTopic == topic,

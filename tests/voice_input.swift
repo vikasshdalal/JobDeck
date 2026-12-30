@@ -4,6 +4,11 @@ import Speech
 // Input is a synthetic 48 kHz mono file. No physical microphone or audio output.
 @main struct VoiceCheck {
   @MainActor static func main() async throws {
+    if CommandLine.arguments.dropFirst(2).first == "--command" {
+      guard #available(macOS 26, *) else { throw Engine.failure("On-device recognition unavailable.") }
+      try await recognize()
+      return
+    }
     let voices = ReplyVoice.installed()
     let profile = SpeechProfile()
     if CommandLine.arguments.dropFirst().first == "--recap-only" {
@@ -136,6 +141,14 @@ import Speech
       if CommandLine.arguments.last == "wake" {
         let question = Conversation.wake(transcript, phrase: "Hello Orbit")
         precondition(question?.lowercased().contains("memory") == true)
+      }
+      if CommandLine.arguments[2] == "--command" {
+        let expected = DayCommand.parse(CommandLine.arguments[3])
+        precondition(done && submissions.count == index && submissions.last == transcript)
+        precondition(expected != nil && expected == DayCommand.parse(transcript), "Unexpected command intent")
+        print("Intent match", true)
+        local.cancel()
+        continue
       }
       precondition(
         done && submissions.count == index && submissions.last == transcript

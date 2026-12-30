@@ -86,6 +86,7 @@ docs/Operations.md
 docs/Pocket.md
 docs/Release8.md
 docs/Setup.md
+docs/SmartHome.md
 docs/VoiceDisplays.md
 docs/WhatsApp.md
 docs/images/briefing.png
@@ -106,6 +107,7 @@ docs/images/radar.png
 docs/images/redact.png
 docs/images/sentinel.png
 docs/images/shield.png
+docs/images/smart-home.png
 docs/images/startup.png
 docs/images/studio.png
 docs/images/timeline.png
@@ -134,6 +136,11 @@ macOS/App/Display.swift
 macOS/App/EditJob.swift
 macOS/App/Foresight.swift
 macOS/App/Hardware.swift
+macOS/App/HomeConsole.swift
+macOS/App/HomeOrbit.swift
+macOS/App/HomeSignals.swift
+macOS/App/HomeSources.swift
+macOS/App/HomeStation.swift
 macOS/App/Horizon.swift
 macOS/App/HorizonView.swift
 macOS/App/Insights.swift

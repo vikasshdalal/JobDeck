@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 8.0 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 8.1 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,12 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Orbit Home in 8.1
+
+Open **Nexus → Studio → Smart Home**. Explore the fictional house, create your room layout, review a snapshot from Apple Home, or connect Home Assistant. Check devices before leaving, review changes on return and track appliance cycles and maintenance. See [setup, device compatibility and privacy](docs/SmartHome.md).
+
+![Jobdeck Orbit Home with fictional rooms and sensor readings](docs/images/smart-home.png)
 
 ## New in 8.0
 

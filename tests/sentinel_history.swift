@@ -276,7 +276,82 @@ struct CheckHistory {
       "Horizon F1–F10 planning, simulation, bookmark, return, forecast, workload and recap passed")
   }
 
+@MainActor static func homeChecks() throws {
+    let now=Date(), token=String(repeating:"x",count:32)
+    for bad in ["http://192.168.1.1:8123","https://example.org/path","https://x@example.org","https://example.org?token=example","https://example.org/#frag","ftp://example.org"] {
+      precondition((try? HomeBridge(address:bad,secret:token))==nil)
+    }
+    _ = try HomeBridge(address:"https://example.org:8123",secret:token)
+    let sample = """
+    [{"entity_id":"light.lamp","state":"off","attributes":{"friendly_name":"Desk"}},
+    {"entity_id":"switch.kasa","state":"on","attributes":{}},
+    {"entity_id":"event.ring_motion","state":"2025-03-17T10:11:00.350+00:00","attributes":{"device_class":"motion"}},
+    {"entity_id":"camera.ring","state":"idle","attributes":{"access_token":"fictional"}},
+    {"entity_id":"sensor.usage","state":"2000","attributes":{"unit_of_measurement":"Wh","device_class":"energy"}},
+    {"entity_id":"media_player.cast","state":"playing","attributes":{"media_title":"fictional"}},
+    {"entity_id":"vacuum.robot","state":"cleaning","attributes":{}},
+    {"entity_id":"sensor.ambient","state":"710","attributes":{"device_class":"carbon_dioxide"}},
+    {"entity_id":"binary_sensor.window","state":"on","attributes":{"device_class":"window"}},
+    {"entity_id":"lock.front","state":"unlocked","attributes":{}},
+    {"entity_id":"light.lamp","state":"on"},
+    {"entity_id":"sensor.bad","state":"nan","attributes":{"device_class":"battery"}}]
+    """
+    let rows=try HousePoint.decode(Data(sample.utf8))
+    precondition(rows.count==9 && !String(describing:rows).contains("fictional"))
+    let by=Dictionary(uniqueKeysWithValues:rows.map{($0.id,$0)})
+    precondition(by["event.ring_motion"]!.recentEvent(HousePoint.instant("2025-03-17T10:12:00Z")!))
+    precondition(by["binary_sensor.window"]!.issue(now,minutes:20)=="Open")
+    precondition(by["sensor.ambient"]!.isClimate)
+    precondition(HomeCommand.options(by["lock.front"]!).isEmpty)
+    precondition(HomeCommand.options(by["switch.kasa"]!).first?.service=="turn_off")
+    precondition(HomeCommand.options(by["media_player.cast"]!).first?.service=="media_pause")
+    var bot=by["vacuum.robot"]!
+    let dock=HomeCommand.options(bot).last!
+    bot.state="docked"
+    precondition(dock.verifies(bot) && !dock.verifies(by["switch.kasa"]!))
+    var meter=by["sensor.usage"]!
+    var prefs=HomePreferences()
+    prefs.meter=meter.id
+    var log=HomeJournal()
+    log.observe([meter],config:prefs,now:now)
+    meter.state="2500"
+    log.observe([meter],config:prefs,now:now.addingTimeInterval(30))
+    precondition(log.delta==0.5)
+    meter.state="100"
+    log.observe([meter],config:prefs,now:now.addingTimeInterval(60))
+    precondition(log.delta==0)
+    var power=HousePoint(id:"sensor.washer",label:"Washer",kind:"power",state:"22",unit:"W")
+    prefs.appliances[power.id]=10
+    for i in 0..<6 {
+      power.state = i<3 ? "22":"1"
+      log.observe([power],config:prefs,now:now.addingTimeInterval(Double(90+i*30)))
+    }
+    precondition(log.events.count==1 && log.delta==nil)
+    let zone=HomeZone(name:"Office")
+    prefs.rooms=[zone];prefs.assigned[bot.id]=zone.id;prefs.office=zone.id
+    prefs.remove(zone.id)
+    precondition(prefs.assigned.isEmpty && prefs.office==nil)
+    let service=HomeService(title:"Filter",due:now,interval:30)
+    prefs.services=[service];prefs.complete(service.id,at:now)
+    precondition(prefs.services[0].due>now)
+    let packet=RoomPacket(room:"Study",date:now,items:[.init(label:"Desk",kind:"light",value:1)])
+    let body=try PocketRequest(kind:.homeSnapshot,home:packet).packet()
+    let parsed=try JSONDecoder().decode(PocketRequest.self,from:body.dropFirst(3))
+    precondition(parsed.home?.valid(at:now)==true && !packet.valid(at:now.addingTimeInterval(61)))
+    precondition(!RoomPacket(room:"Room",date:now,items:[.init(label:"X",kind:"camera",value:1)]).valid(at:now))
+    let station=HomeStation()
+    precondition(!station.receive(packet))
+    station.allowRoom()
+    precondition(station.receive(packet) && !station.receive(packet) && !station.hasRoom(now.addingTimeInterval(301)))
+    precondition(HomeCommand.options(HousePoint.apple(packet)[0]).isEmpty)
+    station.disconnect()
+    precondition(station.room==nil && !station.fresh(now))
+    precondition(LocalDestination.resolve("open smart home") == .panel(.smartHome))
+    print("Smart Home · source filtering, action boundaries, events, meters, maintenance, placement, snapshots and expiry passed")
+  }
+
   @MainActor static func main() async throws {
+    try homeChecks()
     try releaseChecks()
     horizonChecks()
     do {

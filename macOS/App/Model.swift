@@ -191,6 +191,7 @@ struct Editor: Identifiable {
 
 @MainActor
 final class Dashboard: ObservableObject {
+  let dwelling = HomeStation()
   let providers = ProviderChecks()
   let learner = LocalAgent()
   let pulse = Pulse()

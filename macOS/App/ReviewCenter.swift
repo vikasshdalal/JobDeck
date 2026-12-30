@@ -10,7 +10,7 @@ enum Destination: String, CaseIterable {
     case .mac: return [.health,.trends,.analysis,.network,.storage,.clean]
     case .safety: return [.privacy,.shield,.identity,.trust,.security,.remedy,.redact,.rules]
     case .assistant: return [.brief,.learning,.lab]
-    case .studio: return [.studio,.devices,.phone]
+    case .studio: return [.studio,.smartHome,.devices,.phone]
     }
   }
 }
@@ -236,7 +236,7 @@ struct ComponentReview: View {
   @ObservedObject var session: PocketSession
   var body: some View {
     let fresh = (0..<120).contains(Date().timeIntervalSince(hub.lastCheck))
-    Panel("Compatibility  /  Jobdeck 8.0 · build 29") {
+    Panel("Compatibility  /  Jobdeck 8.1 · build 30") {
       ForEach(1...2,id:\.self){ i in
         if let row = hub.account[i],fresh {
           HStack {
@@ -249,7 +249,7 @@ struct ComponentReview: View {
       }
       Text(fresh && hub.queue?.queueProtocol == 1 ? "Scheduler · queue interface v1 available" : "Scheduler · connection or interface unverified")
       Text(host.enabled && host.last.map({ abs($0.timeIntervalSinceNow)<120 }) == true ?
-        (session.clientBuild.map { $0 >= 11 ? "Pocket · compatible build \($0)" : "Update Pocket" } ?? "Pocket · send an 8.0 request to verify") :
+        (session.clientBuild.map { $0 >= 12 ? "Pocket · compatible build \($0)" : "Update Pocket" } ?? "Pocket · send an 8.1 request to verify") :
         "Pocket · unverified or inactive")
       Text("Source checks cannot confirm code already loaded by a daemon. Reload running assistants after updates. Watch delivery requires device verification.").font(.caption).foregroundStyle(steel)
       Button("Refresh components"){ Task { await hub.check() } }

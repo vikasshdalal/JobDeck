@@ -1,5 +1,7 @@
 # Privacy and security
 
+**Optional home data** · Review [Smart Home permissions and retention](docs/SmartHome.md). Home Assistant tokens belong only in the secure field for a verified server. A state read receives the full state payload. Do not share logs, real floor plans, device identifiers or home readings in issues. Camera playback, locks and alarm commands are excluded.
+
 Jobdeck is a local single-user Mac app. A job runs commands with that user’s permissions. Review the command, working directory, start trigger and dependencies before saving or restoring it. Schedules and optional services can run while the window is closed.
 
 ## What stays on the Mac

@@ -1,5 +1,7 @@
 # Using Jobdeck
 
+[Orbit Home · H1–H12, supported sources, pairing and controls](SmartHome.md)
+
 [Jobdeck 8.0 workflows, compatibility and safeguards](Release8.md)
 
 [Connected tools and approved workflows](Connected.md) · Pocket 7.0 and Mac workflow setup

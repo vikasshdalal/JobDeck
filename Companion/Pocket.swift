@@ -168,7 +168,7 @@ final class WatchStatus: NSObject, WCSessionDelegate {
         localizedReason:"View current Jobdeck review counts")) == true,
       token == reviewID, UIApplication.shared.applicationState == .active,
       paired, !busy, summary?.access?.handoff == true,
-      let packet = try? PocketRequest(kind:.reviewCard, clientBuild:11).packet()
+      let packet = try? PocketRequest(kind:.reviewCard, clientBuild:12).packet()
     else { result = "Review unavailable. Refresh and authenticate again."; return }
     ask(.pocket, packet: packet)
     reviewRequest = connection
@@ -446,7 +446,7 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
           #if !POCKET_BASIC
             Section("On this iPhone") {
               NavigationLink("Apple Health") { HealthBrief(pocket: pocket) }
-              NavigationLink("Home controls") { HomePanel() }
+              NavigationLink("Home controls") { HomePanel(pocket:pocket) }
             }
           #endif
         }.navigationTitle("Jobdeck Pocket")

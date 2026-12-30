@@ -33,6 +33,7 @@ struct Checkpoint: Codable {
   var dns: Double?
 }
 struct ControlState: Codable {
+  var dwelling: HomePreferences?
   var skills: [SkillScore]?
   var promoted: Set<String>?
   var useTrial: UseTrial?
@@ -143,6 +144,7 @@ struct ControlState: Codable {
       issue =
         "Control storage unavailable. Changes are suspended. Verify the private folder and history permissions."
     }
+    model.dwelling.start(model)
     model.communications.receipt = { [weak self] event in
       self?.note("WhatsApp control · " + event, "Local adapter · delivery managed separately")
     }
@@ -309,6 +311,7 @@ struct ControlState: Codable {
   }
   func panic() {
     guard let model, !containing else { return }
+    model.dwelling.disconnect()
     containing = true
     pauseRequested = Date()
     model.care.conceal()

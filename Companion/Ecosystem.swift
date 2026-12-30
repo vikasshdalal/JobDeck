@@ -112,7 +112,7 @@ extension Pocket {
   }
   func submit(_ input: PocketRequest) {
     var request = input
-    request.clientBuild = 11
+    request.clientBuild = 12
     guard !busy, paired, let data = try? request.packet() else {
       result = "Busy or request too long. Refresh and retry."
       return
@@ -390,7 +390,7 @@ struct GlancePanel: View {
   @MainActor final class HomeDesk: NSObject, ObservableObject, HMHomeManagerDelegate {
     @Published var homes = [HMHome]()
     @Published var status =
-      "Connect to show eligible lights, outlets, switches and scenes. Names stay on your iPhone."
+      "Connect to show eligible lights, outlets, switches and scenes. Names stay on your iPhone unless you send a reviewed snapshot."
     @Published var busy = false
     private var manager: HMHomeManager?
     func connect() {
@@ -480,7 +480,98 @@ struct GlancePanel: View {
       } catch { status = "Cancelled or unavailable. Verify the device in Home." }
     }
   }
+  struct RoomShare: View {
+    @ObservedObject var pocket: Pocket
+    @ObservedObject var desk: HomeDesk
+    let home: HMHome
+    @State private var snapshot: RoomPacket?
+    @State private var generation = UUID()
+    @State private var message = ""
+    @Environment(\.scenePhase) var phase
+    private func kind(_ c: HMCharacteristic) -> String? {
+      switch c.characteristicType {
+      case HMCharacteristicTypePowerState:
+        switch c.service?.serviceType {
+        case HMServiceTypeLightbulb: return "light"
+        case HMServiceTypeSwitch: return "switch"
+        case HMServiceTypeOutlet: return "outlet"
+        default: return nil
+        }
+      case HMCharacteristicTypeCurrentTemperature: return "temperature"
+      case HMCharacteristicTypeCurrentRelativeHumidity: return "humidity"
+      case HMCharacteristicTypeCurrentLightLevel: return "illuminance"
+      case HMCharacteristicTypeCarbonDioxideLevel: return "carbon_dioxide"
+      case HMCharacteristicTypeContactState: return "door"
+      case HMCharacteristicTypeOccupancyDetected: return "occupancy"
+      case HMCharacteristicTypeMotionDetected: return "motion"
+      case HMCharacteristicTypeLeakDetected: return "leak"
+      case HMCharacteristicTypeBatteryLevel: return "battery"
+      default: return nil
+      }
+    }
+    private func preview(_ room: HMRoom) async {
+      guard !desk.busy else {return}
+      desk.busy = true
+      defer {desk.busy = false}
+      let token = generation
+      snapshot = nil
+      message = "Reading up to ten compatible sensors…"
+      let start = Date()
+      var readings = [RoomPacket.Reading]()
+      let candidates = room.accessories.filter(\.isReachable).flatMap(\.services).flatMap(\.characteristics)
+        .filter {kind($0) != nil && $0.properties.contains(HMCharacteristicPropertyReadable)}
+      for item in candidates.prefix(10) {
+        guard phase == .active, token == generation, Date().timeIntervalSince(start) < 35 else {break}
+        guard let tag = kind(item) else {continue}
+        do {try await item.readValue()} catch {continue}
+        guard let n = item.value as? NSNumber else {continue}
+        let label = String((item.service?.accessory?.name ?? "Accessory").prefix(12))
+        let reading = RoomPacket.Reading(label:label,kind:tag,value:n.doubleValue)
+        if reading.valid {readings.append(reading)}
+      }
+      guard token == generation, phase == .active else {return}
+      let packet = RoomPacket(room:String(room.name.prefix(12)),date:start,items:readings)
+      guard packet.valid(at:.now) else {message = "No fresh supported values in this room.";return}
+      snapshot = packet
+      message = "Review all names and values below. Only this snapshot will go to the paired Mac for five minutes."
+    }
+    var body: some View {
+      DisclosureGroup("Share one room with Mac") {
+        Text("In Smart Home on the Mac, choose Allow one snapshot. No cameras, audio or home address are shared.").font(.caption)
+        ForEach(home.rooms,id:\.uniqueIdentifier) { room in
+          Button("Preview · " + room.name) {Task {await preview(room)}}
+        }
+        Text(message)
+        if let packet = snapshot {
+          Text(packet.room).bold()
+          ForEach(packet.items.indices,id:\.self) { i in
+            let item = packet.items[i]
+            Text(item.label + " · " + item.kind + " · " + item.value.formatted())
+          }
+          Button("Send reviewed values with biometrics") {
+            let token = generation
+            Task {
+              guard (try? await LAContext().evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                localizedReason:"Share reviewed room readings once with the paired Mac")) == true,
+                token == generation, snapshot?.date == packet.date, phase == .active, packet.valid(at:.now)
+              else {message = "Cancelled or expired. Preview the room again.";return}
+              snapshot = nil
+              message = ""
+              pocket.submit(PocketRequest(kind:.homeSnapshot,home:packet))
+            }
+          }.disabled(!pocket.paired || pocket.busy)
+          Button("Discard") {generation = UUID();snapshot = nil;message = ""}
+        }
+        if !pocket.result.isEmpty {Text(pocket.result).font(.caption)}
+      }.onDisappear {generation = UUID();snapshot = nil}
+        .onChange(of:phase) { _,state in
+          if state == .background { generation = UUID();snapshot = nil;message = "" }
+        }
+    }
+  }
+
   struct HomePanel: View {
+    @ObservedObject var pocket:Pocket
     @StateObject var desk = HomeDesk()
     @State var review: HomeDesk.Choice?
     var body: some View {
@@ -489,6 +580,7 @@ struct GlancePanel: View {
         Button("Connect or refresh Home") { desk.connect() }
         ForEach(desk.homes, id: \.uniqueIdentifier) { home in
           Section(home.name) {
+            RoomShare(pocket:pocket,desk:desk,home:home)
             ForEach(desk.power(home), id: \.uniqueIdentifier) { item in
               VStack(alignment: .leading) {
                 Text(desk.name(item))

@@ -137,6 +137,7 @@ struct Ambient: View {
   @AppStorage("orbit.private") var privateMode = false
   @AppStorage("orbit.still") var still = false
   @State private var timeReview = false
+  @State private var homeReview = false
   @State var settings = false
   @StateObject private var hands = OrbitGestures()
   @State private var priority: String?
@@ -276,7 +277,11 @@ struct Ambient: View {
       GeometryReader { geometry in
         let compact = geometry.size.width < 860
         HStack(spacing: compact ? 8 : 14) {
-          if !privateMode {
+          if !privateMode && !CareMonitor.isHidden {
+            Button {homeReview = true} label:{ Image(systemName:"house.lodge.fill").accessibilityLabel("Home overview") }
+              .help("Orbit Home").sheet(isPresented:$homeReview) {
+                OrbitHome(station:model.dwelling, care:model.care, controls:model.controls)
+              }
             Button { timeReview = true } label: { Image(systemName:"clock.arrow.2.circlepath").accessibilityLabel("Time preview and incident replay") }
               .help("Time preview and incident replay")
               .sheet(isPresented:$timeReview) { OrbitReview(model:model,day:day,controls:model.controls,pulse:pulse,care:model.care) }

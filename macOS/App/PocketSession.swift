@@ -199,6 +199,10 @@ import SwiftUI
   }
   func handle(_ req: PocketRequest, model: Dashboard) async -> String {
     switch req.kind {
+    case .homeSnapshot:
+      guard model.controls.allowed(.pocket), !CareMonitor.isHidden, let packet = req.home,
+        model.dwelling.receive(packet) else {return "Snapshot declined. Enable one room in Smart Home on the Mac and try again."}
+      return "Room snapshot visible on the Mac for five minutes."
     case .reviewCard: return "Authenticate in Pocket to request a current review."
     case .fetch: return "Check the transfer on Mac."
     case .diagnose:

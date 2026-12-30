@@ -115,7 +115,7 @@ struct PocketHealth {
 
 struct PocketRequest: Codable {
   enum Kind: String, Codable {
-    case enroll, approve, decline, ask, clear, wellness, diagnose, fetch, reviewCard
+    case enroll, approve, decline, ask, clear, wellness, diagnose, fetch, reviewCard, homeSnapshot
   }
   var kind: Kind
   var clientBuild: Int? = nil
@@ -123,6 +123,7 @@ struct PocketRequest: Codable {
   var bytes: Data?
   var text: String?
   var wellness: Wellness?
+  var home: RoomPacket? = nil
   func packet() throws -> Data {
     let body = try JSONEncoder().encode(self)
     guard body.count <= 2048 else { throw CocoaError(.fileWriteOutOfSpace) }
@@ -130,6 +131,34 @@ struct PocketRequest: Codable {
       + body
   }
 }
+struct RoomPacket: Codable {
+  struct Reading: Codable {
+    let label, kind: String
+    let value: Double
+    var valid: Bool {
+      guard RoomPacket.labelOK(label),value.isFinite else { return false }
+      switch kind {
+      case "light","switch","outlet","occupancy","motion","door","leak": return value == 0 || value == 1
+      case "temperature": return (-100...150).contains(value)
+      case "humidity","battery": return (0...100).contains(value)
+      case "carbon_dioxide","illuminance": return (0...1_000_000).contains(value)
+      default: return false
+      }
+    }
+  }
+  let room: String
+  let date: Date
+  let items: [Reading]
+  static func labelOK(_ label:String) -> Bool {
+    (1...48).contains(label.utf8.count) && !label.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
+      && !label.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+  }
+  func valid(at now:Date) -> Bool {
+    Self.labelOK(room) && (-10...60).contains(now.timeIntervalSince(date))
+      && (1...10).contains(items.count) && items.allSatisfy(\.valid)
+  }
+}
+
 struct Wellness: Codable {
   let date: Date
   let steps, minutes: Int?
@@ -164,6 +193,7 @@ struct PocketTicket: Identifiable, Codable, Equatable {
 }
 struct PocketAccess: Codable {
   var macProtocol: Int? = nil
+  var acceptsHome: Bool? = nil
   var tickets = [PocketTicket]()
   var enrolled: String?
   var handoff = false

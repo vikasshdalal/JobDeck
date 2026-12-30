@@ -90,6 +90,9 @@ extension Dashboard {
     {
       return Outlook.briefing(self)
     }
+    if ["home status","smart home","how is my home","how is my house","home security","how is the air at home","is the robot cleaning","home energy","are any windows open"].contains(q) {
+      return dwelling.answer(q)
+    }
     if let answer = personal.answer(q) { return answer }
     let r = pulse.reading
     if ["today", "what s on today", "what is on today", "what s left today"].contains(q)

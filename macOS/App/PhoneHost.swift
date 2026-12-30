@@ -18,6 +18,7 @@ import SwiftUI
   @Published var health: PocketHealth?
   @Published var status = "Sharing off"
   func stop(_ message: String = "Sharing off") {
+    model?.dwelling.clearRoom()
     session.reset()
     listener?.cancel()
     listener = nil
@@ -330,6 +331,7 @@ extension Dashboard {
       } ?? "Unavailable"
     var sharing = pulse.phone.enabled ? pulse.phone.session.access() : nil
     sharing?.macProtocol = 8
+    sharing?.acceptsHome = dwelling.acceptsRoom && !CareMonitor.isHidden
     if pulse.phone.session.morning { sharing?.briefing = pulse.phone.session.brief(self) }
     return PhoneSummary(
       running: current ? active.filter(\.running).count : nil,

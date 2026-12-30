@@ -1,4 +1,4 @@
-# Jobdeck Pocket 8.0
+# Jobdeck Pocket 8.1
 
 [Private review, sharing limits and compatibility](Release8.md)
 
@@ -43,11 +43,11 @@ Use **Revoke** beside an individual action, **Revoke key and all actions**, or *
 
 ## P6 · Continue Briefing
 
-Enable **Share aggregate assistant topics** on the Mac. Try “How much memory do I have?” in Mac Briefing, followed by “And free?” under **Continue Briefing** in Pocket. You can also start on Pocket. CPU, memory, disk, job counts, Sentinel priority counts and WhatsApp quota are supported. The shared session retains up to four standardized topics and aggregate answers for five minutes after the last supported question. Pocket sends typed questions to the Mac for local interpretation. Do not enter secrets. Use **Clear on both devices** to discard context. Personal conversations, chat bodies and arbitrary assistant transcripts do not sync.
+Enable **Share aggregate assistant topics** on the Mac. Try “How much memory do I have?” in Mac Briefing, followed by “And free?” under **Continue Briefing** in Pocket. You can also start on Pocket. CPU, memory, disk, job counts, Sentinel priority counts and WhatsApp quota are supported. The shared session retains up to four standardized topics and aggregate answers for up to five minutes after the Mac enables sharing. Pocket sends typed questions to the Mac for local interpretation. Do not enter secrets. Use **Clear on both devices** to discard context. Personal conversations, chat bodies and arbitrary assistant transcripts do not sync.
 
 ## P7 · Home
 
-In Pocket select **Home controls → Connect or refresh Home**. Grant Home access on the iPhone if desired. Review the selected switch, light, outlet or compatible scene, then confirm with biometrics. Only reachable writable power controls and scenes consisting entirely of those changes are offered. Check connected equipment before acting. Home names and commands stay within the phone’s Home integration. Pocket does not forward them to Jobdeck on the Mac.
+In Pocket select **Home controls → Connect or refresh Home**. Grant Home access on the iPhone if desired. Review the selected switch, light, outlet or compatible scene, then confirm with biometrics. Only reachable writable power controls and scenes consisting entirely of those changes are offered. Check connected equipment before acting. Control requests stay on the iPhone. To share a one-time preview of room readings and accessory names with a paired Mac, follow the [8.1 room snapshot guide](SmartHome.md). Sharing requires a separate Mac grant and biometric approval.
 
 ## P8 · Private network
 

@@ -259,6 +259,7 @@ enum CareMath {
     if value != covered {
       covered = value
       if value {
+        model?.dwelling.hide()
         model?.pulse.phone.session.discardFiles()
         model?.controls.clearPreviews()
         model?.reply.stop()

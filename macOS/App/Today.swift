@@ -368,7 +368,7 @@ extension DayPlan {
 
 #if JOBDECK_SCREENSHOTS
   extension DayCenter {
-    func populateExample() {
+    func populateExample(conflict:Bool = false) {
       now = Calendar.current.date(bySettingHour: 10, minute: 20, second: 0, of: Date())!
       let range = Calendar.current.dateInterval(of: .day, for: now)!
       plan = DayPlan(
@@ -377,6 +377,10 @@ extension DayPlan {
             slot: DateInterval(
               start: range.start.addingTimeInterval(Double(h) * 3600), duration: 1800))
         }, allDay: 1, range: range)
+      if conflict {
+        let slot = DateInterval(start:now.addingTimeInterval(3*3600), duration:1800)
+        plan?.meetings.append(.init(slot:slot,subject:"Planning check-in"))
+      }
       unread = 12
       due = 3
     }

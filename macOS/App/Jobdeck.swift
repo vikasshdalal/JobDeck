@@ -39,6 +39,7 @@ struct JobdeckApp: App {
           model.sentinel.start()
           model.learner.start(model)
           model.pulse.start(model)
+          model.reply.focusing = { [weak center = model.personal] in center?.focusing == true }
           model.reply.inMeeting = { [weak day = model.day] in (day?.plan?.ongoing(.now) ?? 0) > 0 }
           model.day.start()
           model.care.start(model)

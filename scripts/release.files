@@ -77,6 +77,7 @@ developer_mirror.py
 docs/Controls.md
 docs/Development.md
 docs/Guide.md
+docs/Life.md
 docs/Operations.md
 docs/Pocket.md
 docs/Setup.md
@@ -85,12 +86,14 @@ docs/WhatsApp.md
 docs/images/briefing.png
 docs/images/galaxy.png
 docs/images/intelligence.png
+docs/images/life.png
 docs/images/mac-insights.png
 docs/images/operations.png
 docs/images/orbit.png
 docs/images/overview.png
 docs/images/pocket.png
 docs/images/privacy-desk.png
+docs/images/radar.png
 docs/images/sentinel.png
 docs/images/shield.png
 docs/images/studio.png
@@ -104,6 +107,7 @@ macOS/App/Assistant.swift
 macOS/App/AssistantVoice.swift
 macOS/App/CareMonitor.swift
 macOS/App/CommandCenter.swift
+macOS/App/CommunicationReview.swift
 macOS/App/Comparison.swift
 macOS/App/ControlRoom.swift
 macOS/App/Conversation.swift
@@ -119,6 +123,8 @@ macOS/App/Inspector.swift
 macOS/App/IntelligenceView.swift
 macOS/App/Jobdeck.swift
 macOS/App/Learning.swift
+macOS/App/LifeDesk.swift
+macOS/App/LifePlanner.swift
 macOS/App/Link.swift
 macOS/App/LocalChannel.swift
 macOS/App/LocalForms.swift
@@ -200,6 +206,7 @@ tests/test_inspections.py
 tests/test_intelligence.py
 tests/test_job_manager.py
 tests/test_learning.py
+tests/test_life.py
 tests/test_nexus.py
 tests/test_operations.py
 tests/test_overview_usage.py

@@ -30,6 +30,9 @@ struct Checkpoint: Codable {
   var dns: Double?
 }
 struct ControlState: Codable {
+  var deadlines: [LifeTask]?
+  var reconnect: [String:Int]?
+  var resolvedPromises: [String]?
   var rules: Set<Authority> = [.routines, .offline, .providers, .maps, .pocket]
   var receipts = [AccessNote]()
   var memories = [Thought]()

@@ -123,8 +123,9 @@ struct SpeechProfile: Codable, Equatable {
     speaker.delegate = self
   }
   func refresh() { voices = ReplyVoice.installed() }
+  var focusing: () -> Bool = { false }
   var inMeeting: () -> Bool = { false }
-  var discreet: Bool { (defaults.object(forKey: "voice.quiet") as? Bool ?? true) && inMeeting() }
+  var discreet: Bool { focusing() || (defaults.object(forKey: "voice.quiet") as? Bool ?? true) && inMeeting() }
   private var completion: (() -> Void)?
   func say(_ text: String, onFinish: (() -> Void)? = nil) {
     stop()

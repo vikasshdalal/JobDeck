@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 6.6.1 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 6.9 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,18 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Personal planning and WhatsApp review in 6.9
+
+Open **⌘K → Intelligence → Life** to build a day around your calendar. Review proposed meeting moves, approve tasks from selected sources, track deadlines and run a quiet work session. Use **Day** for travel preparation and **Library** for answers with file references.
+
+![Daily plan with example tasks and an alternative meeting time](docs/images/life.png)
+
+In **Nexus → WhatsApp**, select **Radar → Analyze 30 days**. Review unusually long waits, choose reconnect intervals and catch up on a selected chat. The weekly report compares response patterns, draft changes and remaining quota. Follow-ups require approval.
+
+![Radar and weekly communication report with fictional contacts and quota usage](docs/images/radar.png)
+
+Read the [guide to all 19 features, optional permissions and limitations](docs/Life.md).
 
 ## Mac and privacy improvements in 6.6.1
 

@@ -63,7 +63,7 @@
         latency:22,loss:0,signal:-56,noise:-91)]
       for (name, area) in [
         ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("mac-insights", .nexus), ("privacy-desk", .nexus), ("galaxy", .nexus), ("timeline", .nexus), ("operations", .nexus), ("shield", .nexus), ("intelligence", .nexus), ("sentinel", .security),
-        ("whatsapp", .whatsapp),
+        ("whatsapp", .whatsapp), ("life", .nexus),
       ] {
         model.area = area
         model.panel = name == "operations" ? .operations : name == "shield" ? .shield : name == "studio" ? .studio : name == "intelligence" ? .personal : .brief
@@ -81,6 +81,16 @@
           model.pulse.book.events = history
         }
         if name == "galaxy" {model.panel = .devices}
+        if name == "life" {
+          model.panel = .personal
+          model.day.populateExample(conflict:true)
+          model.personal.tab = .life
+          model.controls.state.deadlines = [
+            LifeTask(title:"Review project outline",kind:.task,due:model.day.now.addingTimeInterval(3600),minutes:25),
+            LifeTask(title:"Prepare design handoff",kind:.task,due:model.day.now.addingTimeInterval(14400),minutes:60),
+            LifeTask(title:"Check subscription renewal",kind:.renewal,due:model.day.now.addingTimeInterval(18000),minutes:15)
+          ]
+        }
         let view = NSHostingView(
           rootView: Workspace(model: model).frame(width: 1280, height: 900).preferredColorScheme(
             .dark
@@ -90,6 +100,35 @@
         if name == "privacy-desk" {model.panel = .privacy}
         if name == "timeline" {model.pulse.book.events=[]}
       }
+      f.timeZone = TimeZone(identifier:"UTC")
+      let rows = ["Design team","Project group","Reading club","Workshop"].enumerated().map { index, label in
+        TurnReport.Row(id: String(index), label: label, score: 30, minutes: 220, pending: 2,
+          questions: 1, incoming: 8, outgoing: 4, replies: 4, commitment: false,
+          last: Int(now.timeIntervalSince1970)-864000, typical: 35, token: String(index),
+          recent: index == 1 ? 2 : 0, prior: index == 1 ? 12 : 1, delayed: index == 0)
+      }
+      model.controls.state.reconnect = ["2":7]
+      let radar = RadarDesk(model:model,hub:model.communications,controls:model.controls,slot:1,
+        report:TurnReport(rows:rows, median:35,replies:16))
+      var days = [Insights.Day]()
+      for index in 0..<15 {
+        let key = f.string(from:now.addingTimeInterval(-86400.0 * Double(index)))
+        let observed = index == 0 ? 0 : 6
+        let continued = index == 0 ? 0 : 4
+        let day = Insights.Day(day:key,
+          manual:3,scheduled:1,automation:4,imported:0,external:0,bridge:0,incoming:9,outgoing:8,
+          other:0,attempts:8,verified:4,backoff:0,withheld:2,aborted:0,uncertain:0,drafts:2,
+          edits:index == 2 ? 1:0,answered:index<7 ? 6:4,waitMinutes:120,later:4,observed:observed,continued:continued)
+        days.append(day)
+      }
+      let insights = Insights(watchdog:.init(verified:0,gap:0,drops:0,continuous:nil,changes:[]),
+        scheduleKnown:true,days:days,activity:[:],held:0,uncertain:0,paused:0,drafts:2,zone:"UTC")
+      let review = VStack(alignment:.leading,spacing:16){
+        Panel("Conversation desk  /  Radar"){radar}
+        WeeklyCommunication(report:insights,usage:DailyUsage(records:42,incoming:9,outgoing:8,sent:4,capped:0,used:8,limit:120,contactLimit:30,zone:"UTC",day:f.string(from:now)))
+      }.padding(24).frame(width:990).background(space).preferredColorScheme(.dark)
+        .tint(ice).buttonStyle(ControlStyle(tint:ice))
+      try capture(NSHostingView(rootView:review), name:"radar")
       let voice = VoiceReply(defaults: UserDefaults(suiteName: UUID().uuidString)!)
       voice.refresh()
       let settings = NSHostingView(rootView: AssistantVoiceSettings(reply: voice).background(space))

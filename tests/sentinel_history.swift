@@ -22,6 +22,40 @@ struct CheckHistory {
   }
   @MainActor static func main() async throws {
     do {
+      let morning = LifePlanner.window(Date(), 9, 17)!
+      let now = morning.start
+      func at(_ minutes:Int) -> Date { now.addingTimeInterval(Double(minutes)*60) }
+      func block(_ a:Int,_ b:Int)->DayPlan.Meeting {
+        DayPlan.Meeting(slot:DateInterval(start:at(a), end:at(b)))
+      }
+      let plan = DayPlan(meetings:[block(60,120),block(90,150),block(150,180)],allDay:0,range:morning)
+      let task = LifeTask(title:"Review",kind:.renewal,due:at(50),minutes:30)
+      let later = LifeTask(title:"Long task",kind:.task,due:at(600),minutes:400)
+      let schedule = LifePlanner.schedule(now:now,plans:[plan],tasks:[later,task],start:9,end:17)
+      precondition(schedule.occupied==120 && schedule.available==300 && schedule.booked==30)
+      precondition(schedule.changes.count==1 && schedule.changes.first?.slot?.start==at(180))
+      precondition(schedule.tasks.first?.slot?.start==now && schedule.tasks[1].slot==nil)
+      let times = LifePlanner.review([ActivitySlice(start:at(-10),minutes:30,app:"A",meeting:true),
+        ActivitySlice(start:at(20),minutes:40,app:"B",meeting:false)],now:at(50),start:9,end:17)
+      precondition(times.minutes==50 && times.meeting==20 && times.switches==1)
+      let notes=LifePlanner.notes("Review\nAgreed on Thursday\nI will book a room")
+      precondition(notes.actions.count==1 && notes.decisions.count==1 && notes.notes.count==1)
+      let docs=[PersonalText(name:"Example",body:"Project. Renewal due in May.",kind:.document)]
+      let q="When is renewal due?"
+      let answer=PersonalText.answer(q,hits:PersonalText.rank(q,in:docs))
+      precondition(answer?.contains("Example")==true && answer?.contains("May")==true)
+      precondition(PersonalText.answer("train",hits:PersonalText.rank(q,in:docs))==nil)
+      var controls=ControlState()
+      controls.deadlines=[task]
+      let loaded=try JSONDecoder().decode(ControlState.self,from:JSONEncoder().encode(controls))
+      precondition(loaded.deadlines?.first?.id==task.id)
+      let row=TurnReport.Row(id:"1",label:"Demo",score:0,minutes:0,pending:0,questions:0,
+        incoming:0,outgoing:0,replies:0,commitment:false,last:Int(at(-1440).timeIntervalSince1970),
+        typical:nil,token:"example",recent:1,prior:5,delayed:false)
+      precondition(row.fading && row.due(1,now:now) && !row.due(nil,now:now))
+      print("Life planning, conflict resolution, notes, time accounting, document answers and radar passed")
+    }
+    do {
       let fm = FileManager.default
       let home = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
       let cache = home.appendingPathComponent("Library/Caches/pip/http-v2/ab")
@@ -642,9 +676,15 @@ struct CheckHistory {
     precondition(scores.actionTop == nil)
     reading.sample()
     precondition(reading.diskRead == nil && reading.diskWrite == nil)
-    try await Task.sleep(for: .milliseconds(100))
-    reading.sample()
-    precondition(reading.free != nil && reading.cpu != nil && reading.memory != nil)
+    // CPU is a delta. Wait for the host tick counters to advance even under build load.
+    for _ in 0..<8 {
+      try await Task.sleep(for: .milliseconds(250))
+      reading.sample()
+      if reading.free != nil && reading.cpu != nil && reading.memory != nil { break }
+    }
+    precondition(reading.free != nil, "Disk statistics unavailable")
+    precondition(reading.cpu != nil, "CPU counters did not advance")
+    precondition(reading.memory != nil, "VM statistics unavailable")
     print(
       "Telemetry, anomaly baseline, disk projection, read-only commands and emergency routing passed."
     )

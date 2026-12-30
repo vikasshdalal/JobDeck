@@ -117,7 +117,10 @@ class LocalControls(unittest.TestCase):
             post(self.queue, "arm", id="m", code="test")
         store.arm.assert_not_called()
         store.execution_ready.return_value = True
-        post(self.queue, "arm", id="m", code="test")
+        store.preview.return_value = dict(account="fixture", contact=dict(phone="test"), body="test", due=100)
+        with patch("macOS.communication.check_queue") as check:
+            post(self.queue, "arm", id="m", code="test")
+            check.assert_called_once_with(store.db, "fixture", "test", "test", 100, "m")
         store.arm.assert_called_once_with("m", "test")
         post(self.queue, "cancel", id="m")
         store.cancel.assert_called_once_with("m")

@@ -64,6 +64,7 @@ EVENT_METRICS = {
     "live_send_not_started": "aborted",
     "live_send_uncertain": "uncertain",
     "web_draft_created": "drafts",
+    "web_draft_edited": "edits",
 }
 
 
@@ -252,6 +253,7 @@ def analytics(worker, api, scheduled=None, outbox=None):
     now = api.instant(worker.clock()).astimezone(worker.zone)
     days = {
         (now.date() - timedelta(days=i)).isoformat(): dict(
+            answered=0, waitMinutes=0, later=0, observed=0, continued=0,
             incoming=0,
             outgoing=0,
             other=0,
@@ -295,10 +297,13 @@ def analytics(worker, api, scheduled=None, outbox=None):
             )
             if key in days:
                 days[key][EVENT_METRICS[kind]] += 1
+                if kind == "live_generation_started":
+                    days[key]["later"] += api.instant(e["recorded_at"]).astimezone(worker.zone).time() > now.time()
                 if kind == "web_draft_created" and payload.get("reply_to"):
                     recent.add(payload["reply_to"])
         drafts += len(recent.difference(state["processed"]))
         active_days = set()
+        turns = []
         for mid, item in history.items():
             stamp = api.message_time(item)
             if stamp is None or stamp > now:
@@ -308,6 +313,8 @@ def analytics(worker, api, scheduled=None, outbox=None):
             if row is not None and direction in ("incoming", "outgoing"):
                 active_days.add(stamp.astimezone(worker.zone).date())
                 row[direction] += 1
+                if item.get("kind") not in ("reaction", "system", "deleted"):
+                    turns.append((stamp, direction, row))
                 if direction == "outgoing":
                     origin = (
                         "automation"
@@ -327,6 +334,22 @@ def analytics(worker, api, scheduled=None, outbox=None):
                         else "other"
                     )
                     row[origin] += 1
+        waiting = follow = None
+        for stamp, direction, row in sorted(turns, key=lambda t: t[0]):
+            if direction == "incoming":
+                if follow is not None:
+                    answered_at, answered_row = follow
+                    if stamp - answered_at <= timedelta(days=1):
+                        answered_row["continued"] += 1
+                    follow = None
+                waiting = waiting or stamp
+            elif waiting is not None:
+                if now - stamp >= timedelta(days=1):
+                    row["observed"] += 1
+                    follow = (stamp, row)
+                row["answered"] += 1
+                row["waitMinutes"] += round((stamp - waiting).total_seconds() / 60)
+                waiting = None
         if active_days:
             age = (now.date() - max(active_days)).days
             for period in activity:
@@ -342,6 +365,95 @@ def analytics(worker, api, scheduled=None, outbox=None):
     )
 
 
+QUESTION = re.compile(r"[?？؟]|\b(?:could you|please|can you|let me know)\b", re.I)
+PROMISE = re.compile(
+    r"\b(?:i['’]ll|i will|let me|i can|i promise to)\s+(?:check|reply|send|call|confirm|share|look|follow|ask|get back|bring|book|pay|finish|review)\b", re.I)
+
+
+def opaque(identity, cid, mid=None):
+    parts = (getattr(identity, "account", ""), cid, getattr(identity, "address", ""), mid)
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def catchup(worker, api, cid):
+    """Selected chat only. Return short extracts to the foreground view."""
+    if cid not in worker.identities:
+        raise Unavailable("Choose a contact on this account.")
+    now = api.instant(worker.clock())
+    history, _ = api.captured_history(worker.store.events(cid))
+    turns = []
+    for mid, item in history.items():
+        at = api.message_time(item)
+        if (at and now - timedelta(days=30) <= at <= now
+                and item.get("direction") in ("incoming", "outgoing")
+                and item.get("kind") not in ("reaction", "system", "deleted")):
+            turns.append((at, mid, item))
+    pending, promises = [], []
+    for at, mid, item in sorted(turns, key=lambda t: t[0]):
+        body = " ".join(str(item.get("text") or "").split())
+        entry = dict(id=opaque(worker.identities[cid], cid, mid), at=int(at.timestamp()),
+                     text=body[:200] or "Media", question=bool(QUESTION.search(body)))
+        if item["direction"] == "incoming":
+            pending.append(entry)
+        else:
+            pending.clear()
+            if PROMISE.search(body):
+                promises.append(entry)
+    questions = [p for p in pending if p["question"]]
+    return dict(count=len(pending), questions=len(questions), highlights=questions[-5:],
+                latest=[p for p in pending if not p["question"]][-3:],
+                promises=promises[-12:][::-1])
+
+
+def normalized(text):
+    return " ".join(text.casefold().split())
+
+
+def check_queue(db, account, address, body, due, exclude=""):
+    import sqlite3
+    from contextlib import closing
+
+    if db.is_symlink():
+        raise Unavailable("Check the local queue before continuing.")
+    try:
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)) as con:
+            rows = con.execute("""
+                SELECT m.body FROM messages m JOIN contacts c ON c.id=m.contact_id
+                WHERE m.id<>? AND m.account=? AND c.phone=?
+                AND m.state IN ('armed','dispatching','sending','sent','uncertain')
+                AND (abs(m.due-?)<=600 OR (m.state IN ('sent','uncertain') AND abs(m.updated-?)<=600))
+                """, (exclude, account, address, due, due))
+            if any(normalized(row[0]) == normalized(body) for row in rows):
+                raise Unavailable("Matching scheduled message within ten minutes. Review the queue.")
+    except sqlite3.Error:
+        raise Unavailable("Cannot verify the schedule. Review the queue and retry.") from None
+
+
+def check_reply(worker, api, data):
+    from conversation_assistant.web_drafts import saved_drafts
+
+    cid = data.get("contact_id")
+    if cid not in worker.identities:
+        raise Unavailable("Review the contact again.")
+    events = worker.store.events(cid)
+    draft = saved_drafts(events).get(data.get("draft_id"))
+    if not draft or draft["revision"] != data.get("revision"):
+        raise Unavailable("Draft changed. Review it again.")
+    now = api.instant(worker.clock())
+    identity = worker.identities[cid]
+    for item in api.captured_history(events)[0].values():
+        at = api.message_time(item)
+        if (item.get("direction") == "outgoing" and at and 0 <= (now-at).total_seconds() <= 600
+                and normalized(item.get("text") or "") == normalized(draft["text"])):
+            raise Unavailable("Matching reply already captured within ten minutes.")
+    db = REPOS / "WhatsAppScheduler/.runtime/queue.sqlite3"
+    if db.exists() or db.is_symlink():
+        check_queue(db, identity.account, identity.address, draft["text"], now.timestamp())
+
+
+ARM_LOCK = threading.Lock()
+
+
 def priorities(worker, api):
     """Transient rules over captured turns. Return counts only alongside contact keys."""
     import statistics
@@ -349,14 +461,17 @@ def priorities(worker, api):
     rows, response_times = [], []
     for cid, identity in worker.identities.items():
         history, _ = api.captured_history(worker.store.events(cid))
-        turns = []
+        turns, waits = [], []
+        last = None
         for item in history.values():
             stamp = api.message_time(item)
             direction = item.get("direction")
-            if (stamp is not None and now - timedelta(days=30) <= stamp <= now
+            if (stamp is not None and stamp <= now
                     and direction in ("incoming", "outgoing")
                     and item.get("kind") not in ("reaction", "system", "deleted")):
-                turns.append((stamp, direction, str(item.get("text") or "")))
+                last = max(last or stamp, stamp)
+                if stamp >= now - timedelta(days=30):
+                    turns.append((stamp, direction, str(item.get("text") or "")))
         pending = questions = inbound = replies = 0
         promise = first = None
         for stamp, direction, text in sorted(turns, key=lambda row: row[0]):
@@ -365,18 +480,23 @@ def priorities(worker, api):
                     first = stamp
                 inbound += 1
                 pending += 1
-                questions += int(bool(re.search(r"[?？؟]|\b(?:could you|please|can you|let me know)\b", text, re.I)))
+                questions += int(bool(QUESTION.search(text)))
             else:
                 if pending:
                     replies += 1
-                    response_times.append((stamp-first).total_seconds()/60)
+                    waits.append((stamp-first).total_seconds()/60)
+                    response_times.append(waits[-1])
                 pending = questions = 0
-                promise = stamp if re.search(
-                    r"\b(?:i['’]ll|i will|let me|i can|i promise to)\s+(?:check|reply|send|call|confirm|share|look|follow|ask|get back)\b",
-                    text, re.I) else None
+                promise = stamp if PROMISE.search(text) else None
         minutes = int((now-first).total_seconds()/60) if pending else 0
         score = (30 if pending else 0) + min(30, minutes//60) + min(30, questions*15) + (10 if promise else 0)
+        recent = sum(t[0] >= now-timedelta(days=7) for t in turns)
+        prior = sum(t[0] >= now-timedelta(days=14) for t in turns) - recent
+        typical = round(statistics.median(waits)) if len(waits) >= 3 else None
         rows.append(dict(id=cid, label=identity.label, score=score, minutes=minutes,
+                         token=opaque(identity, cid), last=int(last.timestamp()) if last else None,
+                         recent=recent, prior=prior, typical=typical,
+                         delayed=minutes >= (max(120, typical*2) if typical is not None else 1440),
                          pending=pending, questions=questions, commitment=bool(promise),
                          incoming=inbound, outgoing=len(turns)-inbound, replies=replies))
     rows.sort(key=lambda r: (-r["score"], -r["incoming"], r["label"]))
@@ -530,6 +650,9 @@ class Assistant:
                 if rule["enabled"] and instant(rule["start"]) > instant(worker.clock())
                 else "Off",
             )
+        if path == "/api/catchup":
+            worker, _ = m.worker()
+            return catchup(worker, self.api, q.get("contact"))
         if path == "/api/priorities":
             worker, _ = m.worker()
             return priorities(worker, self.api)
@@ -570,6 +693,9 @@ class Assistant:
             type(data.get("slot")) is not int or data["slot"] != self.slot
         ):
             raise Unavailable("Account mismatch. No contact was added.")
+        if name == "send_web_draft":
+            worker, _ = m.worker()
+            check_reply(worker, self.api, data)
         result = m.action(name, data)
         if name == "contact_choices":
             result["accounts"] = [
@@ -673,7 +799,10 @@ class Schedules:
         if key == "arm":
             if not s.execution_ready():
                 raise Unavailable("Verify the sender before arming.")
-            s.arm(mid, data.get("code"))
+            with ARM_LOCK:
+                row = s.preview(mid)
+                check_queue(s.db, row["account"], row["contact"]["phone"], row["body"], row["due"], mid)
+                s.arm(mid, data.get("code"))
             return {"ok": True}
         if key == "contact":
             # The installed headless scheduler permits only its approved binding.

@@ -260,7 +260,14 @@ final class Communications: ObservableObject {
       if key == 3 { queue = nil }
     }
   }
+  private var reviewingDelivery = false
   func request(_ key: Int, _ path: String, body: String? = nil) async throws -> Any {
+    let delivery = ["/api/arm", "/api/control/send_web_draft"].contains(path) && body != nil
+    if delivery {
+      guard !reviewingDelivery else { throw Engine.failure("Another delivery is in review. Refresh first.") }
+      reviewingDelivery = true
+    }
+    defer { if delivery { reviewingDelivery = false } }
     var target = key
     if key != 3 && path == "/api/control/request_account_contact", let body {
       struct ContactTarget: Decodable { let slot: Int }

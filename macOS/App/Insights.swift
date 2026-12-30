@@ -6,7 +6,7 @@ struct Insights: Decodable {
     let day: String
     let manual, scheduled, automation, imported, external, bridge: Int
     let incoming, outgoing, other, attempts, verified, backoff, withheld, aborted, uncertain,
-      drafts: Int
+      drafts, edits, answered, waitMinutes, later, observed, continued: Int
   }
   struct Watchdog: Decodable {
     struct Change: Decodable {
@@ -75,7 +75,7 @@ struct ConversationStats: View {
       emergency
       MessageDesk(model:model,hub:hub,slot:slot).id(slot)
       Text(status).foregroundStyle(steel)
-      if let report { totals(report) }
+      if let report, reportSlot == slot { totals(report) }
       links
     }.task(id: "\(slot)-\(revision)") {
       let key = slot
@@ -92,6 +92,7 @@ struct ConversationStats: View {
       days.reduce(0) { $0 + $1[keyPath: k] }.formatted()
     }
     return Group {
+      WeeklyCommunication(report: r, usage: hub.account[slot]?.today)
       Panel("Captured conversations  /  " + r.zone) {
         Values(items: [
           ("Active chats", String(r.activity[String(period)] ?? 0)),

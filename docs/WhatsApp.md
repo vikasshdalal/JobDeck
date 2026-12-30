@@ -1,5 +1,7 @@
 # WhatsApp in Jobdeck
 
+[Life planning, conversation radar and weekly review](Life.md) · Setup, data boundaries and all 19 additions in 6.9.
+
 [Operations, Shield and WhatsApp conversation tools](Operations.md) · Includes routine approval, local privacy settings and optional language support.
 
 [Home](../README.md) · [Mac installation](Setup.md) · [Data boundaries](../SECURITY.md)

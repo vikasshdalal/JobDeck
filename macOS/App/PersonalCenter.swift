@@ -18,6 +18,7 @@ struct ModelTrial: Decodable {
 
 enum IntelligenceTab: String, CaseIterable {
   case day = "Day"
+  case life = "Life"
   case sources = "Library"
   case screen = "Screen"
   case activity = "Routine"
@@ -124,6 +125,8 @@ struct PersonalDigest {
 
 @MainActor final class PersonalCenter: ObservableObject {
   @Published var tab = IntelligenceTab.day
+  @Published var focusUntil: Date?
+  var focusing: Bool { (focusUntil ?? .distantPast) > Date() }
   @Published var digest = PersonalDigest()
   @Published private(set) var sources = [PersonalText]()
   @Published var libraryStatus = ""
@@ -221,6 +224,7 @@ struct PersonalDigest {
     if let model = dashboard { tick(model, now: .now) }
   }
   func tick(_ model: Dashboard, now: Date) {
+    if let focusUntil, focusUntil <= now { self.focusUntil = nil }
     let cal = Calendar.current
     let day = model.day
     let book = model.pulse.book
@@ -345,7 +349,7 @@ struct PersonalDigest {
     if recorder.enabled, let h = recorder.pattern.hour, h == hour, errors > 0 {
       d.alert.append("At your usual start time, \(errors) jobs need review.")
     }
-    if !busy && (5...21).contains(hour) {
+    if !focusing && !busy && (5...21).contains(hour) {
       if (start..<12).contains(hour) && !seen.contains("morning") && alerts {
         notice(
           "morning",
@@ -363,7 +367,7 @@ struct PersonalDigest {
           "risk", "Review \(risks.count) schedule or system signals in Intelligence.", now: now)
       }
     }
-    if !model.care.covered && NSApp.isActive && !busy && !model.pulse.voice.active && !model.reply.talking
+    if !focusing && !model.care.covered && NSApp.isActive && !busy && !model.pulse.voice.active && !model.reply.talking
       && (start..<12).contains(hour) && UserDefaults.standard.bool(forKey: "personal.spoken")
       && !seen.contains("spoken")
       && UserDefaults.standard.object(forKey: "personal.spokenDay") as? Date != today

@@ -35,6 +35,7 @@ struct IntelligenceView: View {
     VStack(alignment: .leading, spacing: 14) {
       switch center.tab {
       case .day: DayIntelligence(model: model, center: center, day: day, reply: model.reply)
+      case .life: LifeDesk(model:model, center:center, day:day, controls:model.controls, recorder:center.recorder)
       case .sources: LibraryPane(center: center, model: model)
       case .screen: WindowPane(voice:model.pulse.voice,care:model.care,agent:agent)
       case .activity: RoutinePane(recorder: center.recorder)
@@ -131,7 +132,7 @@ private struct DayIntelligence: View {
       ).foregroundStyle(steel)
       if !center.status.isEmpty { Text(center.status).foregroundStyle(gold) }
     }
-    TravelPane(center: center)
+    TravelPane(model: model, center: center)
     Panel("Local weather  /  Optional lookup") {
       Text(center.weather)
       Text(
@@ -156,6 +157,7 @@ private struct DayIntelligence: View {
 }
 
 private struct TravelPane: View {
+  let model: Dashboard
   @ObservedObject var center: PersonalCenter
   @State private var arrival = Date().addingTimeInterval(3600)
   @State private var distance = ""
@@ -214,6 +216,7 @@ private struct TravelPane: View {
       }
       if !feedback.isEmpty { Text(feedback).foregroundStyle(gold) }
       if let trip = center.trip {
+        PackingPane(model:model, trip:trip, weather:center.weather).id(trip.leave)
         HStack {
           Text(
             "Leave by " + trip.leave.formatted(date: .abbreviated, time: .shortened)
@@ -321,7 +324,11 @@ private struct LibraryPane: View {
         TextField("Which invoice mentions the renewal deadline?", text: $query).onSubmit { find() }
         Button(searching ? "Searching…" : "Search") { find() }.disabled(query.isEmpty || searching)
       }
+      if let answer = PersonalText.answer(query, hits: hits) {
+        Text(answer).foregroundStyle(mintLight).textSelection(.enabled)
+      }
       HitRows(hits: hits)
+        .onChange(of: query) { _,_ in search?.cancel(); searching = false; hits = [] }
       if !query.isEmpty && !searching && hits.isEmpty {
         Text("No matches yet. Search for a topic or phrase.").foregroundStyle(steel)
       }

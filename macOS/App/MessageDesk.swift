@@ -8,6 +8,10 @@ struct TurnReport: Decodable {
     let id, label: String
     let score, minutes, pending, questions, incoming, outgoing, replies: Int
     let commitment: Bool
+    let last, typical: Int?
+    let token: String
+    let recent, prior: Int
+    let delayed: Bool
   }
   let rows: [Row]
   let median: Int?
@@ -97,15 +101,18 @@ struct MessageDesk: View {
         Text("Reply lab").tag(1)
         Text("Voice note").tag(2)
         Text("Availability").tag(3)
+        Text("Radar").tag(4)
       }.pickerStyle(.segmented).labelsHidden()
-      if page < 2 {
+      if page < 2 || page == 4 {
         HStack {
           Button(loading ? "Reading…" : "Analyze 30 days") { Task { await refresh() } }.disabled(
             loading)
           Text(status).foregroundStyle(steel)
         }
         if let data {
-          if page == 0 { attention(data) } else { language(data) }
+          if page == 4 {
+            RadarDesk(model:model, hub:hub, controls:model.controls, slot:slot, report:data)
+          } else if page == 0 { attention(data) } else { language(data) }
         }
       } else if page == 2 {
         VoiceNotePane()
@@ -233,11 +240,23 @@ struct AvailabilityAdvice: View {
   @ObservedObject var day: DayCenter
   let hub: Communications
   let slot: Int
+  @AppStorage("life.start") var start = 9
+  @AppStorage("life.end") var end = 17
   var advice: String {
+    let time = Date()
+    if let trip = center.trip, trip.leave <= time.addingTimeInterval(900), trip.destination > time {
+      return "Travel window · consider Away through " + trip.destination.formatted()
+    }
+    if let until = center.focusUntil, until > time {
+      return "Focus session · consider Away until " + until.formatted()
+    }
+    if let window = LifePlanner.window(time,start,end), time < window.start || time >= window.end {
+      return "Outside working hours · consider Away until your next start at " + LifePlanner.clock(window.start)
+    }
     guard let plan = day.plan else { return "Calendar unavailable · choose availability manually." }
     let now = Date()
-    if plan.meetings.contains(where: { $0.busy && $0.slot.contains(now) }) {
-      return "Busy now · consider Away until the meeting ends."
+    if let until = plan.meetings.filter({ $0.busy && $0.slot.start <= now && now < $0.slot.end }).map(\.slot.end).max() {
+      return "Busy now · consider Away until " + LifePlanner.clock(until)
     }
     if let next = plan.next(now), next.timeIntervalSince(now) < 900 {
       return "Meeting soon · prepare an Away window."

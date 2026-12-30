@@ -88,6 +88,7 @@ docs/VoiceDisplays.md
 docs/WhatsApp.md
 docs/images/briefing.png
 docs/images/galaxy.png
+docs/images/horizon.png
 docs/images/intelligence.png
 docs/images/life.png
 docs/images/mac-insights.png
@@ -118,6 +119,7 @@ macOS/App/CommunicationReview.swift
 macOS/App/Comparison.swift
 macOS/App/ControlRoom.swift
 macOS/App/Conversation.swift
+macOS/App/DayDial.swift
 macOS/App/DayPanel.swift
 macOS/App/DeepClean.swift
 macOS/App/Dialogue.swift
@@ -125,6 +127,8 @@ macOS/App/Display.swift
 macOS/App/EditJob.swift
 macOS/App/Foresight.swift
 macOS/App/Hardware.swift
+macOS/App/Horizon.swift
+macOS/App/HorizonView.swift
 macOS/App/Insights.swift
 macOS/App/Inspector.swift
 macOS/App/IntelligenceView.swift

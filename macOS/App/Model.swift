@@ -200,6 +200,7 @@ final class Dashboard: ObservableObject {
   let care = CareMonitor()
   let controls = ControlRoom()
   let personal = PersonalCenter()
+  @Published var bookmark: HorizonBookmark?
   @Published var panel = NexusPage.brief
   func open(_ target: NexusPage) {
     panel = target

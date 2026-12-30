@@ -6,6 +6,16 @@ import Speech
   @MainActor static func main() async throws {
     let voices = ReplyVoice.installed()
     let profile = SpeechProfile()
+    if CommandLine.arguments.dropFirst().first == "--recap-only" {
+      let now = Date()
+      let range = Calendar.current.dateInterval(of: .day, for: now)!
+      let day = HorizonDay(now: now, plan: DayPlan(meetings: [], allDay: 0, range: range),
+                           start: 9, end: 17, tasks: [])
+      let counts = HorizonCounts(unread: 3, due: 2, issues: 1, deadlines: 0)
+      let report = HorizonReport(day: day, counts: counts, load: HorizonLoad(Readout(), trace: []), quotas: [])
+      await render(profile.utterance(report.recap, voices: voices))
+      return
+    }
     let selected = profile.selected(voices)
     var examples = [profile]
     if let contrast = voices.first(where: {

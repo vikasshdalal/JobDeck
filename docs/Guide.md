@@ -8,6 +8,23 @@
 
 [Start here](../README.md) · [Configuration](Setup.md) · [WhatsApp](WhatsApp.md) · [Privacy](../SECURITY.md)
 
+## Horizon
+
+Open **Nexus → Horizon** or press **⇧⌘J**. Choose your working hours in **Intelligence → Life → Plan**. Enable Calendar in **Briefing** for availability, and optionally connect Mail and Reminders for counts. Existing access choices stay in effect.
+
+| Feature | How to use it |
+| --- | --- |
+| F1 · Day dial | The arc runs clockwise from the start to the end of your working hours. White marks the current time, cyan shows openings, violet marks busy events, amber dots show deadlines and the green arc marks the first matching block. All-day items are counted separately. |
+| F2 · Free-time finder | Change the duration from 10 to 180 minutes in five-minute steps. Expand the list for more than four openings. Busy timed appointments block time. Check all-day plans and unscheduled tasks separately. |
+| F3 · Meeting overrun | Choose an ongoing or upcoming busy event. Add 5–120 minutes to preview the new end, working minutes lost, overlaps and remaining matching gaps today. The calendar stays unchanged. |
+| F4 · Focus countdown | Start a quiet session to see remaining time on the dial. This shares the Life timer and silences routine Jobdeck notices and speech. Meeting and travel alerts retain their existing settings. Check conflicts before using **Start anyway**. |
+| F5 · Interruption bookmark | Enter an optional note of up to 180 characters. **Pause & bookmark** holds the remaining time. Outside focus, use **Bookmark now** to record the current counts. One bookmark is kept in memory until cleared, resumed or Jobdeck quits. |
+| F6 · Return briefing | Compare counts since the bookmark. A dash means a reading was unavailable. Upcoming meetings fall as time passes. Combined attempts require two fresh, active accounts and can reset at local midnight. Resume the paused time or clear the bookmark. |
+| F7 · Deadline radar | Manage tasks in Life. The radar lists overdue items separately and considers remaining tasks due today in deadline order. Each needs one continuous opening before its deadline. This is an estimate that leaves overdue work unscheduled. |
+| F8 · WhatsApp quota | Compare today's pace or comparable-day estimate with an hourly allowance after reserving attempts per account. The reserve changes this view only. Refresh for readings older than five minutes. Estimates use each account’s time zone and include no message content. |
+| F9 · Mac workload | Check CPU spikes and recent average, memory use, free storage and thermal conditions before heavy work. These rules give suggestions only. No process is stopped or file removed. |
+| F10 · Spoken recap | Select **Speak recap** to hear available totals and a workload suggestion using the Briefing voice. Review the text below. Speech stops within about a minute, when leaving Horizon or when the app loses focus. Quiet mode, privacy cover and active voice input suppress it. Titles, message text and bookmark notes are excluded. |
+
 ## Jobs
 
 - Use the lightning bolt menu bar item to reopen the dashboard or jump

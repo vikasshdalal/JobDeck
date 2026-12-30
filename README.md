@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 7.1 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 7.2 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -22,6 +22,14 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Horizon in 7.2
+
+Press **⇧⌘J** or open **Nexus → Horizon**. Choose a focus duration, preview an overrun and see which deadlines still fit. If you get interrupted, pause with a private bookmark and review what changed before resuming. Use **Speak recap** for a short, on-demand summary.
+
+![Horizon showing sample openings, a meeting extension and a return briefing](docs/images/horizon.png)
+
+[Set up Horizon and explore F1–F10](docs/Guide.md#horizon)
 
 ## Narrated startup in 7.1
 

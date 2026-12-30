@@ -150,6 +150,18 @@
       model.pulse.phone.session.handoff=true
       model.pulse.phone.session.turns=["Pocket · jobs\n3 running · 1 exit issue","Mac · memory\n48% of memory in use"]
       try capture(NSHostingView(rootView:flows),name:"workflows")
+      model.day.populateExample()
+      f.timeZone = TimeZone(identifier:"America/Toronto")
+      for slot in 1...2 {
+        let u = DailyUsage(records:80,incoming:5,outgoing:6,sent:0,capped:0,used:8*slot,limit:120,contactLimit:30,zone:"America/Toronto",day:f.string(from:model.day.now))
+        model.communications.account[slot] = AccountHealth(slot:slot,contacts:4,ending:"0101",away:"Off",connected:true,verified:true,running:true,paused:false,latency:12,usage:u)
+      }
+      model.panel = .horizon
+      model.bookmark = HorizonBookmark(now:model.day.now.addingTimeInterval(-1200),until:model.day.now.addingTimeInterval(300),note:"Continue the design review",counts:HorizonCounts(unread:9,due:4,issues:0,meetings:3,left:222,deadlines:3))
+      let horizon = Nexus(model:model,pulse:model.pulse,monitor:model.sentinel,hub:model.communications)
+        .frame(width:1280,height:960).background(space).preferredColorScheme(.dark).tint(ice)
+      try capture(NSHostingView(rootView:horizon),name:"horizon")
+      model.bookmark=nil
       let startup=LaunchSequence()
       startup.mode = .full
       startup.stage = .whatsapp

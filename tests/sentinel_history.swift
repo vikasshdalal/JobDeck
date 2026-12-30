@@ -20,7 +20,75 @@ struct CheckHistory {
     }
     return SentinelScan(findings: rows, marks: marks, full: full)
   }
+  static func horizonChecks() {
+    var cal = Calendar.current
+    let stamp = cal.date(from: DateComponents(year: 2026, month: 2, day: 12, hour: 10))!
+    let range = cal.dateInterval(of: .day, for: stamp)!
+    func time(_ m: Int) -> Date { stamp.addingTimeInterval(Double(m) * 60) }
+    func event(_ a: Int, _ b: Int, _ busy: Bool = true) -> DayPlan.Meeting {
+      .init(
+        slot: DateInterval(start: time(a), end: time(b)), busy: busy, subject: "Private subject")
+    }
+    let plan = DayPlan(
+      meetings: [event(30, 60), event(65, 90), event(70, 75), event(0, 30, false)], allDay: 1,
+      range: range)
+    let tasks = [
+      LifeTask(title: "Private task", kind: .task, due: time(30), minutes: 25),
+      LifeTask(title: "B", kind: .bill, due: time(55), minutes: 15),
+      LifeTask(title: "C", kind: .task, due: time(-1), minutes: 5),
+      LifeTask(title: "D", kind: .task, due: time(120), minutes: 120, completed: stamp),
+    ]
+    let day = HorizonDay(now: stamp, plan: plan, start: 9, end: 12, tasks: tasks)
+    precondition(
+      day.free == 65 && day.matches(25).count == 2 && day.fitsNow(1800) && !day.fitsNow(1801))
+    precondition(day.overdue == 1 && day.deadlines.count == 3 && day.atRisk == [tasks[1].id])
+    let a = day.simulate(day.meetings[0], extra: 10)!
+    precondition(
+      a.lost == 5 && a.conflicts == 1 && day.free == 65 && day.meetings[0].end == time(60))
+    precondition(day.simulate(day.meetings[0], extra: 5)?.conflicts == 0)
+    let other = HorizonDay(now: range.end, plan: plan, start: 9, end: 17, tasks: tasks)
+    precondition(other.free == nil && other.atRisk.isEmpty && !other.fitsNow(120))
+    let before = HorizonCounts(unread: 1, issues: 0, deadlines: 2)
+    let mark = HorizonBookmark(
+      now: stamp, until: time(15), note: String(repeating: "x", count: 210), counts: before)
+    precondition(mark.remaining == 900 && mark.note.count == 180)
+    precondition(
+      HorizonBookmark(now: stamp, until: time(-1), note: "", counts: before).remaining == 0)
+    let after = HorizonCounts(unread: 3, issues: nil, deadlines: 2)
+    precondition(after.changes(from: mark.counts) == ["Unread mail  1 → 3", "Job issues  0 → —"])
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    let utc = cal.date(from: DateComponents(year: 2026, month: 2, day: 12, hour: 12))!
+    func quota(_ date: Date, _ checked: Date, _ paused: Bool = false) -> HorizonQuota? {
+      let u = DailyUsage(
+        records: 0, incoming: 0, outgoing: 0, sent: 0, capped: 0, used: 18, limit: 120,
+        contactLimit: 30, zone: "UTC", day: "2026-02-12")
+      let row = AccountHealth(
+        slot: 1, contacts: 0, ending: "", away: "", connected: true, verified: true, running: true,
+        paused: paused, latency: nil, usage: u)
+      return HorizonQuota(row: row, checked: checked, now: date, book: RecordBook())
+    }
+    let q = quota(utc, utc)!
+    precondition(
+      q.allowance(reserve: 6) == "8 per hour" && q.allowance(reserve: 120) == "0 per hour")
+    precondition(quota(utc, utc, true) == nil && quota(utc, utc.addingTimeInterval(-301)) == nil)
+    let midnight = utc.addingTimeInterval(43200)
+    precondition(quota(midnight, midnight) == nil)
+    var r = Readout(cpu: 20, memory: 31, free: 48e9, thermal: "Nominal")
+    let load = HorizonLoad(r, trace: [])
+    precondition(!load.caution && HorizonLoad(Readout(), trace: []).caution)
+    precondition(HorizonLoad(r, trace: Array(repeating: Readout(cpu: 81), count: 5)).caution)
+    r.thermal = "Critical"
+    precondition(HorizonLoad(r, trace: []).caution)
+    let recap = HorizonReport(day: day, counts: after, load: load, quotas: [q]).recap
+    precondition(
+      recap.contains("102 AI attempts") && !recap.contains("Private")
+        && recap.split(separator: " ").count < 100)
+    print(
+      "Horizon F1–F10 planning, simulation, bookmark, return, forecast, workload and recap passed")
+  }
+
   @MainActor static func main() async throws {
+    horizonChecks()
     do {
       let domain=UUID().uuidString
       let settings=UserDefaults(suiteName:domain)!

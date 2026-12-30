@@ -2,6 +2,7 @@ import Charts
 import SwiftUI
 
 enum NexusPage: String, CaseIterable {
+  case horizon = "Horizon"
   case foresight = "Foresight"
   case lab = "Shadow AI"
   case analysis = "Mac insights"
@@ -27,6 +28,7 @@ enum NexusPage: String, CaseIterable {
   case phone = "iPhone"
   var symbol: String {
     switch self {
+    case .horizon: return "sun.horizon.fill"
     case .foresight: return "point.3.connected.trianglepath.dotted"
     case .lab: return "brain"
     case .analysis: return "chart.xyaxis.line"
@@ -193,6 +195,7 @@ struct Nexus: View {
   }
   @ViewBuilder var page: some View {
     switch model.panel {
+    case .horizon: HorizonView(model:model,day:model.day,center:model.personal,controls:model.controls,reply:model.reply)
     case .foresight: Foresight(center:model.controls,model:model,agent:model.learner)
     case .lab: ShadowLab(center:model.controls,agent:model.learner)
     case .analysis: MachineLab(center:model.controls,model:model,care:model.care,pulse:pulse)

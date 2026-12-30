@@ -91,6 +91,11 @@ struct JobdeckApp: App {
             show()
             model.open(.brief)
           }.keyboardShortcut("k").disabled(model.selection != nil || model.editor != nil)
+          Button("Open Horizon") {
+            show()
+            model.open(.horizon)
+          }.keyboardShortcut("j", modifiers: [.command, .shift])
+            .disabled(model.selection != nil || model.editor != nil)
           Button("Ambient display") { openWindow(id: "ambient") }.keyboardShortcut(
             "d", modifiers: [.command, .shift])
           Button("Mac resources") { model.pulse.widget.show() }.keyboardShortcut(

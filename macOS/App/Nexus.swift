@@ -2,6 +2,12 @@ import Charts
 import SwiftUI
 
 enum NexusPage: String, CaseIterable {
+  case foresight = "Foresight"
+  case lab = "Shadow AI"
+  case analysis = "Mac insights"
+  case clean = "Deep Clean"
+  case privacy = "Privacy desk"
+  case rules = "Policies"
   case learning = "Local AI"
   case brief = "Briefing"
   case personal = "Intelligence"
@@ -21,6 +27,12 @@ enum NexusPage: String, CaseIterable {
   case phone = "iPhone"
   var symbol: String {
     switch self {
+    case .foresight: return "point.3.connected.trianglepath.dotted"
+    case .lab: return "brain"
+    case .analysis: return "chart.xyaxis.line"
+    case .clean: return "internaldrive.fill"
+    case .privacy: return "hand.raised.fill"
+    case .rules: return "slider.horizontal.3"
     case .learning: return "brain.head.profile"
     case .personal: return "sparkles.rectangle.stack"
     case .studio: return "slider.horizontal.3"
@@ -150,6 +162,7 @@ struct Nexus: View {
         ScrollViewReader { proxy in
           ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+              if !model.controls.issue.isEmpty { Text(model.controls.issue).foregroundStyle(danger) }
               page
             }.frame(maxWidth: .infinity, alignment: .leading).padding(1).id("pageTop")
           }.id(model.panel)
@@ -180,6 +193,12 @@ struct Nexus: View {
   }
   @ViewBuilder var page: some View {
     switch model.panel {
+    case .foresight: Foresight(center:model.controls,model:model,agent:model.learner)
+    case .lab: ShadowLab(center:model.controls,agent:model.learner)
+    case .analysis: MachineLab(center:model.controls,model:model,care:model.care,pulse:pulse)
+    case .clean: CleanRoom(center:model.controls,pulse:pulse)
+    case .privacy: PrivacyDesk(center:model.controls,model:model,monitor:monitor,phone:pulse.phone)
+    case .rules: RuleBook(center:model.controls,model:model)
     case .learning: LearningView(agent: model.learner, model: model)
     case .personal: IntelligenceView(model:model,center:model.personal,day:model.day,agent:model.learner)
     case .studio: Studio(model: model, desk: model.desk)

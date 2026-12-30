@@ -198,6 +198,7 @@ final class Dashboard: ObservableObject {
   let reply = VoiceReply()
   let day = DayCenter()
   let care = CareMonitor()
+  let controls = ControlRoom()
   let personal = PersonalCenter()
   @Published var panel = NexusPage.brief
   func open(_ target: NexusPage) {
@@ -321,6 +322,7 @@ final class Dashboard: ObservableObject {
       throw error
     }
     let verb = (payload["action"] ?? payload["operation"]) as? String ?? ""
+    controls.note("Job change · " + (["create","archive","restore","delete","run","stop","start","enable","disable","update","recover"].contains(verb) ? verb : "other"))
     learner.record(
       ["create", "archive", "restore", "delete", "run", "stop", "start", "enable", "disable"]
         .contains(verb) ? verb : "job change")

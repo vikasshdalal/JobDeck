@@ -149,7 +149,7 @@ extension CareMonitor {
     return text
   }
   func execute(_ rule: RoutineRule, automatic: Bool) async {
-    guard let model, !executing, level.rawValue >= (automatic ? 3 : 2) else { return }
+    guard let model, model.controls.allowed(.routines), !executing, level.rawValue >= (automatic ? 3 : 2) else { return }
     executing = true
     defer { executing = false }
     var rows = [String]()
@@ -169,18 +169,19 @@ extension CareMonitor {
       rows.append(model.pulse.book.freePrediction)
       rows.append(CareMath.pressure(model.pulse.book.history))
     }
-    guard level.rawValue >= (automatic ? 3 : 2),
+    guard model.controls.allowed(.routines), level.rawValue >= (automatic ? 3 : 2),
       !automatic || journal.approvals.contains(where: { $0.id == rule.id })
     else { return }
     report = rows.joined(separator: "\n")
     journal.latestReport = report
     journal.lastRoutine = Date()
     if rule.pocket { journal.pocket = Date() }
+    model.controls.note("Operations routine · report prepared")
     incident("Routine", rule.title + " · report prepared")
     if rule.notify { notify("Routine", "Your local maintenance report is ready.") }
   }
   func evaluate(_ model: Dashboard) async {
-    guard level.rawValue >= 3, !executing, !evaluating else { return }
+    guard model.controls.allowed(.routines), level.rawValue >= 3, !executing, !evaluating else { return }
     evaluating = true
     defer { evaluating = false }
     let now = Date()
@@ -209,13 +210,13 @@ extension CareMonitor {
         incident("Recovery", "Approval revoked · job changed or no longer enabled.", true)
       }
     }
-    guard level.rawValue >= 3 else { return }
+    guard model.controls.allowed(.routines), level.rawValue >= 3 else { return }
     if journal.maintenance.weeklyRestore, journal.sample != nil,
       now.timeIntervalSince(journal.testDate ?? .distantPast) >= 604800, !testing
     {
       await restore()
     }
-    guard level.rawValue >= 3 else { return }
+    guard model.controls.allowed(.routines), level.rawValue >= 3 else { return }
     if let i = journal.approvals.firstIndex(where: { $0.due(now, level: level, pressure: busy) }) {
       journal.approvals[i].last = now
       let rule = journal.approvals[i]

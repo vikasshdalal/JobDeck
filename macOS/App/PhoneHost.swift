@@ -44,6 +44,8 @@ import SwiftUI
   }
   func start(_ key: LinkKey, pair: Bool) {
     stop()
+    guard model?.controls.allowed(.pocket) == true else {status = "Sharing disabled in Policies.";return}
+    model?.controls.note("Pocket session requested", "Paired network · session-approved data")
     do {
       let parameters = key.parameters()
       let routed = direct && !pair

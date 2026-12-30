@@ -1,0 +1,158 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ReleaseStamp: Codable, Equatable {
+  let path, version, digest: String
+  let build: Int
+  static func inspect(_ url: URL) throws -> Self {
+    guard DeepClean.direct(url), url.pathExtension == "app",
+      let info = NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist")),
+      info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
+      info["CFBundleExecutable"] as? String == "Jobdeck",
+      let version = info["CFBundleShortVersionString"] as? String,
+      let label = info["CFBundleVersion"] as? String, let build = Int(label),
+      version.range(of: "^[0-9.]{1,20}$", options: .regularExpression) != nil
+    else { throw CocoaError(.fileReadCorruptFile) }
+    func check(_ args: [String]) throws -> String {
+      let proc = Process()
+      let pipe = Pipe()
+      proc.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+      proc.arguments = args + [url.path]
+      proc.standardError = pipe
+      proc.standardOutput = pipe
+      try proc.run()
+      let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+      proc.waitUntilExit()
+      guard proc.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
+      return output
+    }
+    _ = try check(["--verify", "--deep", "--strict"])
+    let output = try check(["-d", "--verbose=4"])
+    let prefix = "CandidateCDHashFull sha256="
+    guard let line = output.split(separator: "\n").first(where: { $0.hasPrefix(prefix) }),
+      line.count == prefix.count + 64
+    else { throw CocoaError(.fileReadCorruptFile) }
+    return Self(
+      path: url.path, version: version, digest: String(line.dropFirst(prefix.count)), build: build)
+  }
+}
+extension ControlRoom {
+  func offer(_ path: URL, pin: String) {
+    guard allowed(.upgrades), !busy else { return }
+    offered = nil
+    busy = true
+    status = "Verifying signature and release fingerprint…"
+    Task {
+      defer { busy = false }
+      let candidate = await Task.detached(priority: .utility) { try? ReleaseStamp.inspect(path) }
+        .value
+      guard allowed(.upgrades), let candidate, candidate.digest == pin.lowercased(),
+        candidate.build
+          > (Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0") ?? 0)
+      else {
+        status =
+          "Verification failed. Check the trusted full code fingerprint, build number and bundle."
+        return
+      }
+      offered = candidate
+      status = "Verified Jobdeck \(candidate.version) · build \(candidate.build)"
+    }
+  }
+  func exchange(_ candidate: ReleaseStamp) {
+    guard allowed(.upgrades), !busy, !moving, !scanning, !comparing, model?.busy == false,
+      model?.editor == nil,
+      model?.care.executing == false, model?.care.testing == false,
+      Bundle.main.bundlePath == "/Applications/Jobdeck.app",
+      candidate == state.rollback || candidate == offered
+    else {
+      status = "Finish open edits and actions first. Install Jobdeck in Applications."
+      return
+    }
+    busy = true
+    status = "Preparing verified copy…"
+    let parent = file.deletingLastPathComponent().appendingPathComponent("Releases")
+    Task {
+      defer { busy = false }
+      do {
+        let (stage, backup) = try await Task.detached(priority: .utility) {
+          () -> (URL, ReleaseStamp) in
+          let fm = FileManager.default
+          try fm.createDirectory(
+            at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+          guard DeepClean.direct(parent) else { throw CocoaError(.fileWriteNoPermission) }
+          let next = parent.appendingPathComponent(UUID().uuidString + ".app")
+          try fm.copyItem(at: URL(fileURLWithPath: candidate.path), to: next)
+          let check = try ReleaseStamp.inspect(next)
+          guard check.digest == candidate.digest else { throw CocoaError(.fileReadCorruptFile) }
+          let old = try ReleaseStamp.inspect(Bundle.main.bundleURL)
+          return (
+            next,
+            ReleaseStamp(
+              path: next.path, version: old.version, digest: old.digest, build: old.build)
+          )
+        }.value
+        guard allowed(.upgrades), !moving, model?.busy == false, model?.editor == nil else {
+          throw CancellationError()
+        }
+        let previous = state.rollback
+        state.rollback = backup
+        note("Requested release swap · \(backup.version) → \(candidate.version)")
+        guard issue.isEmpty else { return }
+        let helper = Process()
+        helper.executableURL = Bundle.main.bundleURL.appendingPathComponent(
+          "Contents/MacOS/JobdeckExchange")
+        helper.arguments = [String(getpid()), stage.path, candidate.digest, backup.digest]
+        let ready = Pipe()
+        helper.standardOutput = ready
+        do {
+          try helper.run()
+          let ack = await Task.detached { ready.fileHandleForReading.availableData }.value
+          guard ack == Data([1]) else { throw CocoaError(.executableLoad) }
+        } catch {
+          state.rollback = previous
+          save()
+          throw error
+        }
+        NSApp.terminate(nil)
+      } catch { status = "Could not stage the update. The installed app was left in place." }
+    }
+  }
+}
+struct ReleasePanel: View {
+  @ObservedObject var center: ControlRoom
+  @State private var digest = ""
+  @State private var pending: ReleaseStamp?
+  var body: some View {
+    Panel("Local update  /  Rollback") {
+      Text(
+        "Choose a trusted newer Jobdeck.app with matching bundle ID. Paste its independent 64-character SHA-256 code fingerprint (CandidateCDHashFull). An ad-hoc signature alone cannot establish authorship. Verify your private integration paths before upgrading."
+      )
+      HStack {
+        TextField("Trusted code fingerprint", text: $digest).onChange(of: digest) {
+          center.offered = nil
+        }
+        Button("Verify app…") {
+          let panel = NSOpenPanel()
+          panel.allowedContentTypes = [.applicationBundle]
+          if panel.runModal() == .OK, let url = panel.url { center.offer(url, pin: digest) }
+        }.disabled(digest.count != 64)
+      }
+      Text(center.status).foregroundStyle(ice)
+      if let offer = center.offered {
+        Button("Install \(offer.version) and reopen") { pending = offer }
+      }
+      if let old = center.state.rollback { Button("Return to \(old.version)") { pending = old } }
+      Text(
+        "The previous bundle is retained locally. A rollback restores the application only. Settings and data remain in place."
+      ).foregroundStyle(steel)
+    }.disabled(!center.allowed(.upgrades) || center.busy)
+      .confirmationDialog(
+        "Quit Jobdeck, exchange bundles and reopen? Finish ongoing actions first.",
+        isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+        presenting: pending
+      ) { stamp in
+        Button("Switch to \(stamp.version)") { center.exchange(stamp) }
+      }
+  }
+}

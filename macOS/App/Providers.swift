@@ -74,6 +74,7 @@ final class ProviderHTTP: NSObject, URLSessionTaskDelegate {
     breach = "Monitoring stopped"
   }
   func watch(_ email: String, _ key: String, model: Dashboard) {
+    guard model.controls.allowed(.providers) else { breach = "Provider checks disabled in Policies."; return }
     guard let url = ProviderHTTP.breachURL(email), !key.isEmpty else {
       breach = "Check the address and key."
       return
@@ -86,6 +87,7 @@ final class ProviderHTTP: NSObject, URLSessionTaskDelegate {
       while !Task.isCancelled && run == generation {
         if !model.sentinel.state.paused {
           do {
+            model.controls.note("Account check · address and subscription key","Have I Been Pwned")
             breach = "Checking Have I Been Pwned…"
             let answer = try await ProviderHTTP.fetch(url, headers: ["hibp-api-key": key])
             let amount = try ProviderHTTP.count(answer)
@@ -130,6 +132,7 @@ final class ProviderHTTP: NSObject, URLSessionTaskDelegate {
     cloud = "Remote check cancelled"
   }
   func verify(_ client: String, model: Dashboard) {
+    guard model.controls.allowed(.providers) else { cloud = "Provider checks disabled in Policies."; return }
     guard UUID(uuidString: client) != nil else {
       cloud = "Enter your Microsoft public client ID."
       return
@@ -137,6 +140,7 @@ final class ProviderHTTP: NSObject, URLSessionTaskDelegate {
     cancel()
     let current = ticket
     checking = true
+    model.controls.note("Drive sign-in and shared-item review","Microsoft Graph")
     cloud = "Requesting read-only sign-in…"
     drive = Task {
       defer {

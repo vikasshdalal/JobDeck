@@ -46,3 +46,7 @@ If you find a security issue, use a private reporting channel provided by the re
 The [Operations guide](docs/Operations.md) explains the scope and limits of each check. Operations stores local settings and sampling history in `~/.local/share/mac-job-dashboard/operations/state.json`. Treat it as private. It can contain selected paths, app and device labels, permission summaries, USB identifier digests, routine approvals, local measurements and sampled changes. Close Jobdeck and move the file aside to reset that history and those approvals. The presentation preference also uses macOS defaults.
 
 Device reports and heuristics can miss short events and produce false alarms. Shield cannot prevent capture by another application. Conceal the interface before sharing. A manual reminder can put a contact label into the default Reminders account. Apple speech and translation depend on available on-device models. The separate background messaging workers retain their existing controls. Jobdeck does not send message text to its learning system.
+
+## Jobdeck 6.5
+
+Review [the local data and controls guide](docs/Controls.md) before enabling the additional tools. Approved memories, app baselines and Trash recovery paths are private. Do not share the controls directory. The publication checker is a bounded local review and cannot replace inspecting a release and its history. Live Shadow AI comparison is optional and sends only the fixed routing task with API authorization. Jobdeck never automatically empties Trash.

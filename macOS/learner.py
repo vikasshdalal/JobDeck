@@ -485,6 +485,10 @@ def classify(question):
         return "reminders"
     if re.search(r"\b(my day|briefing|daily summary)\b", normalized):
         return "day"
+    if re.search(r"\b(?:tasks?|jobs?|agents?)\b", normalized) and re.search(
+        r"\b(?:registered|configured|defined)\b", normalized
+    ):
+        return "jobs"
     if re.search(r"\b(ram|memory)\b", normalized):
         return "performance"
     from mlx_lm import load, generate

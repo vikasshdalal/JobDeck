@@ -22,6 +22,85 @@ struct CheckHistory {
   }
   @MainActor static func main() async throws {
     do {
+      let fm = FileManager.default
+      let home = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+      let cache = home.appendingPathComponent("Library/Caches/pip/http-v2/ab")
+      try fm.createDirectory(at: cache, withIntermediateDirectories: true)
+      defer { try? fm.removeItem(at: home) }
+      let target = cache.appendingPathComponent("sample.body")
+      let payload = Data(repeating: 31, count: 600000)
+      try payload.write(to: target)
+      precondition(DeepClean.scan(home: home).items.isEmpty)
+      let old = Date(timeIntervalSinceNow: -35*86400)
+      try fm.setAttributes([.modificationDate: old], ofItemAtPath: target.path)
+      let link = cache.appendingPathComponent("link.body")
+      try fm.createSymbolicLink(at: link, withDestinationURL: target)
+      let found = DeepClean.scan(home: home)
+      precondition(found.items.count == 1)
+      let original = found.items[0]
+      precondition(DeepClean.verified(original, home: home))
+      precondition(!DeepClean.allowed(home.appendingPathComponent("Downloads/a.body"), group: "pip", home: home))
+      let bin = home.appendingPathComponent(".Trash")
+      try fm.createDirectory(at: bin, withIntermediateDirectories: false)
+      let dest = bin.appendingPathComponent("sample.body")
+      try fm.moveItem(at: target, to: dest)
+      let receipt = BinReceipt(original: original, moved: DeepClean.stamp(dest, group: "pip")!)
+      try Data("replacement".utf8).write(to: target)
+      precondition(!DeepClean.verified(original, home: home))
+      do {
+        try DeepClean.restore(receipt, home: home)
+        preconditionFailure("overwrite allowed")
+      } catch {}
+      let existing = try Data(contentsOf: target)
+      precondition(existing == Data("replacement".utf8))
+      try fm.removeItem(at: target)
+      try DeepClean.restore(receipt, home: home)
+      let restored = try Data(contentsOf: target)
+      precondition(restored == payload)
+      try fm.linkItem(at: target, to: cache.appendingPathComponent("alias.body"))
+      precondition(DeepClean.scan(home: home).items.isEmpty)
+      print("Storage guards, changed files, links, conflict refusal and fixture recovery passed.")
+    }
+    do {
+      let suite = ShadowRoutes.cases.map { $0.0 }
+      precondition(suite.count == 42)
+      let good = ShadowRoutes.score(suite, primary: suite)
+      precondition(good.count == 7 && good.values.allSatisfy { $0.qualifies && $0.f1 == 1 })
+      var bad = suite
+      bad[0] = "network"
+      let scores = ShadowRoutes.score(bad, primary: suite)
+      precondition(scores[suite[0]]?.qualifies == false && scores["network"]?.extra == 1)
+      precondition(ShadowRoutes.score(suite, primary: []).isEmpty)
+      let controls = ControlRoom()
+      precondition(!controls.allowed(.cloud) && !controls.allowed(.files) && !controls.allowed(.trash))
+      controls.set(.cloud, true)
+      precondition(!controls.allowed(.cloud))
+      controls.set(.offline, false)
+      precondition(controls.allowed(.cloud))
+      controls.state.memories = [Thought(subject: "Fiction", relation: "needs", object: "review")]
+      precondition(controls.recall("remembered Fiction")?.contains("review") == true)
+      precondition(controls.recall("ordinary question") == nil)
+      controls.rate("time", 1)
+      precondition(controls.state.feedback.isEmpty)
+      controls.set(.adapt, true)
+      for _ in 0..<12 { controls.rate("time", -1) }
+      precondition(controls.state.feedback["time"] == -4)
+      let base = Date()
+      let history = (1...4).map { day in
+        ActivitySlice(start: Calendar.current.date(byAdding: .day, value: -day, to: base)!.addingTimeInterval(1800),
+                      minutes: 10, app: "Planner", meeting: false)
+      }
+      precondition(Outlook.nextApp(history, at: base)?.0 == "Planner")
+      let samples = (0..<6).map { n in
+        Checkpoint(date: base.addingTimeInterval(Double(n*180)), use: ["Test": [10, n*100]],
+                   charge: 95-n, plugged: 0, dns: nil)
+      }
+      precondition(MachineEvidence.growth(samples).first!.contains("Test"))
+      precondition(MachineEvidence.drain(samples).contains("Test"))
+      precondition(MessageSignals.review("New number, urgent gift card").count >= 3)
+      print("Policy gates, scoring, feedback, prediction, memory, battery, growth and message cues passed.")
+    }
+    do {
       precondition(RefreshPolicy.jobs(active: true, jobsVisible: true) == 6)
       precondition(RefreshPolicy.jobs(active: true, jobsVisible: false) == 15)
       precondition(RefreshPolicy.jobs(active: false, jobsVisible: true) == 30)

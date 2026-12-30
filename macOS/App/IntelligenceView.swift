@@ -202,6 +202,7 @@ private struct TravelPane: View {
             Task {
               defer { loading = false }
               do {
+                guard center.allowTravel() else {feedback = "Travel requests disabled in Policies.";return}
                 let minutes = try await LocalTravel.maps(origin, destination)
                 schedule(minutes)
               } catch {

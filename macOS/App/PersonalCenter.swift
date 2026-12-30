@@ -181,6 +181,16 @@ struct PersonalDigest {
     }
     refresh()
   }
+  func cancelWeather() {
+    weatherTask?.cancel()
+    weather = "Lookups disabled in Policies."
+    lastWeather = .distantPast
+  }
+  func allowTravel() -> Bool {
+    guard dashboard?.controls.allowed(.maps) == true else { return false }
+    dashboard?.controls.note("Route lookup · two locations", "Apple Maps")
+    return true
+  }
   func configureWeather(_ value: String) {
     weatherTask?.cancel()
     weatherLocation = WeatherReading.coordinates(value) ?? ""
@@ -222,8 +232,9 @@ struct PersonalDigest {
     }
     let hour = cal.component(.hour, from: now)
     if now >= clearAt { clearLibrary() }
-    if !weatherLocation.isEmpty && now.timeIntervalSince(lastWeather) > 3600 {
+    if model.controls.allowed(.maps) && !weatherLocation.isEmpty && now.timeIntervalSince(lastWeather) > 3600 {
       lastWeather = now
+      model.controls.note("Weather lookup · configured coordinates", "Open-Meteo")
       let pair = weatherLocation
       weatherTask = Task {
         let result = (try? await WeatherReading.load(pair)) ?? "Weather unavailable"
@@ -378,6 +389,7 @@ struct PersonalDigest {
       libraryStatus = "No usable text selected."
       return
     }
+    dashboard?.controls.note("Session library · selected items imported locally")
     sources = Array((items + sources).prefix(150))
     sourceRevision += 1
     let snapshot = sources

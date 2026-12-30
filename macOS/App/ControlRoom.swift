@@ -1,0 +1,270 @@
+import AppKit
+import SwiftUI
+
+enum Authority: String, Codable, CaseIterable {
+  case files = "Inspect selected folders"
+  case trash = "Move and restore reviewed cache files"
+  case workspace = "Launch approved workspace apps and position windows"
+  case cloud = "Allow one-shot synthetic OpenAI comparisons"
+  case upgrades = "Stage verified releases and roll back"
+  case routines = "Allow Operations routines within existing approvals"
+  case adapt = "Learn from suggestion feedback and activity patterns"
+  case providers = "Permit user-configured breach and drive checks"
+  case maps = "Permit weather and travel lookups when requested"
+  case pocket = "Permit explicitly started Pocket sharing"
+  case probes = "Allow optional DNS timing alongside internet tests"
+  case offline = "Keep shadow routing offline"
+}
+struct AccessNote: Codable, Identifiable {
+  var id = UUID(), date = Date()
+  let action: String, destination: String
+}
+struct Thought: Codable, Identifiable {
+  var id = UUID()
+  var subject: String, relation: String, object: String
+}
+struct Checkpoint: Codable {
+  var date = Date()
+  let use: [String: [Int]]
+  let charge, plugged: Int?
+  var dns: Double?
+}
+struct ControlState: Codable {
+  var rules: Set<Authority> = [.routines, .offline, .providers, .maps, .pocket]
+  var receipts = [AccessNote]()
+  var memories = [Thought]()
+  var samples = [Checkpoint]()
+  var feedback = [String: Int]()
+  var trials = [String: RouteScore]()
+  var bin = [BinReceipt]()
+  var batches = [Int]()
+  var spaces = [WorkspaceApp]()
+  var previous = [WorkspaceApp]()
+  var network = [String]()
+  var networkAt: Date?
+  var lastGrants = [String: String]()
+  var rollback: ReleaseStamp?
+}
+@MainActor final class ControlRoom: ObservableObject {
+  @Published var state = ControlState()
+  @Published var survey = StorageSurvey()
+  @Published var scanning = false
+  @Published var moving = false
+  @Published var diskStatus = ""
+  @Published var issue = ""
+  @Published var emergency = ""
+  @Published var delay = 0
+  @Published var peakDelay = 0
+  @Published var busy = false
+  @Published var status = ""
+  @Published var insights = [String]()
+  @Published var comparing = false
+  @Published var shadowStatus = ""
+  @Published var offered: ReleaseStamp?
+  var scanTask: Task<StorageSurvey, Never>?
+  var cloudTask: Task<Void, Never>?
+  weak var model: Dashboard?
+  private var started = false
+  let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+    ".local/share/mac-job-dashboard/controls/v1.json")
+  var home: URL { FileManager.default.homeDirectoryForCurrentUser }
+  func allowed(_ key: Authority) -> Bool {
+    issue.isEmpty && state.rules.contains(key) && !(key == .cloud && state.rules.contains(.offline))
+  }
+  func start(_ model: Dashboard) {
+    guard !started else { return }
+    self.model = model
+    started = true
+    do {
+      let fm = FileManager.default
+      let dir = file.deletingLastPathComponent()
+      try fm.createDirectory(
+        at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+      guard DeepClean.direct(dir) else { throw CocoaError(.fileReadNoPermission) }
+      try check(dir, .typeDirectory, 0o700)
+      if fm.fileExists(atPath: file.path) {
+        try check(file, .typeRegular, 0o600)
+        let decoded = try JSONDecoder().decode(ControlState.self, from: Data(contentsOf: file))
+        guard decoded.batches.allSatisfy({ (1...200).contains($0) }), decoded.batches.count <= 1000,
+          decoded.batches.reduce(0, +) == decoded.bin.count,
+          decoded.samples.allSatisfy({ $0.use.values.allSatisfy { $0.count == 2 } })
+        else { throw CocoaError(.fileReadCorruptFile) }
+        state = decoded
+      }
+    } catch {
+      issue =
+        "Control storage unavailable. Changes are suspended. Verify the private folder and history permissions."
+    }
+    model.communications.receipt = { [weak self] event in
+      self?.note("WhatsApp control · " + event, "Local adapter · delivery managed separately")
+    }
+    Task { [weak self] in
+      while !Task.isCancelled {
+        let start = ProcessInfo.processInfo.systemUptime
+        try? await Task.sleep(for: .seconds(10))
+        guard let self else { return }
+        let late = max(0, Int((ProcessInfo.processInfo.systemUptime - start - 10) * 1000))
+        if late < 30000 {
+          delay = late
+          peakDelay = max(peakDelay, late)
+        }
+      }
+    }
+  }
+  private func check(_ url: URL, _ type: FileAttributeType, _ mode: Int) throws {
+    let a = try FileManager.default.attributesOfItem(atPath: url.path)
+    guard a[.type] as? FileAttributeType == type,
+      (a[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+      (a[.posixPermissions] as? NSNumber)?.intValue == mode
+    else { throw CocoaError(.fileReadNoPermission) }
+  }
+  func note(_ action: String, _ destination: String = "On this Mac") {
+    guard started, issue.isEmpty else { return }
+    state.receipts.insert(AccessNote(action: action, destination: destination), at: 0)
+    state.receipts = Array(state.receipts.prefix(400))
+    save()
+  }
+  func save() {
+    guard started, issue.isEmpty else { return }
+    do {
+      try check(file.deletingLastPathComponent(), .typeDirectory, 0o700)
+      try JSONEncoder().encode(state).write(to: file, options: .atomic)
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    } catch {
+      issue =
+        "Control history could not be saved. Further changes suspended. Use Finder for Trash recovery."
+    }
+  }
+  func set(_ key: Authority, _ on: Bool) {
+    if on { state.rules.insert(key) } else { state.rules.remove(key) }
+    if !allowed(.cloud) && (key == .cloud || key == .offline) { cloudTask?.cancel() }
+    if key == .providers && !on {
+      model?.providers.stop()
+      model?.providers.cancel()
+    }
+    if key == .pocket && !on { model?.pulse.phone.stop() }
+    if key == .maps && !on { model?.personal.cancelWeather() }
+    if !allowed(.files) {
+      scanTask?.cancel()
+      survey = StorageSurvey()
+      insights = []
+    }
+    if key == .routines && !on { model?.care.recovery = nil }
+    note(key.rawValue + (on ? " · on" : " · off"))
+  }
+  func scan() {
+    guard allowed(.files), !moving, !scanning, !busy else {
+      diskStatus = "Enable folder inspections in Policies first."
+      return
+    }
+    scanning = true
+    diskStatus = "Scanning local cache metadata…"
+    let base = home
+    let task = Task.detached(priority: .utility) { DeepClean.scan(home: base) }
+    scanTask = task
+    Task {
+      let result = await task.value
+      scanning = false
+      scanTask = nil
+      if allowed(.files) { survey = result }
+      diskStatus =
+        task.isCancelled
+        ? "Scan stopped · results incomplete"
+        : "\(result.items.count) candidates found · nothing moved"
+      note("Storage scan · \(result.examined) file entries")
+    }
+  }
+  func move(_ rows: [DiskCandidate]) {
+    guard allowed(.trash), allowed(.files), !moving, !scanning, (1...200).contains(rows.count),
+      state.bin.count + rows.count <= 1000,
+      rows.allSatisfy({ survey.items.contains($0) && $0.disposable })
+    else {
+      diskStatus = "Review permissions or clear old recovery records in Policies."
+      return
+    }
+    let open = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    moving = true
+    let base = home
+    Task {
+      var done = [BinReceipt]()
+      for row in rows {
+        guard allowed(.trash), allowed(.files) else { break }
+        if (row.group == "Chrome" && open.contains("com.google.Chrome"))
+          || (row.group == "Xcode" && open.contains("com.apple.dt.Xcode"))
+        {
+          continue
+        }
+        if let receipt = await Task.detached(
+          priority: .utility, operation: { try? DeepClean.trash(row, home: base) }
+        ).value {
+          done.append(receipt)
+        }
+      }
+      if !done.isEmpty {
+        state.bin += done
+        state.batches.append(done.count)
+      }
+      survey = StorageSurvey()
+      diskStatus =
+        "\(done.count) confirmed in Trash · \(rows.count-done.count) skipped or unconfirmed. Check Finder before retrying."
+      note(diskStatus)
+      moving = false
+    }
+  }
+  func restore() {
+    guard allowed(.trash), !moving, !scanning, let count = state.batches.last else { return }
+    let batch = Array(state.bin.suffix(count))
+    moving = true
+    let base = home
+    Task {
+      var failed = [BinReceipt]()
+      for item in batch {
+        let ok = allowed(.trash)
+        let result = await Task.detached(priority: .utility) { () -> Bool in
+          guard ok else { return false }
+          do {
+            try DeepClean.restore(item, home: base)
+            return true
+          } catch { return false }
+        }.value
+        if !result { failed.append(item) }
+      }
+      state.bin.removeLast(count)
+      state.batches.removeLast()
+      if !failed.isEmpty {
+        state.bin += failed
+        state.batches.append(failed.count)
+      }
+      diskStatus =
+        "Restored \(count-failed.count) · \(failed.count) unresolved. Use Finder if needed."
+      note(diskStatus)
+      moving = false
+    }
+  }
+  func panic() {
+    guard let model else { return }
+    set(.routines, false)
+    set(.offline, true)
+    set(.trash, false)
+    set(.workspace, false)
+    set(.files, false)
+    set(.probes, false)
+    set(.providers, false)
+    set(.maps, false)
+    set(.pocket, false)
+    set(.upgrades, false)
+    model.providers.stop()
+    model.providers.cancel()
+    model.care.changeLevel(.observe)
+    model.pulse.phone.stop()
+    model.pulse.voice.stop()
+    model.reply.stop()
+    model.care.conceal()
+    emergency = "Pause requested. Recheck each account before resuming."
+    note("Emergency cover · Pocket stopped · Operations held")
+    Task {
+      emergency = await model.communications.pause(.both)
+      note("Emergency pause result · " + emergency, "Local adapters")
+    }
+  }
+}

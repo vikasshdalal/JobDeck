@@ -74,6 +74,7 @@ README.md
 SECURITY.md
 cron_runner.py
 developer_mirror.py
+docs/Controls.md
 docs/Development.md
 docs/Guide.md
 docs/Operations.md
@@ -99,10 +100,13 @@ macOS/App/AssistantVoice.swift
 macOS/App/CareMonitor.swift
 macOS/App/CommandCenter.swift
 macOS/App/Comparison.swift
+macOS/App/ControlRoom.swift
 macOS/App/Conversation.swift
 macOS/App/DayPanel.swift
+macOS/App/DeepClean.swift
 macOS/App/Display.swift
 macOS/App/EditJob.swift
+macOS/App/Foresight.swift
 macOS/App/Hardware.swift
 macOS/App/Insights.swift
 macOS/App/Inspector.swift
@@ -112,6 +116,7 @@ macOS/App/Learning.swift
 macOS/App/Link.swift
 macOS/App/LocalChannel.swift
 macOS/App/LocalForms.swift
+macOS/App/MachineLab.swift
 macOS/App/MessageDesk.swift
 macOS/App/Model.swift
 macOS/App/Monitoring.swift
@@ -126,14 +131,17 @@ macOS/App/PersonalCenter.swift
 macOS/App/PersonalSources.swift
 macOS/App/PhoneHost.swift
 macOS/App/PocketSession.swift
+macOS/App/PrivacyDesk.swift
 macOS/App/Providers.swift
 macOS/App/Pulse.swift
 macOS/App/Questions.swift
 macOS/App/Readout.swift
+macOS/App/ReleaseManager.swift
 macOS/App/Routine.swift
 macOS/App/Sentinel.swift
 macOS/App/SentinelMonitor.swift
 macOS/App/SentinelReviews.swift
+macOS/App/ShadowLab.swift
 macOS/App/ShieldView.swift
 macOS/App/Studio.swift
 macOS/App/Telemetry.swift
@@ -142,6 +150,7 @@ macOS/App/Voice.swift
 macOS/App/WhatsApp.swift
 macOS/App/Widget.swift
 macOS/App/WorkspaceSummary.swift
+macOS/Exchange.swift
 macOS/Saver/Saver.swift
 macOS/bridge.js
 macOS/build.py
@@ -155,6 +164,7 @@ macOS/engine.c
 macOS/forms.py
 macOS/icon.swift
 macOS/import_atlas.py
+macOS/inspections.py
 macOS/install_local.py
 macOS/learner.py
 macOS/sentinel.py
@@ -177,6 +187,7 @@ tests/test_communication.py
 tests/test_desktop.py
 tests/test_developer_mirror.py
 tests/test_efficiency.py
+tests/test_inspections.py
 tests/test_intelligence.py
 tests/test_job_manager.py
 tests/test_learning.py

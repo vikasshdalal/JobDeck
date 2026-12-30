@@ -20,11 +20,14 @@ class NativeStartupTests(unittest.TestCase):
         contents = BUNDLE / "Contents"
         info = plistlib.loads((contents / "Info.plist").read_bytes())
         self.assertEqual(info["CFBundleExecutable"], "Jobdeck")
+        self.assertTrue((contents / "MacOS/JobdeckExchange").is_file())
+        self.assertEqual(info["CFBundleShortVersionString"], "6.5")
         self.assertEqual(info["CFBundleURLTypes"][0]["CFBundleURLSchemes"], ["jobdeck"])
         self.assertEqual(
             {p.name for p in (contents / "Resources/engine").iterdir()},
             {
                 "diagnostics.py",
+                "inspections.py",
                 "desktop.py",
                 "sentinel.py",
                 "process_state.py",

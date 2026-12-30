@@ -26,6 +26,7 @@ struct LocalFrames {
 final class LocalChannel {
   private let slot: Int
   private var process: Process?
+  var running: Bool { process?.isRunning == true }
   private var writer: FileHandle?
   private let writes = DispatchQueue(label: "local.jobdeck.requests")
   private var waiting = [String: CheckedContinuation<Any, Error>]()
@@ -210,6 +211,8 @@ final class Communications: ObservableObject {
   @Published var formError: String?
   @Published var checking = false
   private(set) var lastCheck = Date.distantPast
+  var receipt: ((String) -> Void)?
+  var workerCount: Int { pipes.values.filter { $0.running }.count }
   var controlEvent: ((String) -> Void)?
   var updated: ((Communications) -> Void)?
   @Published var pausing = false
@@ -278,6 +281,7 @@ final class Communications: ObservableObject {
               ? "contact"
               : verb.contains("away") ? "away" : key == 3 ? "schedule" : "whatsapp control"
         controlEvent?(event)
+        receipt?(event)
       }
       return value
     } catch {

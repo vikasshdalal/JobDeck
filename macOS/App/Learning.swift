@@ -22,6 +22,12 @@ struct LearningReport: Decodable {
 }
 
 @MainActor final class LocalAgent: ObservableObject {
+  var workerRunning: Bool { pipe.running }
+  func localRoute(_ text:String) async throws -> String {
+    struct Output:Decodable { let intent:String }
+    let data=try await call("/classify",["question":text])
+    return try JSONDecoder().decode(Output.self,from:data).intent
+  }
   private let pipe = LocalChannel(4)
   private var started = false
   private var epoch = 0
@@ -131,6 +137,12 @@ struct LearningReport: Decodable {
   func classify(_ text: String, model: Dashboard) async {
     guard !text.isEmpty else { return }
     clearQuestion()
+    if let memory = model.controls.recall(text) {
+      result = memory
+      spokenResult = "Review the memory results on your Mac."
+      model.controls.note("Approved memory lookup")
+      return
+    }
     if let answer = model.liveAnswer(text) {
       spokenResult = answer.speech
       result = answer.text

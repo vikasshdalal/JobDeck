@@ -35,6 +35,7 @@ struct JobdeckApp: App {
           NSApp.activate(ignoringOtherApps: true)
         }
         .task {
+          model.controls.start(model)
           model.sentinel.start()
           model.learner.start(model)
           model.pulse.start(model)

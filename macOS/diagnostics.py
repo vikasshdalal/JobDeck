@@ -261,6 +261,16 @@ def inventory(home):
 def diagnostics(request):
     home = Path.home()
     task = request.get("task")
+    if task == "inspection":
+        if __package__:
+            from .inspections import inspect
+        else:
+            from inspections import inspect
+        return inspect(request["folder"], request["mode"])
+    if task == "dns_timing":
+        begin = time.monotonic()
+        code, output = run("/usr/bin/dscacheutil", "-q", "host", "-a", "name", "www.apple.com", timeout=4)
+        return [str(round((time.monotonic()-begin)*1000, 1)) if not code and "address:" in output else "-1"]
     if task in ("care", "watch", "sensitive", "cleanup"):
         import json
         data = (care_snapshot(home, request.get("bundle", ""), request.get("probe") is True)
@@ -515,6 +525,9 @@ def care_snapshot(home, watched, probe):
                     battery[key] = int(info[source])
         except (IndexError, KeyError, AttributeError, TypeError, ValueError, plistlib.InvalidFileException):
             pass
+    for name in ("Jobdeck", "JobdeckEngine"):
+        if name in processes:
+            heavy[name] = processes[name]
     result = dict(crashes=dict(crashes.most_common(20)), crashSources=len(sources),
                   resources=heavy, battery=battery, grants=grants(watched) if watched else [])
     import hashlib

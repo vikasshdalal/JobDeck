@@ -56,8 +56,8 @@ def build(tmp):
                         CFBundleTypeRole="Viewer",
                     )
                 ],
-                CFBundleVersion="19",
-                CFBundleShortVersionString="6.4.1",
+                CFBundleVersion="20",
+                CFBundleShortVersionString="6.5",
                 NSCalendarsFullAccessUsageDescription="Read today and tomorrow for timing. Optional meeting preparation uses titles on this Mac. Jobdeck does not edit your calendar.",
                 NSRemindersFullAccessUsageDescription="Count due reminders and save reminders you explicitly approve.",
                 NSAppleEventsUsageDescription="Read unread counts locally. Only when you choose Import selected Mail, read selected subjects and excerpts for review. Jobdeck does not send mail.",
@@ -86,8 +86,8 @@ def build(tmp):
                 CFBundleDisplayName="Jobdeck Orbit",
                 CFBundleName="Jobdeck Orbit",
                 CFBundlePackageType="BNDL",
-                CFBundleShortVersionString="6.4.1",
-                CFBundleVersion="19",
+                CFBundleShortVersionString="6.5",
+                CFBundleVersion="20",
                 NSPrincipalClass="JobdeckOrbitSaver",
                 LSMinimumSystemVersion="14.0",
             )
@@ -160,7 +160,7 @@ def build(tmp):
                 archive.writestr(rel.as_posix(), data)
     for f in [
         ROOT / n for n in ("job_manager.py", "cron_runner.py", "process_state.py")
-    ] + [SRC / "desktop.py", SRC / "sentinel.py", SRC / "diagnostics.py"]:
+    ] + [SRC / "desktop.py", SRC / "sentinel.py", SRC / "diagnostics.py", SRC / "inspections.py"]:
         shutil.copyfile(f, res / "engine" / f.name)
     engine = binaries / "JobdeckEngine"
     run(
@@ -218,6 +218,9 @@ def build(tmp):
         "-o",
         binaries / "Jobdeck",
     )
+    helper = binaries / "JobdeckExchange"
+    run("xcrun", "swiftc", "-O", SRC / "Exchange.swift", "-o", helper)
+    sign(helper)
     sign(app)
     run("codesign", "--verify", "--deep", "--strict", app)
     DIST.mkdir(exist_ok=True)
@@ -244,7 +247,7 @@ def build(tmp):
     )
     (image / "Applications").symlink_to("/Applications", target_is_directory=True)
     (image / "Read Me.txt").write_text(
-        "Jobdeck 6.4.1 for Apple silicon • macOS 14+\n\n"
+        "Jobdeck 6.5 for Apple silicon • macOS 14+\n\n"
         "Drag Jobdeck to Applications, then open it there. Keep the app in that location "
         "so cron jobs can use its built-in runner. The job manager includes Python. Optional WhatsApp services require separate setup with scripts/whatsapp.py. See the Jobdeck README.\n\n"
         "Optional screen saver · open Jobdeck Orbit.saver and select it in Wallpaper settings.\n\n"

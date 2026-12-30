@@ -355,6 +355,7 @@ enum CareMath {
         "task": "care", "probe": journal.packetTest, "bundle": bundle,
       ])
       guard model?.sentinel.state.paused != true, bundle == journal.watched else { return }
+      model?.controls.capture(sample, bundle:bundle, probe:journal.packetTest)
       if let old = journal.last {
         for row in CareMath.changes(sample, old).prefix(8) { incident("Applications", row, true, persist: false) }
       }

@@ -1,4 +1,4 @@
-# Jobdeck 6.5.1 for Mac
+# Jobdeck 6.6.1 for Mac
 
 Open **⌘K** and choose a page in the Nexus sidebar. You can also type “open Deep Clean” or “open Foresight” in Briefing. Start with **Policies** to check access. No cleaner runs at login.
 
@@ -28,14 +28,22 @@ Local passes require all six examples for that topic, no false positives and a p
 
 ## Mac insights
 
+![Mac insights showing fictional process readings](images/mac-insights.png)
+
 | ID | Behavior and limits |
 | --- | --- |
-| M18–M20 | Inspect ranked CPU and memory use, resource warnings, rising memory and managed starts or meetings expected in the next hour. Six rising samples and 200 MiB growth are a lead to investigate, not proof of a leak. Names may group multiple processes. |
-| M21 | List running apps, select the ones to save and enable workspace restore. Accessibility permission is optional for capturing and positioning each app's first window. Save the selection again after granting access. Undo only repositions previously open windows. It cannot close apps or restore unsaved documents. |
-| M22, M24 | Enable folder checks. Suggest Download categories and flag 60-day-old items, or inspect a selected project for Git state, nearby dependency locks and small build or test logs. No files move and no project code runs. Missing adjacent locks are prompts for review. |
-| M23, M25 | Compare CPU observed during battery drops with connection history. Optional DNS timing requires both packet tests in Operations and DNS permission in Policies. The fixed name is www.apple.com. A cached lookup may be fast even during an outage. |
-| M26 | Review Jobdeck CPU, resident memory, active adapter count, readable crash reports and main actor timer delay. Timer delay includes normal scheduling effects. Monitoring uses the existing measurement cycle. Pausing Sentinel stops new machine snapshots. |
+| M18 | Select **Combined**, **CPU** or **Memory** for the top five groups. CPU and memory rankings retain their own top entries. Usage is summed by executable name before rounding. Check the sample time. Measurements ten minutes old, paused or missing are labeled. |
+| M19 | Compare resident growth across six consecutive readings spanning 10–60 minutes. An increase of at least 200 MiB with every interval rising warrants a closer look in Activity Monitor. Missing or unordered readings cannot establish sustained growth. |
+| M20 | **Next hour** uses the Foresight schedule calculation. It checks daily and weekly managed starts against busy intervals, including tomorrow’s calendar when the next hour crosses midnight. Partial coverage is labeled. It never moves jobs or appointments. |
+| M21 | Allow workspace access in Policies. List running apps and select the ones to save. Accessibility permission enables positioning the first window per app. **Recapture saved windows** updates the available positions and keeps the others. Restore fits them to connected screens. Forget removes a saved app even while it is closed. Undo only repositions previously open windows. |
+| M22 | With folder checks allowed, **Suggest organization** totals logical sizes by category and shows up to 120 Downloads, prioritizing files aged at least 60 days and then larger files. The scan skips hidden files and subfolders. No files move. |
+| M23 | On battery, compare sampled CPU with charge drops. At least three drops with both readings unplugged and less than ten minutes apart are needed. The total covers declining intervals only. This cannot measure each app’s energy usage. |
+| M24 | Choose **Inspect project** to review Git state, adjacent dependency locks and failure cues in small build.log or test.log files. Jobdeck reads bounded metadata and logs without running project code. Workspace layouts may place a shared lockfile elsewhere. |
+| M25 | Review eight recent connection samples for low signal, packet loss and slow or failed name resolution. Enable packet tests in Operations and DNS timing in Policies for the fixed www.apple.com lookup. DNS matches the specific sample that requested it. Older unmatched timings stay blank. |
+| M26 | **Jobdeck diagnostics** shows sampled CPU and resident memory, peak resident size across up to 20 recent samples, engine use, active worker count and crash report coverage. Reset peak delay restarts the main actor scheduling measurement. Timer coalescing affects the result. |
 | M27 | Install the app in Applications. In Policies enable verified updates. Use a matching newer Jobdeck.app with a trusted full SHA-256 code fingerprint. Verify the app and explicitly confirm before switching. The helper makes a same-volume exchange after normal quit, checks the signature again and attempts recovery for detected launch failures. It runs without elevated privileges. |
+
+Changing the fingerprint, disabling updates or concealing the dashboard invalidates a pending offer. Jobdeck rechecks eligibility after copying the candidate.
 
 For a release you build yourself, record the full fingerprint from your trusted build before distribution.
 
@@ -48,15 +56,22 @@ Only enter the 64 hex characters following the SHA-256 label. Obtain this value 
 
 ## Privacy desk
 
-- **S20, S28** combine identity events, account review dates, priority changes, imported device summaries and live Pocket information when shared. Follow up in Identity, Devices or Sentinel. Imported reports, stale readings and manual reviews are not fresh security assessments.
-- **S21, S22** compare sampled resource usage with at least five earlier observations. Use **Compare and update network baseline** to compare visible connections by application, scope, protocol and port. Permission history covers Jobdeck camera and microphone changes and observable grants for the selected app in Shield. Missing permission records are inconclusive.
-- **S23, S24** inspect a selected folder before sharing. Text checks look for common credential forms, email and phone patterns, signing identifiers and home paths. Results show categories and relative paths without matching text. Filenames themselves can be sensitive. The GitHub review also identifies excluded directories and links. It does not publish, inspect Git history or prove an archive safe.
-- **S25** uses local file names and permission bits. Use the separate authorized OneDrive Personal check for limited remote sharing information. Cloud placeholders may fetch data during content checks.
-- **S26** checks up to 6,000 characters of selected pasted text for impersonation, payment changes, urgency and unsafe link cues. Do not paste passwords or codes. Links are not opened.
-- **S27** requires confirmation. It covers Jobdeck, stops Pocket and provider checks, disables selected permissions, places Operations in Observe and asks both reply adapters and the scheduler to pause. Reveal the app, verify each result and restore only desired permissions. External jobs and already submitted actions can continue.
-- **S29, X12, X13** show up to 400 receipts in Policies. Entries describe selected accesses, attempted external destinations and supported changes. They are not a system network log. Reversals cover reviewed cache moves, prior window geometry and managed release changes. Message delivery and job execution cannot be reversed here.
+![Privacy desk with a fictional review queue](images/privacy-desk.png)
 
-Folder checks cap work at 12,000 entries, 120 observations and a 25-second traversal budget. Text review skips files over 512 KiB, binary data, links and selected sensitive names, with a 16 MiB read budget. Check skipped content separately. A clean summary does not guarantee there are no secrets.
+| ID | How to review the evidence |
+| --- | --- |
+| S20 | Expand **Review queue** for never reviewed, due and follow-up checks. The exposure timeline combines identity events, review dates and important Sentinel events. Turn on **Priority changes only** to focus on important events. |
+| S21 | Process deviations compare CPU and memory with at least five earlier samples among the last 60 within 24 hours. **Compare visible connections** shows new and absent app, scope, protocol and port groups. Choose **Use snapshot as baseline** to save or **Discard** to leave the previous baseline unchanged. Capped, malformed or ten-minute-old results cannot replace it. |
+| S22 | In Shield, choose an app for permission observation. Privacy desk shows changes in what is visible, including earlier entries that disappeared. Jobdeck camera and microphone permissions are logged separately. Visibility can change when macOS restricts access to records. |
+| S23 | Choose **Personal data** and a folder. Inspect categories, redacted paths and skipped-file counts. The scan looks for common personal identifiers, credential assignments, private material, authorization headers and credentials embedded in URLs. Matches can be missed. |
+| S24 | **GitHub review** also flags excluded directories and links. Review the actual archive and Git history separately. No changes are published by the scan. |
+| S25 | **Cloud folder** uses names and local permission bits. It flags files readable by others and files or folders writable by a group or others. Remote sharing needs a separate authorized OneDrive Personal check. |
+| S26 | Paste selected text without credentials into the suspicious-message panel. It checks the first 6,000 characters locally for link, impersonation, urgency, code-sharing and payment cues, including some Hindi terms. Links stay closed. Clear the text when finished. Leaving the page or concealing the dashboard clears it. |
+| S27 | **Emergency pause and conceal** requires confirmation. It stops Pocket and provider checks, disables active packet, DNS and HTTPS tests, suspends routines and API comparisons and requests both WhatsApp reply pauses and a scheduler pause. Reveal Jobdeck and use **Recheck pause status**. Unconfirmed, stale or active services require separate verification. Existing jobs and previously submitted actions may continue. Restore desired permissions individually. |
+| S28 | Check the last Mac assessment, timed Pocket status and device records. A paused or stale Mac scan hides the priority total. Manual records and imported snapshots are labeled, including dates over 30 days old. Do not rely on them as a live assessment. |
+| S29, X12, X13 | **Policies → Action history** lets you search up to 400 receipts by text or destination. This covers selected Jobdeck actions and attempted connections. Clearing records also clears layout undo, network baselines and Trash recovery references. Message delivery and job execution cannot be reversed here. |
+
+Folder checks cap work at 12,000 entries, 120 observation rows and a 25-second traversal budget. Text review skips files over 512 KiB, binary content, links and selected sensitive names, with a 16 MiB read budget. Inspect the coverage summary and any gaps. A cloud placeholder may download when opened. Filenames may still identify people or projects. Conceal the dashboard before sharing your screen.
 
 ## Local storage and boundaries
 

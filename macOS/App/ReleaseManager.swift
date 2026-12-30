@@ -5,6 +5,12 @@ import UniformTypeIdentifiers
 struct ReleaseStamp: Codable, Equatable {
   let path, version, digest: String
   let build: Int
+  static func validPin(_ value: String) -> Bool {
+    value.utf8.count == 64
+      && value.utf8.allSatisfy {
+        (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
+      }
+  }
   static func inspect(_ url: URL) throws -> Self {
     guard DeepClean.direct(url), url.pathExtension == "app",
       let info = NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist")),
@@ -31,7 +37,7 @@ struct ReleaseStamp: Codable, Equatable {
     let output = try check(["-d", "--verbose=4"])
     let prefix = "CandidateCDHashFull sha256="
     guard let line = output.split(separator: "\n").first(where: { $0.hasPrefix(prefix) }),
-      line.count == prefix.count + 64
+      validPin(String(line.dropFirst(prefix.count)))
     else { throw CocoaError(.fileReadCorruptFile) }
     return Self(
       path: url.path, version: version, digest: String(line.dropFirst(prefix.count)), build: build)
@@ -39,38 +45,46 @@ struct ReleaseStamp: Codable, Equatable {
 }
 extension ControlRoom {
   func offer(_ path: URL, pin: String) {
-    guard allowed(.upgrades), !busy else { return }
-    offered = nil
+    invalidateRelease()
+    let token = releaseToken
+    guard allowed(.upgrades), !busy, ReleaseStamp.validPin(pin) else { return }
     busy = true
-    status = "Verifying signature and release fingerprint…"
+    releaseStatus = "Verifying signature and release fingerprint…"
     Task {
       defer { busy = false }
       let candidate = await Task.detached(priority: .utility) { try? ReleaseStamp.inspect(path) }
         .value
+      guard releaseToken == token else { return }
       guard allowed(.upgrades), let candidate, candidate.digest == pin.lowercased(),
         candidate.build
           > (Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0") ?? 0)
       else {
-        status =
+        releaseStatus =
           "Verification failed. Check the trusted full code fingerprint, build number and bundle."
         return
       }
       offered = candidate
-      status = "Verified Jobdeck \(candidate.version) · build \(candidate.build)"
+      releaseStatus = "Verified Jobdeck \(candidate.version) · build \(candidate.build)"
     }
   }
+  var readyForExchange: Bool {
+    guard let model else { return false }
+    return allowed(.upgrades) && !CareMonitor.isHidden && !containing && !moving && !scanning
+      && !comparing && !model.busy && model.editor == nil && model.selection == nil
+      && !model.care.executing && !model.care.testing && !model.communications.pausing
+      && !model.pulse.voice.active
+  }
   func exchange(_ candidate: ReleaseStamp) {
-    guard allowed(.upgrades), !busy, !moving, !scanning, !comparing, model?.busy == false,
-      model?.editor == nil,
-      model?.care.executing == false, model?.care.testing == false,
+    let token = releaseToken
+    guard !busy, readyForExchange,
       Bundle.main.bundlePath == "/Applications/Jobdeck.app",
       candidate == state.rollback || candidate == offered
     else {
-      status = "Finish open edits and actions first. Install Jobdeck in Applications."
+      releaseStatus = "Finish open edits and actions first. Install Jobdeck in Applications."
       return
     }
     busy = true
-    status = "Preparing verified copy…"
+    releaseStatus = "Preparing verified copy…"
     let parent = file.deletingLastPathComponent().appendingPathComponent("Releases")
     Task {
       defer { busy = false }
@@ -92,7 +106,9 @@ extension ControlRoom {
               path: next.path, version: old.version, digest: old.digest, build: old.build)
           )
         }.value
-        guard allowed(.upgrades), !moving, model?.busy == false, model?.editor == nil else {
+        guard token == releaseToken, readyForExchange,
+          candidate == offered || candidate == state.rollback
+        else {
           throw CancellationError()
         }
         let previous = state.rollback
@@ -115,7 +131,7 @@ extension ControlRoom {
           throw error
         }
         NSApp.terminate(nil)
-      } catch { status = "Could not stage the update. The installed app was left in place." }
+      } catch { releaseStatus = "Could not stage the update. The installed app was left in place." }
     }
   }
 }
@@ -130,15 +146,18 @@ struct ReleasePanel: View {
       )
       HStack {
         TextField("Trusted code fingerprint", text: $digest).onChange(of: digest) {
-          center.offered = nil
+          center.invalidateRelease()
         }
         Button("Verify app…") {
           let panel = NSOpenPanel()
           panel.allowedContentTypes = [.applicationBundle]
           if panel.runModal() == .OK, let url = panel.url { center.offer(url, pin: digest) }
-        }.disabled(digest.count != 64)
+        }.disabled(!ReleaseStamp.validPin(digest))
       }
-      Text(center.status).foregroundStyle(ice)
+      if !digest.isEmpty && !ReleaseStamp.validPin(digest) {
+        Text("Enter exactly 64 hexadecimal characters.").foregroundStyle(gold)
+      }
+      Text(center.releaseStatus).foregroundStyle(ice)
       if let offer = center.offered {
         Button("Install \(offer.version) and reopen") { pending = offer }
       }

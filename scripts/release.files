@@ -85,10 +85,12 @@ docs/WhatsApp.md
 docs/images/briefing.png
 docs/images/galaxy.png
 docs/images/intelligence.png
+docs/images/mac-insights.png
 docs/images/operations.png
 docs/images/orbit.png
 docs/images/overview.png
 docs/images/pocket.png
+docs/images/privacy-desk.png
 docs/images/sentinel.png
 docs/images/shield.png
 docs/images/studio.png
@@ -142,6 +144,7 @@ macOS/App/Pulse.swift
 macOS/App/Questions.swift
 macOS/App/Readout.swift
 macOS/App/ReleaseManager.swift
+macOS/App/ReviewEvidence.swift
 macOS/App/Routine.swift
 macOS/App/Sentinel.swift
 macOS/App/SentinelMonitor.swift

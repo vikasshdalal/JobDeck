@@ -62,11 +62,13 @@
       model.care.journal.points = [CarePoint(date:now,health:96,charge:72,plugged:1,cycles:88,
         latency:22,loss:0,signal:-56,noise:-91)]
       for (name, area) in [
-        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("galaxy", .nexus), ("timeline", .nexus), ("operations", .nexus), ("shield", .nexus), ("intelligence", .nexus), ("sentinel", .security),
+        ("overview", Dashboard.Area.jobs), ("briefing", .nexus), ("studio", .nexus), ("mac-insights", .nexus), ("privacy-desk", .nexus), ("galaxy", .nexus), ("timeline", .nexus), ("operations", .nexus), ("shield", .nexus), ("intelligence", .nexus), ("sentinel", .security),
         ("whatsapp", .whatsapp),
       ] {
         model.area = area
         model.panel = name == "operations" ? .operations : name == "shield" ? .shield : name == "studio" ? .studio : name == "intelligence" ? .personal : .brief
+        if name == "mac-insights" {model.panel = .analysis}
+        if name == "privacy-desk" {model.panel = .privacy}
         if name == "timeline" {
           model.panel = .timeline
           var history = [Moment]()
@@ -84,6 +86,8 @@
             .dark
           ).tint(ice))
         try capture(view, name: name)
+        if name == "mac-insights" {model.panel = .analysis}
+        if name == "privacy-desk" {model.panel = .privacy}
         if name == "timeline" {model.pulse.book.events=[]}
       }
       let voice = VoiceReply(defaults: UserDefaults(suiteName: UUID().uuidString)!)

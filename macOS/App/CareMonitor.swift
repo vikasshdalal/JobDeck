@@ -255,6 +255,7 @@ enum CareMath {
     if value != covered {
       covered = value
       if value {
+        model?.controls.clearPreviews()
         model?.reply.stop()
         model?.pulse.voice.stop()
       }
@@ -351,11 +352,13 @@ enum CareMath {
     defer { busy = false }
     do {
       let bundle = journal.watched
+      let probe = journal.packetTest
       let sample: MachineCheck = try await Self.object([
-        "task": "care", "probe": journal.packetTest, "bundle": bundle,
+        "task": "care", "probe": probe, "bundle": bundle,
       ])
       guard model?.sentinel.state.paused != true, bundle == journal.watched else { return }
-      model?.controls.capture(sample, bundle:bundle, probe:journal.packetTest)
+      let stamp = Date()
+      model?.controls.capture(sample, bundle:bundle, probe:probe && journal.packetTest, date:stamp)
       if let old = journal.last {
         for row in CareMath.changes(sample, old).prefix(8) { incident("Applications", row, true, persist: false) }
       }
@@ -373,7 +376,7 @@ enum CareMath {
       let n = wifi?.noiseMeasurement()
       let b = sample.battery
       let point = CarePoint(
-        date: Date(), health: b["health"], charge: b["charge"], plugged: b["plugged"],
+        date: stamp, health: b["health"], charge: b["charge"], plugged: b["plugged"],
         cycles: b["cycles"], latency: sample.latency, loss: sample.loss, signal: r == 0 ? nil : r,
         noise: n == 0 ? nil : n)
       if point.loss == 100 && journal.points.last?.loss != 100 {

@@ -47,14 +47,17 @@ enum Outlook {
     cards.sorted { score($0, votes: votes) > score($1, votes: votes) }
   }
   @MainActor static func schedule(_ m: Dashboard, now: Date, horizon: Date) -> Advisory {
-    let window = DateInterval(start: now, end: horizon)
     let starts = m.active.compactMap { $0.upcoming(after: now) }.filter { $0 < horizon }
-    let plan = m.day.plan.flatMap { $0.range.contains(now) ? $0 : nil }
-    let busy = plan?.meetings.filter { $0.busy && $0.slot.intersects(window) } ?? []
+    let plans = [m.day.plan, m.day.tomorrow].compactMap { $0 }.filter {
+      $0.range.start < horizon && $0.range.end > now
+    }
+    let busy = plans.flatMap(\.meetings).filter {
+      $0.busy && $0.slot.start < horizon && $0.slot.end > now
+    }
     let clashes = starts.filter { date in
       busy.contains { $0.slot.start <= date && date < $0.slot.end }
     }.count
-    let due = plan?.next(now).flatMap {
+    let due = plans.compactMap { $0.next(now) }.min().flatMap {
       $0 < horizon ? Int(ceil($0.timeIntervalSince(now) / 60)) : nil
     }
     let detail =
@@ -62,14 +65,16 @@ enum Outlook {
       ? "\(clashes) managed starts overlap busy calendar time. Review the timing."
       : due.map { "Meeting in \($0) min. Reserve preparation time." }
         ?? "Review the next hour · \(starts.count) planned jobs."
-    let calendar = plan.map {
-      $0.range.end < horizon ? "Calendar through midnight" : "Calendar available"
-    } ?? "Calendar unavailable"
+    let calendar =
+      plans.isEmpty
+      ? "Calendar unavailable"
+      : (plans.contains { $0.range.start <= now } && plans.contains { $0.range.end >= horizon }
+        ? "Calendar available" : "Partial calendar coverage")
     return Advisory(
       id: "time", title: "Schedule", detail: detail,
       evidence:
         "\(calendar) · \(starts.count) daily or weekly managed starts · \(busy.count) busy events",
-      priority: clashes > 0 ? 84 : (due == nil ? 35 : 72), destination: .personal)
+      priority: clashes > 0 ? 84 : (due == nil && busy.isEmpty ? 35 : 72), destination: .personal)
   }
   @MainActor static func security(_ s: SentinelMonitor) -> Advisory {
     let stale = s.stale || s.state.paused
@@ -200,7 +205,8 @@ extension ControlRoom {
     let day = Calendar.current.startOfDay(for: now)
     let old = state.votes?[id]
     if old?.day == day && old?.value == change { return }
-    let base = min(4, max(-4, old.flatMap { $0.day == day ? $0.base : nil } ?? state.feedback[id, default: 0]))
+    let base = min(
+      4, max(-4, old.flatMap { $0.day == day ? $0.base : nil } ?? state.feedback[id, default: 0]))
     var votes = state.votes ?? [:]
     votes[id] = AdvisorVote(day: day, base: base, value: change)
     state.votes = votes

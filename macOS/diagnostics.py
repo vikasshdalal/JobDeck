@@ -504,12 +504,16 @@ def care_snapshot(home, watched, probe):
             cpu, rss, path = line.strip().split(None, 2)
             name = Path(path).name[:72]
             values = processes.setdefault(name, [0, 0])
-            values[0] += int(float(cpu))
-            values[1] += int(rss) // 1024
+            values[0] += max(0, float(cpu))
+            values[1] += max(0, int(rss))
         except (ValueError, OverflowError):
             continue
-    heavy = dict(sorted(processes.items(), key=lambda p: max(p[1][0], p[1][1]/20),
-                        reverse=True)[:20])
+    # Round after grouping. Keep the leading CPU and memory users even when
+    # a different workload dominates the combined ranking.
+    processes = {name: [round(cpu), rss // 1024] for name, (cpu, rss) in processes.items()}
+    heavy = dict(sorted(processes.items(), key=lambda p: (-max(p[1][0], p[1][1]/20), p[0]))[:20])
+    for index in (0, 1):
+        heavy.update(sorted(processes.items(), key=lambda p: (-p[1][index], p[0]))[:5])
     code, text = run("/usr/sbin/ioreg", "-arc", "AppleSmartBattery")
     battery = {}
     if code == 0:

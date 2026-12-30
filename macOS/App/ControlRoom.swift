@@ -60,7 +60,28 @@ struct ControlState: Codable {
   @Published var peakDelay = 0
   @Published var busy = false
   @Published var status = ""
-  @Published var insights = [String]()
+  @Published var inspection: InspectionResult?
+  @Published var comparison: NetworkComparison?
+  @Published var networkStatus = ""
+  @Published var releaseStatus = ""
+  @Published var containing = false
+  @Published var pauseRequested = Date.distantPast
+  var previewToken = UUID()
+  var inspectionToken = UUID()
+  var releaseToken = UUID()
+  func clearPreviews() {
+    previewToken = UUID()
+    inspectionToken = UUID()
+    inspection = nil
+    networkStatus = ""
+    comparison = nil
+    invalidateRelease()
+  }
+  func invalidateRelease() {
+    releaseToken = UUID()
+    offered = nil
+    releaseStatus = ""
+  }
   @Published var comparing = false
   @Published var shadowStatus = ""
   @Published var offered: ReleaseStamp?
@@ -128,8 +149,9 @@ struct ControlState: Codable {
     state.receipts = Array(state.receipts.prefix(400))
     save()
   }
+  private var batching = false
   func save() {
-    guard started, issue.isEmpty else { return }
+    guard started, issue.isEmpty, !batching else { return }
     do {
       try check(file.deletingLastPathComponent(), .typeDirectory, 0o700)
       try JSONEncoder().encode(state).write(to: file, options: .atomic)
@@ -149,10 +171,12 @@ struct ControlState: Codable {
     if key == .pocket && !on { model?.pulse.phone.stop() }
     if key == .maps && !on { model?.personal.cancelWeather() }
     if !allowed(.files) {
+      inspectionToken = UUID()
       scanTask?.cancel()
       survey = StorageSurvey()
-      insights = []
+      inspection = nil
     }
+    if key == .upgrades && !on { invalidateRelease() }
     if key == .routines && !on { model?.care.recovery = nil }
     note(key.rawValue + (on ? " · on" : " · off"))
   }
@@ -170,7 +194,7 @@ struct ControlState: Codable {
       let result = await task.value
       scanning = false
       scanTask = nil
-      if allowed(.files) { survey = result }
+      if allowed(.files) && !task.isCancelled { survey = result }
       diskStatus =
         task.isCancelled
         ? "Scan stopped · results incomplete"
@@ -246,9 +270,17 @@ struct ControlState: Codable {
     }
   }
   func panic() {
-    guard let model else { return }
+    guard let model, !containing else { return }
+    containing = true
+    pauseRequested = Date()
+    model.care.conceal()
+    clearPreviews()
+    model.care.journal.packetTest = false
+    if model.pulse.probe { model.pulse.toggleProbe() }
+    batching = true
     set(.routines, false)
     set(.offline, true)
+    set(.cloud, false)
     set(.trash, false)
     set(.workspace, false)
     set(.files, false)
@@ -257,18 +289,23 @@ struct ControlState: Codable {
     set(.maps, false)
     set(.pocket, false)
     set(.upgrades, false)
-    model.providers.stop()
-    model.providers.cancel()
+    batching = false
+    save()
     model.care.changeLevel(.observe)
-    model.pulse.phone.stop()
     model.pulse.voice.stop()
     model.reply.stop()
-    model.care.conceal()
     emergency = "Pause requested. Recheck each account before resuming."
     note("Emergency cover · Pocket stopped · Operations held")
     Task {
-      emergency = await model.communications.pause(.both)
+      defer { containing = false }
+      let hub = model.communications
+      // A concurrent single-service pause must not swallow the emergency request.
+      while hub.pausing { try? await Task.sleep(for: .milliseconds(150)) }
+      emergency = await hub.pause(.both, refreshAfter: false)
+      pauseRequested = Date()
       note("Emergency pause result · " + emergency, "Local adapters")
+      while hub.checking { try? await Task.sleep(for: .milliseconds(150)) }
+      await hub.check()
     }
   }
 }

@@ -420,6 +420,73 @@ struct CheckHistory {
     let d = Dashboard()
     do {
       let now = Date()
+      let monitor = ControlRoom()
+      monitor.model=d
+      let process = ["CPU":[80,30], "Memory":[1,9000], "Missing":[]]
+      precondition(ProcessOrder.processor.rank(process).first?.0 == "CPU")
+      precondition(ProcessOrder.memory.rank(process).first?.0 == "Memory")
+      let samples=(0..<6).map { i in
+        Checkpoint(date:now.addingTimeInterval(Double(i-5)*180),use:["CPU":[i==5 ? 100:2,i*50]],
+                   charge:90-i,plugged:0,dns:nil)
+      }
+      precondition(MachineEvidence.growth(samples).first?.contains("+250") == true)
+      precondition(MachineEvidence.changes(samples).first?.contains("5 prior") == true)
+      var old = samples
+      old[0].date = now.addingTimeInterval(-90000)
+      precondition(MachineEvidence.changes(old).isEmpty)
+      precondition(MachineEvidence.growth(old).first?.contains("Collecting") == true)
+      precondition(!MachineEvidence.recent(now.addingTimeInterval(1),at:now))
+      precondition(!MachineEvidence.recent(now.addingTimeInterval(-600),at:now))
+      let screen = CGRect(x:0,y:30,width:1000,height:700)
+      let offscreen=CGRect(x:2100,y:10,width:1200,height:800)
+      precondition(WindowLayout.visible(offscreen,screens:[screen])==screen)
+      precondition(WindowLayout.visible(offscreen,screens:[])==nil)
+      let point=CarePoint(date:now,health:nil,charge:nil,plugged:nil,cycles:nil,latency:nil,
+                          loss:50,signal:-80,noise:nil)
+      old[4].dns = -1
+      let report=MachineEvidence.network([point],samples:old)
+      precondition(report.contains("Packet loss") && report.contains("Wi-Fi") && !report.contains("DNS"))
+      old[5].dns = -1
+      precondition(MachineEvidence.network([point],samples:old).contains("DNS lookup failed"))
+      let previous=["Browser · external · TCP 443","Browser · external · TCP 80"]
+      let raw=["Browser  ·  external  ·  TCP 443  ·  8","Editor  ·  local  ·  UDP 53  ·  1"]
+      let baseline=now.addingTimeInterval(-60)
+      let delta=NetworkComparison(raw:raw,previous:previous,baseline:baseline)!
+      precondition(delta.added==["Editor · local · UDP 53"] && delta.absent==[previous[1]])
+      precondition(NetworkComparison(raw:["missing"],previous:previous,baseline:baseline)==nil)
+      precondition(NetworkComparison(raw:Array(repeating:raw[0],count:300),previous:[],baseline:nil)?.capped==true)
+      monitor.state.network=previous
+      monitor.state.networkAt=baseline
+      monitor.comparison=delta
+      precondition(monitor.state.network==previous)
+      monitor.acceptComparison()
+      precondition(monitor.state.network==delta.groups && monitor.comparison==nil)
+      monitor.comparison=NetworkComparison(raw:[],previous:[],baseline:monitor.state.networkAt,now:now.addingTimeInterval(-601))
+      monitor.acceptComparison()
+      precondition(monitor.state.network==delta.groups)
+      let grants=MachineEvidence.grantChanges("Camera allowed",["Protected"])
+      precondition(grants.contains("Previously visible") && grants.contains("Protected"))
+      precondition(InspectionResult(mode:"release",summary:"").privatePage)
+      precondition(!InspectionResult(mode:"downloads",summary:"").privatePage)
+      precondition(MessageSignals.review("u\u{200b}rgent").contains("Time pressure or secrecy"))
+      precondition(MessageSignals.review("ओटीपी").contains("Request for a private code"))
+      precondition(MessageSignals.review(String(repeating:"x",count:6001)).last?.contains("6,000")==true)
+      precondition(ContainmentStatus.label(true,current:false)=="Unconfirmed")
+      precondition(ContainmentStatus.label(nil,current:true)=="Unconfirmed")
+      precondition(ContainmentStatus.label(false,current:true)=="Not paused")
+      let note=AccessNote(action:"Access review",destination:"Device")
+      precondition(note.matches("REVIEW",destination:"Device") && !note.matches("",destination:"Cloud"))
+      let pin=String(repeating:"a",count:64)
+      precondition(ReleaseStamp.validPin(pin) && !ReleaseStamp.validPin("z"+pin.dropFirst()))
+      monitor.offered=ReleaseStamp(path:"demo",version:"1",digest:pin,build:1)
+      monitor.inspection=InspectionResult(mode:"cloud",summary:"private")
+      let token=monitor.inspectionToken
+      monitor.clearPreviews()
+      precondition(monitor.offered==nil && monitor.inspection==nil && monitor.comparison==nil && monitor.inspectionToken != token)
+      print("Mac and privacy evidence, network review, containment, release and receipt checks passed")
+    }
+    do {
+      let now = Date()
       var cursor = BriefingCursor()
       precondition(cursor.step("Start briefing") == "My day")
       precondition(cursor.step("Check my calendar") == nil && cursor.index == 0)

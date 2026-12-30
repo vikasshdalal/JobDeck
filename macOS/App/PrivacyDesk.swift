@@ -4,6 +4,16 @@ enum MessageSignals {
   static func review(_ input: String) -> [String] {
     let text = String(input.prefix(6000)).lowercased()
     var rows = LinkReview.flags(text)
+    if text.contains(where: { $0.isLetter }) {
+      let simplified = text.folding(
+        options: [.widthInsensitive, .diacriticInsensitive],
+        locale: Locale(identifier: "en_US_POSIX")
+      )
+      .replacingOccurrences(
+        of: #"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]"#, with: "",
+        options: .regularExpression)
+      for cue in LinkReview.flags(simplified) where !rows.contains(cue) { rows.append(cue) }
+    }
     for (pattern, reason) in [
       (
         #"(new number|lost my phone|it.s me|your (boss|ceo)|don.t call|can.t talk)"#,
@@ -21,7 +31,20 @@ enum MessageSignals {
         #"(delivery failed|parcel held|customs fee|toll overdue|missed delivery)"#,
         "Unexpected delivery or fee"
       ),
+      (
+        #"(?:do not|don.t|never) (?:tell|contact|verify|call)|only (?:text|message) me"#,
+        "Pressure to avoid independent verification"
+      ),
+      (
+        #"(?:send|share|read|forward).{0,20}(?:otp|code|pin\b)|(?:ओटीपी|पासवर्ड|वेरिफिकेशन कोड)"#,
+        "Request for a private code"
+      ),
+      (
+        #"(?:upi|paytm|gpay|बैंक|पैसे).{0,30}(?:collect|request|transfer|भेज|जल्दी)"#,
+        "Payment or collect request"
+      ),
     ] where text.range(of: pattern, options: .regularExpression) != nil { rows.append(reason) }
+    if input.count > 6000 { rows.append("Review limited to the first 6,000 characters.") }
     return rows.isEmpty ? ["No matching cues. Authenticity remains unknown."] : rows
   }
 }
@@ -29,27 +52,45 @@ extension ControlRoom {
   func connections() {
     guard !busy, model?.sentinel.state.paused == false else { return }
     busy = true
-    status = "Checking visible connections…"
-    insights = []
+    let token = previewToken
+    networkStatus = "Checking visible connections…"
+    comparison = nil
     Task {
       defer { busy = false }
       do {
+        guard token == previewToken, model?.sentinel.state.paused == false else { return }
         let raw = try await CareMonitor.records(["task": "flows"])
-        guard model?.sentinel.state.paused == false else { return }
-        let items = Set(
-          raw.map { $0.components(separatedBy: "  ·  ").dropLast().joined(separator: " · ") })
-        let added = items.subtracting(state.network)
-        let first = state.networkAt == nil
-        insights = Array((first ? items : added).sorted().prefix(80))
-        state.network = items.sorted()
-        state.networkAt = Date()
-        status =
-          first
-          ? "Baseline · \(items.count) observed app, scope and port groups"
-          : "\(added.count) groups new since the prior snapshot"
-        note(status)
-      } catch { status = "Network view unavailable. Prior baseline retained." }
+        guard token == previewToken else { return }
+        guard model?.sentinel.state.paused == false,
+          let result = NetworkComparison(
+            raw: raw, previous: state.network, baseline: state.networkAt)
+        else {
+          networkStatus = "Incomplete snapshot. Prior baseline retained."
+          return
+        }
+        comparison = result
+        networkStatus = result.summary
+        note("Compared visible connections · " + result.summary)
+      } catch {
+        if token == previewToken {
+          networkStatus = "Network view unavailable. Prior baseline retained."
+        }
+      }
     }
+  }
+  func acceptComparison() {
+    guard !busy, issue.isEmpty, !CareMonitor.isHidden, model?.sentinel.state.paused == false,
+      let result = comparison, !result.capped, result.baseline == state.networkAt,
+      MachineEvidence.recent(result.date)
+    else {
+      networkStatus = "Capture a fresh, complete comparison before updating."
+      return
+    }
+    state.network = result.groups
+    state.networkAt = result.date
+    networkStatus = "Baseline saved · \(result.groups.count) observed groups"
+    comparison = nil
+    note(networkStatus)
   }
 }
 struct PrivacyDesk: View {
@@ -60,6 +101,8 @@ struct PrivacyDesk: View {
   @State private var message = ""
   @State private var findings = [String]()
   @State private var confirm = false
+  @State private var onlyPriority = false
+  @State private var showNetwork = false
   var exposure: [String] {
     var events = model.pulse.book.events.filter { $0.group == "Identity" }.map {
       ($0.date, $0.text)
@@ -69,6 +112,7 @@ struct PrivacyDesk: View {
         events.append((row.date, topic.title + (row.followUp ? " · follow-up" : " · reviewed")))
       }
     }
+    if onlyPriority { events = [] }
     for event in monitor.state.events where event.important {
       events.append((event.date, event.title))
     }
@@ -76,26 +120,65 @@ struct PrivacyDesk: View {
   }
   var body: some View {
     Panel("Containment  /  Manual") {
-      Button("Emergency pause and conceal", role: .destructive) { confirm = true }
-        .confirmationDialog(
-          "Conceal Jobdeck, stop Pocket and provider checks, suspend routines and request both WhatsApp pauses?",
-          isPresented: $confirm
-        ) {
-          Button("Pause and conceal", role: .destructive) { center.panic() }
-        }
+      Button("Emergency pause and conceal", role: .destructive) { confirm = true }.disabled(
+        center.containing
+      )
+      .confirmationDialog(
+        "Conceal Jobdeck, stop Pocket and provider checks, disable active network probes and API comparisons, suspend routines and request both account and scheduler pauses?",
+        isPresented: $confirm
+      ) {
+        Button("Pause and conceal", role: .destructive) { center.panic() }
+      }
       Text(
         "Does not stop unrelated Mac jobs, recall messages or cancel actions already in progress. Reveal Jobdeck to verify each pause. Review bridge and scheduler status, check your accounts, then re-enable services individually."
       )
-      Text(center.emergency).foregroundStyle(gold)
+      if !center.emergency.isEmpty {
+        Text(center.emergency).foregroundStyle(gold)
+        ContainmentStatus(hub: model.communications, center: center)
+      }
+      if !center.issue.isEmpty { Text(center.issue).foregroundStyle(danger) }
     }
     Panel("Exposure history  /  Devices") {
-      Text(
-        "This Mac · \(monitor.priorities) priorities · \(monitor.state.last?.formatted() ?? "no scan")"
-      )
-      Text(phone.health?.detail ?? "No live iPhone health session")
-      ForEach(monitor.state.devices) { d in
+      let stale = monitor.stale || monitor.state.paused
+      Values(items: [
+        ("Mac", monitor.state.paused ? "Paused" : stale ? "Refresh" : "Current"),
+        ("Priorities", stale ? "—" : String(monitor.priorities)),
+        ("Reviews due", String(monitor.pendingReviews)),
+        ("Device records", String(monitor.state.devices.count)),
+      ])
+      Text("Last Mac assessment · " + (monitor.state.last?.formatted() ?? "no scan"))
+        .foregroundStyle(stale ? gold : steel)
+      if monitor.pendingReviews > 0 {
+        DisclosureGroup("Review queue") {
+          ForEach(ReviewTopic.all.filter { monitor.state.due($0) }) { topic in
+            let record = monitor.state.reviews[topic.id]
+            Text(
+              topic.title + " · "
+                + (record == nil
+                  ? "Never reviewed"
+                  : record?.followUp == true ? "Follow-up requested" : "Due again"))
+          }
+          Button("Open review checklist") { model.open(.remedy) }
+        }
+      }
+      TimelineView(.periodic(from: .now, by: 15)) { _ in
+        if let health = phone.health {
+          Text(health.detail).foregroundStyle(health.fresh ? ice : gold)
+          if !health.fresh { Text("Refresh Pocket before relying on these readings.") }
+        } else {
+          Text("No live iPhone health session")
+        }
+      }
+      ForEach(monitor.state.devices.sorted { $0.date > $1.date }) { d in
+        let age = Date().timeIntervalSince(d.date)
+        let status =
+          age < 0
+          ? "Check date"
+          : d.manual && d.notes.isEmpty
+            ? "Unreviewed" : age >= 30 * 86400 ? "Over 30 days old" : "Snapshot"
         Text(
-          "\(d.name) · \(d.manual ? "manual":"imported") · \(d.flags) flags · \(d.unknown) unknown · \(d.date.formatted())"
+          status + " · "
+            + "\(d.name) · \(d.manual ? "manual":"imported") · \(d.flags) flags · \(d.unknown) unknown · \(d.date.formatted())"
         )
       }
       HStack {
@@ -105,19 +188,47 @@ struct PrivacyDesk: View {
       Text(
         "Imported reports are unverified snapshots. Timeline includes user reviews, provider results and priority changes."
       ).foregroundStyle(steel)
+      Toggle("Priority changes only", isOn: $onlyPriority)
       Lines(exposure.isEmpty ? ["No review evidence recorded yet."] : exposure)
     }
     Panel("Behavior and permission changes") {
-      let changes = MachineEvidence.changes(center.state.samples)
+      let samples = center.state.samples
+      let changes = MachineEvidence.changes(samples)
+      if let date = samples.last?.date {
+        Text("Compared with up to 60 prior readings in 24 hours · last sample " + date.formatted())
+          .foregroundStyle(MachineEvidence.recent(date) && !monitor.state.paused ? steel : gold)
+      }
       Lines(
         changes.isEmpty
           ? ["No large deviations found or fewer than five comparable process samples."] : changes)
       Text(
         "Compare visible connection groups locally. Coverage is limited to observable sockets. A new group alone does not establish a threat."
       )
-      Button("Compare and update network baseline") { center.connections() }.disabled(
+      Button("Compare visible connections") { center.connections() }.disabled(
         center.busy || monitor.state.paused)
-      if let date = center.state.networkAt { Text("Last baseline · " + date.formatted()) }
+      if let date = center.state.networkAt { Text("Saved baseline · " + date.formatted()) }
+      Text(center.networkStatus).foregroundStyle(ice)
+      if let delta = center.comparison {
+        Text("Observed " + delta.date.formatted() + " · missing groups may simply be idle.")
+        if delta.capped {
+          Text("Reached the 300-group reporting limit. The saved baseline is unchanged.")
+            .foregroundStyle(gold)
+        }
+        DisclosureGroup("Visible changes", isExpanded: $showNetwork) {
+          Lines(delta.rows)
+        }
+        HStack {
+          Button("Use snapshot as baseline") { center.acceptComparison() }.disabled(
+            monitor.state.paused || delta.capped)
+          Button("Discard") {
+            center.comparison = nil
+            center.networkStatus = ""
+          }
+        }
+      }
+      Text(
+        "Permission changes reflect available records. Lost visibility does not establish revocation."
+      ).foregroundStyle(steel)
       Button("Choose an app in Shield") { model.open(.shield) }
       Lines(
         center.state.receipts.filter {
@@ -133,14 +244,7 @@ struct PrivacyDesk: View {
         Button("GitHub review…") { center.inspect("release") }
         Button("Cloud folder…") { center.inspect("cloud") }
       }.disabled(center.busy)
-      Text(center.status).foregroundStyle(ice)
-      Lines(center.insights)
-      if !center.insights.isEmpty {
-        Button("Dismiss results") {
-          center.insights = []
-          center.status = ""
-        }
-      }
+      InspectionPanel(center: center, privatePage: true)
     }
     DrivePanel(provider: model.providers, model: model)
     Panel("Suspicious email or WhatsApp message") {
@@ -148,6 +252,15 @@ struct PrivacyDesk: View {
         "Paste selected text without credentials or one-time codes. The review runs locally and does not open links. Verify requests through a separate known contact method."
       )
       TextEditor(text: $message).frame(height: 84).onChange(of: message) { findings = [] }
+        .onReceive(model.care.$covered) {
+          if $0 {
+            message = ""
+            findings = []
+          }
+        }
+      if message.count > 6000 {
+        Text("Only the first 6,000 characters will be checked.").foregroundStyle(gold)
+      }
       HStack {
         Button("Check cues") {
           findings = MessageSignals.review(message)
@@ -170,6 +283,11 @@ struct RuleBook: View {
   @ObservedObject var center: ControlRoom
   @ObservedObject var model: Dashboard
   @State private var purge = false
+  @State private var filter = ""
+  @State private var target = ""
+  private var filtered: [AccessNote] {
+    center.state.receipts.filter { $0.matches(filter, destination: target) }
+  }
   var body: some View {
     Panel("Standing permissions  /  Local enforcement") {
       Text(
@@ -199,10 +317,14 @@ struct RuleBook: View {
           center.state.previous.isEmpty || center.busy || !center.allowed(.workspace))
         Button("Clear records…") { purge = true }.disabled(center.moving || center.busy)
       }.confirmationDialog(
-        "Clear local activity, performance samples, network and permission baselines and Trash recovery records? Files in Trash stay there. Approved memories and settings stay.",
+        "Clear local activity, performance samples, network and permission baselines, layout undo and Trash recovery records? Files in Trash stay there. Approved memories and settings stay.",
         isPresented: $purge
       ) {
         Button("Clear local records", role: .destructive) {
+          center.clearPreviews()
+          center.state.previous = []
+          target = ""
+          filter = ""
           center.state.receipts = []
           center.state.samples = []
           center.state.network = []
@@ -216,8 +338,24 @@ struct RuleBook: View {
       Text(
         "Undo is limited to recoverable cache moves, window geometry and app rollback. Job execution, messages and external requests cannot be undone."
       ).foregroundStyle(steel)
+      HStack {
+        TextField("Search actions and destinations", text: $filter).textFieldStyle(.roundedBorder)
+        Picker("Destination", selection: $target) {
+          Text("All").tag("")
+          ForEach(Set(center.state.receipts.map(\.destination)).sorted(), id: \.self) {
+            Text($0).tag($0)
+          }
+        }.frame(maxWidth: 310)
+        Button("Reset") {
+          filter = ""
+          target = ""
+        }
+      }
+      let matches = filtered
+      Text("\(matches.count) of \(center.state.receipts.count) recorded actions").foregroundStyle(
+        steel)
       LazyVStack(alignment: .leading, spacing: 10) {
-        ForEach(center.state.receipts) { item in
+        ForEach(matches) { item in
           VStack(alignment: .leading) {
             Text(item.action)
             Text(item.date.formatted() + " · " + item.destination).font(.caption).foregroundStyle(

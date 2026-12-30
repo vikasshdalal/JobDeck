@@ -300,7 +300,7 @@ extension Communications {
     default: return []
     }
   }
-  func pause(_ command: PhoneCommand) async -> String {
+  func pause(_ command: PhoneCommand, refreshAfter: Bool = true) async -> String {
     guard !pausing else { return "Pause already in progress" }
     pausing = true
     defer { pausing = false }
@@ -323,11 +323,13 @@ extension Communications {
       }
       for await result in group { results.append(result) }
     }
-    Task {
-      while checking {
-        do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+    if refreshAfter {
+      Task {
+        while checking {
+          do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+        }
+        await check()
       }
-      await check()
     }
     return results.sorted().joined(separator: " · ") + ". In-flight actions may finish."
   }

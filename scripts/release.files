@@ -2,9 +2,16 @@
 Companion/Assets.xcassets/AppIcon.appiconset/Contents.json
 Companion/Assets.xcassets/AppIcon.appiconset/Icon.png
 Companion/Assets.xcassets/Contents.json
+Companion/Ecosystem.swift
 Companion/Info.plist
 Companion/JobdeckPocket.xcodeproj/project.pbxproj
+Companion/Live.swift
+Companion/LiveInfo.plist
+Companion/Pocket.entitlements
 Companion/Pocket.swift
+Companion/Snapshot.swift
+Companion/Watch.swift
+Companion/WatchInfo.plist
 Integrations/WhatsAppConversationAssistant/conversation_assistant/__init__.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/account_profile.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/accounts.py
@@ -70,6 +77,7 @@ developer_mirror.py
 docs/Development.md
 docs/Guide.md
 docs/Operations.md
+docs/Pocket.md
 docs/Setup.md
 docs/WhatsApp.md
 docs/images/briefing.png
@@ -77,6 +85,7 @@ docs/images/intelligence.png
 docs/images/operations.png
 docs/images/orbit.png
 docs/images/overview.png
+docs/images/pocket.png
 docs/images/sentinel.png
 docs/images/shield.png
 docs/images/studio.png
@@ -116,6 +125,7 @@ macOS/App/PermissionPanel.swift
 macOS/App/PersonalCenter.swift
 macOS/App/PersonalSources.swift
 macOS/App/PhoneHost.swift
+macOS/App/PocketSession.swift
 macOS/App/Providers.swift
 macOS/App/Pulse.swift
 macOS/App/Questions.swift

@@ -43,6 +43,7 @@ enum PhoneCommand: UInt8 {
   case schedules = 4
   case both = 5
   case health = 6
+  case pocket = 7
 }
 struct PhoneSummary: Codable {
   var date = Date()
@@ -52,6 +53,7 @@ struct PhoneSummary: Codable {
   var queue: String
   var result: String?
   var routineDate: Date? = nil
+  var access: PocketAccess? = nil
 }
 
 enum PairStore {
@@ -103,5 +105,79 @@ struct PocketHealth {
     return "iOS \(major).\(minor) · " + charge + "\nDevice authentication "
       + available[Int(ownerAuth)] + " · biometrics " + available[Int(biometrics)] + "\nReported "
       + date.formatted() + " · " + (fresh ? "current" : "stale")
+  }
+}
+
+struct PocketRequest: Codable {
+  enum Kind: String, Codable { case enroll, approve, decline, ask, clear, wellness }
+  var kind: Kind
+  var id: UUID?
+  var bytes: Data?
+  var text: String?
+  var wellness: Wellness?
+  func packet() throws -> Data {
+    let body = try JSONEncoder().encode(self)
+    guard body.count <= 2048 else { throw CocoaError(.fileWriteOutOfSpace) }
+    return Data([PhoneCommand.pocket.rawValue, UInt8(body.count >> 8), UInt8(body.count & 255)])
+      + body
+  }
+}
+struct Wellness: Codable {
+  let date: Date
+  let steps, minutes: Int?
+  var valid: Bool {
+    abs(date.timeIntervalSinceNow) < 3600 && Calendar.current.isDateInToday(date)
+      && (steps != nil || minutes != nil) && (0...250000).contains(steps ?? 0)
+      && (0...1440).contains(minutes ?? 0)
+  }
+  var briefing: String {
+    let stats = [steps.map { "\($0.formatted()) steps" }, minutes.map { "\($0) exercise minutes" }]
+      .compactMap { $0 }.joined(separator: " · ")
+    return stats + " today · "
+      + ((minutes ?? 0) > 0
+        ? "Your exercise is included in today’s briefing."
+        : "Choose a break in your next open calendar window.")
+  }
+}
+struct PocketTicket: Identifiable, Codable, Equatable {
+  var id = UUID()
+  let title: String
+  let pending: Bool
+  var expires = Date().addingTimeInterval(120)
+  func proof(_ accept: Bool) -> Data {
+    Data("Jobdeck.Pocket.1|\(id.uuidString)|\(accept ? "approve":"decline")|\(title)".utf8)
+  }
+  func verifies(_ bytes: Data, key: Data, accept: Bool, now: Date = Date()) -> Bool {
+    guard expires > now, let verifier = try? P256.Signing.PublicKey(x963Representation: key),
+      let signature = try? P256.Signing.ECDSASignature(derRepresentation: bytes)
+    else { return false }
+    return verifier.isValidSignature(signature, for: proof(accept))
+  }
+}
+struct PocketAccess: Codable {
+  var tickets = [PocketTicket]()
+  var enrolled: String?
+  var handoff = false
+  var acceptHealth = false
+  var turns = [String]()
+  var expiry: Date?
+  static func fingerprint(_ key: Data) -> String {
+    SHA256.hash(data: key).prefix(8).map { String(format: "%02X", $0) }.joined()
+  }
+}
+enum PrivateRoute {
+  static func valid(_ host: String) -> Bool {
+    guard let ip = IPv4Address(host), ip.debugDescription == host else { return false }
+    let octets = Array(ip.rawValue)
+    guard octets.count == 4 else { return false }
+    switch (octets[0], octets[1]) {
+    case (10, _), (172, 16...31), (192, 168), (100, 64...127): return true
+    default: return false
+    }
+  }
+  static func endpoint(_ host: String, _ port: String) -> NWEndpoint? {
+    guard valid(host), let n = UInt16(port), n >= 1024, let port = NWEndpoint.Port(rawValue: n)
+    else { return nil }
+    return .hostPort(host: NWEndpoint.Host(host), port: port)
   }
 }

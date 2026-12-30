@@ -3,6 +3,10 @@ import Network
 import SwiftUI
 
 @MainActor final class PhoneHost: ObservableObject {
+  let session = PocketSession()
+  @Published var routeAddress = ""
+  @Published var routePort = "49764"
+  @Published var direct = false
   weak var model: Dashboard?
   private var listener: NWListener?
   private var connections = [ObjectIdentifier: NWConnection]()
@@ -14,6 +18,7 @@ import SwiftUI
   @Published var health: PocketHealth?
   @Published var status = "Sharing off"
   func stop(_ message: String = "Sharing off") {
+    session.reset()
     listener?.cancel()
     listener = nil
     for conn in connections.values { conn.cancel() }
@@ -41,14 +46,27 @@ import SwiftUI
     stop()
     do {
       let parameters = key.parameters()
-      parameters.prohibitedInterfaceTypes = [.cellular, .other]
+      let routed = direct && !pair
+      if routed {
+        guard let endpoint = PrivateRoute.endpoint(routeAddress, routePort) else {
+          status = "Use a private IPv4 address and a port from 1024 to 65535."
+          return
+        }
+        parameters.requiredLocalEndpoint = endpoint
+        parameters.allowLocalEndpointReuse = true
+      } else {
+        parameters.prohibitedInterfaceTypes = [.cellular, .other]
+        parameters.acceptLocalOnly = true
+      }
       let server = try NWListener(using: parameters)
       listener = server
-      server.service = .init(name: key.name, type: LinkKey.service)
+      if !routed { server.service = .init(name: key.name, type: LinkKey.service) }
       enabled = true
       status =
         pair ? "Scan within two minutes · keep this code private" : "Listening for paired iPhone"
+      if routed { status = "Private connection · " + routeAddress + " · " + routePort }
       if pair {
+        direct = false
         code = key.code
         expires = Date().addingTimeInterval(120)
         Task { [weak server] in
@@ -68,10 +86,24 @@ import SwiftUI
             conn.cancel()
             return
           }
+          if routed {
+            guard case .hostPort(.ipv4(let address), _) = conn.endpoint,
+              PrivateRoute.valid(address.debugDescription)
+            else {
+              conn.cancel()
+              return
+            }
+          }
           self.accept(conn, pair: pair, server: server)
         }
       }
       server.start(queue: .main)
+      Task { [weak server] in
+        while let server, self.listener === server {
+          self.session.update()
+          try? await Task.sleep(for: .seconds(2))
+        }
+      }
     } catch { stop("Unable to start local sharing") }
   }
   private func accept(_ conn: NWConnection, pair: Bool, server: NWListener) {
@@ -107,6 +139,10 @@ import SwiftUI
             if self.listener === server { self.start(key, pair: false) }
           }
         } else if request != .pair, let model = self.model {
+          if request == .pocket {
+            self.readPocket(conn, server: server, model: model)
+            return
+          }
           if request == .health {
             conn.receive(minimumIncompleteLength: 7, maximumLength: 7) { data, _, _, error in
               MainActor.assumeIsolated {
@@ -144,6 +180,34 @@ import SwiftUI
       }
     }
   }
+  private func readPocket(_ conn: NWConnection, server: NWListener, model: Dashboard) {
+    conn.receive(minimumIncompleteLength: 2, maximumLength: 2) { header, _, _, error in
+      guard error == nil, let header, header.count == 2 else {
+        conn.cancel()
+        return
+      }
+      let count = Int(header.first!) * 256 + Int(header.last!)
+      guard (1...2048).contains(count) else {
+        conn.cancel()
+        return
+      }
+      conn.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, error in
+        Task { @MainActor in
+          guard self.listener === server, self.connections[ObjectIdentifier(conn)] === conn,
+            error == nil, let data, data.count == count,
+            let req = try? JSONDecoder().decode(PocketRequest.self, from: data)
+          else {
+            conn.cancel()
+            return
+          }
+          self.last = Date()
+          let result = await self.session.handle(req, model: model)
+          guard self.listener === server else { return }
+          self.respond(conn, (try? JSONEncoder().encode(model.snapshot(result))) ?? Data()) {}
+        }
+      }
+    }
+  }
   private func respond(_ conn: NWConnection, _ data: Data, done: @escaping () -> Void) {
     conn.send(
       content: data, contentContext: .finalMessage, isComplete: true,
@@ -176,7 +240,12 @@ extension Dashboard {
       issues: current ? active.filter(\.issue).count : nil,
       priority: sentinel.stale || sentinel.state.paused ? nil : sentinel.priorities,
       cpu: m.cpu, ram: m.memory, free: m.free, accounts: values,
-      queue: recent ? queue : "Waiting for fresh data", result: result ?? (care.journal.pocket.map{Date().timeIntervalSince($0)<86400} == true ? "Maintenance report ready on Mac":nil),routineDate:care.journal.pocket)
+      queue: recent ? queue : "Waiting for fresh data",
+      result: result
+        ?? (care.journal.pocket.map { Date().timeIntervalSince($0) < 86400 } == true
+          ? "Maintenance report ready on Mac" : nil),
+      routineDate: care.journal.pocket,
+      access: pulse.phone.enabled ? pulse.phone.session.access() : nil)
   }
 }
 struct PairPanel: View {
@@ -205,11 +274,26 @@ struct PairPanel: View {
       } else if host.enabled {
         if let health = host.health { Text(health.detail).foregroundStyle(ice) }
         if let date = host.last { Text("Last request · " + date.formatted()) }
+        if let model = host.model {
+          PocketControls(session: host.session, model: model, care: model.care)
+        }
         Toggle("Allow this phone to pause replies or schedules", isOn: $host.allowPause)
           .toggleStyle(.switch)
         Text(
           "Pause permission resets when sharing stops. The phone cannot send messages or resume automation."
         ).foregroundStyle(steel)
+      }
+      if !host.enabled {
+        Toggle("Reconnect through an existing private network", isOn: $host.direct)
+        if host.direct {
+          Text(
+            "Enter this Mac’s private IPv4 address on your trusted VPN. Pair on Wi-Fi first. Never forward the port to the internet."
+          ).foregroundStyle(gold)
+          HStack {
+            TextField("Mac private IPv4", text: $host.routeAddress)
+            TextField("Port", text: $host.routePort).frame(width: 95)
+          }
+        }
       }
       HStack {
         if host.enabled {

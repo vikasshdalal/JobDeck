@@ -1,5 +1,6 @@
 // Run against the same state transitions used by the production monitor.
 import Foundation
+import CryptoKit
 
 @main
 struct CheckHistory {
@@ -20,6 +21,40 @@ struct CheckHistory {
     return SentinelScan(findings: rows, marks: marks, full: full)
   }
   @MainActor static func main() async throws {
+    do {
+      let key=P256.Signing.PrivateKey()
+      let ticket=PocketTicket(title:"Run local report",pending:true)
+      let sig=try key.signature(for:ticket.proof(true)).derRepresentation
+      let pub=key.publicKey.x963Representation
+      precondition(ticket.verifies(sig,key:pub,accept:true))
+      precondition(!ticket.verifies(sig,key:pub,accept:false))
+      precondition(!ticket.verifies(sig,key:pub,accept:true,now:ticket.expires))
+      precondition(!PocketTicket(title:ticket.title,pending:true).verifies(sig,key:pub,accept:true))
+      precondition(!ticket.verifies(sig,key:P256.Signing.PrivateKey().publicKey.x963Representation,accept:true))
+      for ip in ["10.1.2.3","100.64.0.42","172.31.5.3","192.168.1.5"] {
+        precondition(PrivateRoute.endpoint(ip,"49764") != nil)
+      }
+      for ip in ["","8.8.8.8","127.0.0.1","172.32.0.1","100.128.0.1","example.org","0.0.0.0"] {
+        precondition(PrivateRoute.endpoint(ip,"49764")==nil)
+      }
+      let body=try PocketRequest(kind:.approve,id:ticket.id,bytes:sig).packet()
+      precondition(body.count==Int(body[1])*256+Int(body[2])+3)
+      precondition((try? PocketRequest(kind:.ask,text:String(repeating:"x",count:2050)).packet())==nil)
+      let session=PocketSession()
+      session.pinned=pub;session.handoff=true;session.acceptHealth=true
+      session.wellness=Wellness(date:Date(),steps:2000,minutes:12)
+      precondition(session.wellness?.valid==true && !Wellness(date:.distantPast,steps:12,minutes:nil).valid)
+      var rule=RoutineRule.parse("Daily at 10 am check backups")!
+      session.offer(rule,pending:true)
+      rule.hour=12
+      session.offer(rule,pending:false)
+      let original=session.grants.map(\.ticket.id)
+      session.update(now:Date().addingTimeInterval(130))
+      precondition(session.grants.count==1 && !original.contains(session.grants[0].ticket.id))
+      session.reset()
+      precondition(session.grants.isEmpty && session.pinned==nil && !session.handoff && session.wellness==nil)
+      print("Pocket grants, expiry, private routes, signature binding and session reset passed.")
+    }
     do {
       let rule = RoutineRule.parse("Every Friday evening, check my backups, identify unnecessary files, prepare a weekly system health report and notify me on my iPhone.")!
       precondition(rule.weekday == 6 && rule.hour == 18 && rule.steps.count == 5)

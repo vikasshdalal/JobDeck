@@ -36,7 +36,7 @@ def dispatch(manager, request):
         return manager.create_job(request["job"])
     if operation == "update":
         return {"message": manager.update_job(key, request["job"])}
-    if operation == "recover":
+    if operation in ("recover", "pocket_run"):
         import hashlib
         from pathlib import Path
         job = manager.get_job(key)
@@ -44,15 +44,15 @@ def dispatch(manager, request):
                 and job.get("kind") == "launchd" and job.get("scope") == "user"
                 and job.get("status") == "loaded" and not job.get("running")
                 and not job.get("archived") and not job.get("manualRun")
-                and re.fullmatch(r"-?[0-9]+", str(job.get("lastExit")))
-                and int(job["lastExit"]) != 0):
-            raise JobError("Recovery requires a failed, enabled managed user agent.")
+                and (operation == "pocket_run" or (re.fullmatch(r"-?[0-9]+", str(job.get("lastExit")))
+                     and int(job["lastExit"]) != 0))):
+            raise JobError("Agent is no longer eligible for this request.")
         path = Path(job["path"])
         if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != request.get("digest"):
             raise JobError("Agent definition changed. Review before retrying.")
         # Do not bootstrap, enable, force restart or change a schedule.
         manager._launchctl("kickstart", manager._service(job["label"]), timeout=45)
-        return {"message": "Requested one retry of the approved agent."}
+        return {"message": "Requested one start of the approved agent."}
     if operation == "action":
         return {
             "message": manager.action(key, request["action"], request.get("runOptions"))

@@ -43,7 +43,7 @@ enum Personality: String, CaseIterable {
 }
 
 struct Conversation {
-  private var topic = ""
+  private(set) var topic = ""
   private var expires = Date.distantPast
   static func words(_ s: String) -> [String] {
     s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)

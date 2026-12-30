@@ -204,6 +204,7 @@ struct Nexus: View {
     return Group {
       CommandStrip(model: model, day: model.day, pulse: pulse, monitor: monitor)
       Ask(model: model, voice: pulse.voice, agent: model.learner, reply: model.reply)
+      HandoffStrip(session:pulse.phone.session)
       DailyStrip(model:model,center:model.personal)
       DayPanel(day: model.day)
       Panel("Daily briefing  /  " + Date().formatted(date: .long, time: .omitted)) {

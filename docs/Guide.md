@@ -450,7 +450,7 @@ connections, malware and undisclosed leaks can remain undetected.
 
 ## Jobdeck Pocket for iPhone
 
-Build and sign the iPhone app first using the [setup guide](Setup.md#iphone).
+Build and sign the iPhone app first using the [setup guide](Setup.md#iphone). See the [Pocket feature guide](Pocket.md) for P1–P8 and the per-session grants.
 
 1. On the Mac open **Nexus → iPhone → Pair iPhone** on a trusted local
    network. Keep the code private. The first successful scan can pair.
@@ -463,7 +463,7 @@ Build and sign the iPhone app first using the [setup guide](Setup.md#iphone).
 4. Pocket polls for aggregate status while open. Optional session alerts
    require notification permission. There is no cloud push or internet
    relay. Remote pause also requires enabling it on the Mac for the session
-   and approving with biometrics in Pocket. No phone command sends or resumes.
+   and approving with biometrics in Pocket. The pause control has no resume or send option. Remote job permissions are separate and can have all the effects of the script you offer.
 
 5. **Share device health for this session** optionally reports iOS version,
    battery, charging status, availability of device authentication and

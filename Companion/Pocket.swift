@@ -1,4 +1,6 @@
 import AVFoundation
+import ActivityKit
+import CryptoKit
 import LocalAuthentication
 import Network
 import SwiftUI
@@ -42,9 +44,37 @@ final class WatchStatus: NSObject, WCSessionDelegate {
   func session(
     _ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
     error: Error?
-  ) {}
+  ) { DispatchQueue.main.async { self.flush() } }
   func sessionDidBecomeInactive(_ session: WCSession) {}
   func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+  func session(
+    _ session: WCSession, didReceiveMessage message: [String: Any],
+    replyHandler: @escaping ([String: Any]) -> Void
+  ) {
+    replyHandler(session.applicationContext)
+  }
+  private var next: [String: Any]?
+  func update(_ row: Glance?) {
+    guard WCSession.isSupported() else { return }
+    let value: [String: Any]
+    if let row, let data = try? JSONEncoder().encode(row) {
+      value = ["sample": data]
+    } else {
+      value = ["clear": true]
+    }
+    next = value
+    _ = paired()
+    flush()
+  }
+  func flush() {
+    let session = WCSession.default
+    if let next, session.activationState == .activated, session.isWatchAppInstalled {
+      do {
+        try session.updateApplicationContext(next)
+        self.next = nil
+      } catch {}
+    }
+  }
   func paired() -> UInt8 {
     guard WCSession.isSupported() else { return 2 }
     let session = WCSession.default
@@ -58,6 +88,18 @@ final class WatchStatus: NSObject, WCSessionDelegate {
 }
 @MainActor final class Pocket: ObservableObject {
   let watch = WatchStatus()
+  @Published var watchEnabled = false
+  @Published var live = false
+  @Published var metrics: Set<String> = ["CPU", "RAM", "Jobs"]
+  @Published var direct = false
+  @Published var address = ""
+  @Published var port = "49764"
+  @Published var fingerprint = ""
+  var signingKey: Data?
+  @Published var question = ""
+  @Published var ticket: PocketTicket?
+  @Published var healthTotals: Wellness?
+  @Published var lastNotice: UUID?
   @Published var shareHealth = false
   func report() -> Data {
     let os = ProcessInfo.processInfo.operatingSystemVersion
@@ -90,17 +132,27 @@ final class WatchStatus: NSObject, WCSessionDelegate {
     connection = nil
     busy = false
   }
-  func ask(_ action: PhoneCommand, bootstrap: LinkKey? = nil) {
+  func ask(_ action: PhoneCommand, bootstrap: LinkKey? = nil, packet: Data? = nil) {
     guard !busy, let key = bootstrap ?? PairStore.read() else { return }
     busy = true
     buffer.removeAll()
-    let target = NWEndpoint.service(
-      name: key.name, type: LinkKey.service, domain: "local.", interface: nil)
+    let target: NWEndpoint
+    if direct && bootstrap == nil {
+      guard let route = PrivateRoute.endpoint(address, port) else {
+        busy = false
+        status = "Enter a private IPv4 address and valid port."
+        return
+      }
+      target = route
+    } else {
+      target = NWEndpoint.service(
+        name: key.name, type: LinkKey.service, domain: "local.", interface: nil)
+    }
     let c = NWConnection(to: target, using: key.parameters())
     connection = c
     c.start(queue: .main)
     c.send(
-      content: (action == .summary && shareHealth) ? report() : Data([action.rawValue]),
+      content: packet ?? ((action == .summary && shareHealth) ? report() : Data([action.rawValue])),
       completion: .contentProcessed { _ in })
     receive(c, action)
     Task {
@@ -112,14 +164,18 @@ final class WatchStatus: NSObject, WCSessionDelegate {
     cancel()
     status = "Offline · check Wi-Fi and Mac sharing"
     if action == .pair { status = "Pairing failed · request a fresh code" }
-    if action.rawValue >= 3 { result = "Pause unconfirmed · verify on Mac" }
+    if action == .pocket {
+      result = "Unconfirmed · check the Mac before retrying."
+    } else if action.rawValue >= 3 {
+      result = "Pause unconfirmed · verify on Mac"
+    }
   }
   private func receive(_ c: NWConnection, _ action: PhoneCommand) {
     c.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, done, error in
       Task { @MainActor in
         guard let self, self.connection === c else { return }
         if let data { self.buffer.append(data) }
-        guard error == nil, self.buffer.count <= 8192 else {
+        guard error == nil, self.buffer.count <= 32768 else {
           self.failed(action)
           return
         }
@@ -149,6 +205,7 @@ final class WatchStatus: NSObject, WCSessionDelegate {
           return
         }
         self.summary = row
+        self.publish(row)
         self.status = "Connected"
         if let message = row.result { self.result = message }
         self.cancel()
@@ -167,13 +224,16 @@ final class WatchStatus: NSObject, WCSessionDelegate {
           try? await UNUserNotificationCenter.current().add(
             .init(identifier: "jobdeck.alert", content: message, trigger: nil))
         }
-        if self.alerts, let date = row.routineDate, (0..<86400).contains(Date().timeIntervalSince(date)),
-          UserDefaults.standard.object(forKey:"lastRoutine") as? Date != date {
+        if self.alerts, let date = row.routineDate,
+          (0..<86400).contains(Date().timeIntervalSince(date)),
+          UserDefaults.standard.object(forKey: "lastRoutine") as? Date != date
+        {
           let note = UNMutableNotificationContent()
           note.title = "Jobdeck"
           note.body = "Your maintenance report is ready on the Mac."
-          try? await UNUserNotificationCenter.current().add(.init(identifier:"jobdeck.report",content:note,trigger:nil))
-          UserDefaults.standard.set(date,forKey:"lastRoutine")
+          try? await UNUserNotificationCenter.current().add(
+            .init(identifier: "jobdeck.report", content: note, trigger: nil))
+          UserDefaults.standard.set(date, forKey: "lastRoutine")
         }
         self.lastAlert = alert
       }
@@ -241,6 +301,7 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
             Text("Mac telemetry")
           }
           if pocket.paired {
+            EcosystemView(pocket: pocket)
             Section("WhatsApp") {
               if let row = pocket.summary {
                 ForEach(row.accounts.indices, id: \.self) { i in
@@ -302,6 +363,12 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
               }
             }
           }
+          #if !POCKET_BASIC
+            Section("On this iPhone") {
+              NavigationLink("Apple Health") { HealthBrief(pocket: pocket) }
+              NavigationLink("Home controls") { HomePanel() }
+            }
+          #endif
         }.navigationTitle("Jobdeck Pocket")
           .scrollContentBackground(.hidden).background(
             LinearGradient(
@@ -327,6 +394,7 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
             Button("Forget", role: .destructive) {
               pocket.cancel()
               if PairStore.remove() {
+                pocket.resetSession()
                 pocket.paired = false
                 pocket.shareHealth = false
                 pocket.summary = nil
@@ -339,11 +407,19 @@ class Alerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate 
       }.tint(.cyan).preferredColorScheme(.dark)
         .task(id: phase) {
           guard phase == .active else {
-            if phase == .background { pocket.cancel() }
+            if phase == .background {
+              pocket.cancel()
+              pocket.ticket = nil
+              pocket.question = ""
+              pocket.healthTotals = nil
+              pocket.summary?.access = nil
+            }
             return
           }
           while !Task.isCancelled {
-            if pocket.paired && pause == nil && !pocket.authenticating { pocket.ask(.summary) }
+            if pocket.paired && pause == nil && pocket.ticket == nil && !pocket.authenticating {
+              pocket.ask(.summary)
+            }
             try? await Task.sleep(for: .seconds(20))
           }
         }

@@ -330,11 +330,12 @@ struct Ask: View {
     let raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
     if ["forget that", "forget context", "clear context"].contains(raw.lowercased()) && !preview {
       conversation = Conversation()
+      model.pulse.phone.session.clear()
       message = "Conversation context cleared."
       if spoken && speak { reply.say(message) }
       return
     }
-    let question = preview ? raw : conversation.resolve(raw)
+    let question = preview ? raw : (model.pulse.phone.session.question(raw,model:model,fromPhone:false) ?? conversation.resolve(raw))
     guard !question.isEmpty else { return }
     if !preview
       && ["hands free off", "stop listening", "disarm"].contains(

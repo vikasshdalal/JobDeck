@@ -94,6 +94,29 @@ class Operations(unittest.TestCase):
         desktop.dispatch(manager,request)
         manager._launchctl.assert_called_once_with("kickstart","test",timeout=45)
 
+    def test_pocket_rechecks_the_approved_agent(self):
+        manager = Mock()
+        agent = self.root / "demo.plist"
+        agent.write_bytes(b"demo")
+        request = dict(operation="pocket_run", id="sample",
+                       digest=hashlib.sha256(agent.read_bytes()).hexdigest())
+        job = dict(managed=True, controllable=True, kind="launchd", scope="user",
+                   status="loaded", path=str(agent), label="example", lastExit="0")
+        manager._service.return_value = "example"
+        for change in [dict(running=True), dict(manualRun=True), dict(managed=False),
+                       dict(scope="system"), dict(status="disabled"), dict(kind="cron")]:
+            manager.get_job.return_value = {**job, **change}
+            with self.assertRaises(JobError):
+                desktop.dispatch(manager,request)
+        manager.get_job.return_value = job
+        manager._launchctl.assert_not_called()
+        desktop.dispatch(manager,request)
+        manager._launchctl.assert_called_once_with("kickstart","example",timeout=45)
+        agent.write_bytes(b"changed")
+        with self.assertRaises(JobError):
+            desktop.dispatch(manager,request)
+        self.assertEqual(manager._launchctl.call_count,1)
+
     def test_priority_turns_without_content(self):
         now = datetime.now(timezone.utc)
         turns = {}

@@ -75,7 +75,7 @@ Relaunch Jobdeck, open **⌘K → Local AI** and run **Test routing locally**. U
 ## iPhone
 
 1. Open `Companion/JobdeckPocket.xcodeproj` in Xcode. Keep the project next to `macOS/` because it shares `Link.swift`.
-2. Select **JobdeckPocket → Signing & Capabilities**, select your own team, set a unique bundle identifier in place of the example and use an appropriate signing profile. No signing team or certificate is bundled.
+2. Set **POCKET_ID** at project level and use the same development team for all three targets. See [Pocket setup and controls](Pocket.md) for the watchOS SDK, signing, HomeKit and HealthKit requirements. No signing team or certificate is bundled.
 3. Select your iPhone running iOS 17 or later, enable development access if requested and run the scheme. Provisioning must stay valid.
 4. With Jobdeck running on your Mac, follow the [two-minute pairing procedure](Guide.md#jobdeck-pocket-for-iphone). Test aggregate counts before enabling remote pause. Keep the QR private.
 

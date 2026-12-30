@@ -2,6 +2,7 @@ import Charts
 import SwiftUI
 
 enum NexusPage: String, CaseIterable {
+  case chief = "Chief of Staff"
   case smartHome = "Smart Home"
   case planner = "Task planner"
   case trends = "Mac history"
@@ -32,6 +33,7 @@ enum NexusPage: String, CaseIterable {
   case phone = "iPhone"
   var symbol: String {
     switch self {
+    case .chief: return "circle.hexagongrid.fill"
     case .smartHome: return "house.lodge.fill"
     case .planner: return "calendar.badge.clock"
     case .trends: return "chart.xyaxis.line"
@@ -168,6 +170,7 @@ struct Nexus: View {
   }
   @ViewBuilder var page: some View {
     switch model.panel {
+    case .chief: ChiefDesk(model:model, center:model.controls, day:model.day, agent:model.learner)
     case .smartHome: HomeConsole(model:model,station:model.dwelling,controls:model.controls,day:model.day)
     case .planner: PlannerView(model:model,controls:model.controls,day:model.day)
     case .trends: MacHistoryView(pulse:pulse,day:model.day)
@@ -219,6 +222,7 @@ struct Nexus: View {
         }
       }
       HandoffStrip(model:model,hub:hub,session:pulse.phone.session)
+      Button("Chief of Staff  /  Plan, goals and advisors"){model.open(.chief)}
       DailyStrip(model:model,center:model.personal)
       DayPanel(day: model.day)
       Panel("Daily briefing  /  " + Date().formatted(date: .long, time: .omitted)) {

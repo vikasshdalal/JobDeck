@@ -9,7 +9,7 @@ enum Destination: String, CaseIterable {
     case .jobs: return [.operations,.timeline]
     case .mac: return [.health,.trends,.analysis,.network,.storage,.clean]
     case .safety: return [.privacy,.shield,.identity,.trust,.security,.remedy,.redact,.rules]
-    case .assistant: return [.brief,.learning,.lab]
+    case .assistant: return [.brief,.chief,.learning,.lab]
     case .studio: return [.studio,.smartHome,.devices,.phone]
     }
   }
@@ -57,6 +57,8 @@ struct SpaceReading: Codable {
     save()
   }
   func observe(_ page:NexusPage, _ event:UseTrial.Event, value:Int = 1) {
+    if event == .completed && page == .personal { learnRoutine("done") }
+    if event == .opened { learnRoutine(page.rawValue) }
     guard state.useTrial != nil, !CareMonitor.isHidden else { return }
     guard state.useTrial?.active(Date()) == true else { state.useTrial = nil; save(); return }
     state.useTrial?.log(page,event,at:Date(),value:value)
@@ -200,6 +202,7 @@ struct ReviewHeader: View {
       Button("WhatsApp"){ hub.open(.overview);model.area = .whatsapp }
       Button(host.enabled ? "Pocket · on" : "Pocket"){ model.open(.phone) }
     }.buttonStyle(ControlStyle(tint:ice))
+    StaffRibbon(model:model, center:controls)
   }
 }
 
@@ -236,7 +239,7 @@ struct ComponentReview: View {
   @ObservedObject var session: PocketSession
   var body: some View {
     let fresh = (0..<120).contains(Date().timeIntervalSince(hub.lastCheck))
-    Panel("Compatibility  /  Jobdeck 8.1 · build 30") {
+    Panel("Compatibility  /  Jobdeck 8.2 · build 31") {
       ForEach(1...2,id:\.self){ i in
         if let row = hub.account[i],fresh {
           HStack {

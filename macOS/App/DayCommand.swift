@@ -22,6 +22,7 @@ enum FocusChange {
       }
       m.reply.stop()
       m.personal.focusUntil = now.addingTimeInterval(Double(n) * 60)
+      m.controls.learnRoutine("focus", now: now)
       return "Focus started for \(n) minutes."
     case .pause(let end):
       guard m.personal.focusUntil == end, end > now, m.bookmark == nil else {
@@ -29,6 +30,7 @@ enum FocusChange {
       }
       m.bookmark = HorizonBookmark(now: now, until: end, note: "", counts: h.counts)
       m.personal.focusUntil = nil
+      m.controls.learnRoutine("pause", now: now)
       return "Focus paused. Say “return briefing” when ready."
     case .resume(let date):
       guard let mark = m.bookmark, mark.date == date, !m.personal.focusing,

@@ -174,6 +174,7 @@ struct HorizonView: View {
       } else {
         Button(today.fitsNow(Double(minutes) * 60) ? "Start focus" : "Start anyway") {
           reply.stop()
+          model.controls.learnRoutine("focus")
           center.focusUntil = now.addingTimeInterval(Double(minutes) * 60)
         }
         if !today.fitsNow(Double(minutes) * 60) {
@@ -259,6 +260,7 @@ struct HorizonView: View {
             let stamp = now
             model.bookmark = HorizonBookmark(
               now: stamp, until: center.focusUntil, note: note, counts: model.horizon(at: stamp).counts)
+            model.controls.learnRoutine("pause")
             center.focusUntil = nil
             note = ""
           }

@@ -47,7 +47,7 @@ struct Constellation: View {
       }
       return list
     case .links:
-      list += Thought.unique(model.controls.state.memories).map {
+      list += Thought.unique(model.controls.state.memories).filter { $0.visible(.now, recall:true) }.map {
         Node(
           name: $0.subject, icon: "link", status: $0.relation, color: ice,
           detail: $0.subject + " → " + $0.relation + " → " + $0.object)

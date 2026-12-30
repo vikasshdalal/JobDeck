@@ -1,5 +1,7 @@
 # Jobdeck 6.6.1 for Mac
 
+For memory scopes, expiry, learned prompts and optional second opinions in 8.2, see [Chief of Staff](Chief.md).
+
 Open **⌘K** and choose a page in the Nexus sidebar. You can also type “open Deep Clean” or “open Foresight” in Briefing. Start with **Policies** to check access. No cleaner runs at login.
 
 ## Deep Clean

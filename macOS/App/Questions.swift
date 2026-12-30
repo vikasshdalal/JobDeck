@@ -376,6 +376,24 @@ struct Ask: View {
       if spoken && speak { reply.say(message) }
       return
     }
+    // Private memory lookups must bypass conversation handoff and action parsing.
+    if Thought.lookup(raw) != nil {
+      guard !preview else { return }
+      task = Task { @MainActor in
+        guard !Task.isCancelled else { return }
+        await agent.classify(raw, model: model)
+        aloud = agent.spokenResult
+        if spoken && speak && NSApp.isActive { reply.say(aloud) }
+      }
+      return
+    }
+    if let answer = model.staffAnswer(raw) {
+      guard !preview else { return }
+      agent.preview(answer)
+      aloud = answer.speech
+      if spoken && speak && NSApp.isActive { reply.say(aloud) }
+      return
+    }
     if let command=DayCommand.parse(raw) {
       guard !preview else {return}
       if let change=command.action(model) {
@@ -387,17 +405,6 @@ struct Ask: View {
         agent.preview(answer)
         aloud=answer.speech
         if spoken && speak && NSApp.isActive {reply.say(aloud)}
-      }
-      return
-    }
-    // Private memory lookups must bypass conversation handoff and action parsing.
-    if Thought.lookup(raw) != nil {
-      guard !preview else { return }
-      task = Task { @MainActor in
-        guard !Task.isCancelled else { return }
-        await agent.classify(raw, model: model)
-        aloud = agent.spokenResult
-        if spoken && speak && NSApp.isActive { reply.say(aloud) }
       }
       return
     }
@@ -647,7 +654,7 @@ struct Ask: View {
             Spacer()
             if agent.canRate && agent.learning {
               Button("Helpful") { agent.rate(true) }
-              Button("Missed it") { agent.rate(false) }
+              Button("Missed it") { agent.rate(false, center:model.controls) }
             }
             Button(reply.talking ? "Stop audio" : "Read aloud") {
               if reply.talking { reply.stop() } else { reply.say(aloud) }

@@ -100,6 +100,12 @@ struct LearningReport: Decodable {
     let answers:[String]
     let ms,memory:Int
   }
+  func staffChoice(_ poll:StaffPoll) async throws -> String {
+    let data=try await call("/challenges",["instruction":StaffPoll.instruction,"examples":[poll.prompt]])
+    let result=try JSONDecoder().decode(Evaluation.self,from:data)
+    guard result.answers.count==1 else{throw URLError(.badServerResponse)}
+    return result.answers[0]
+  }
   func skillAnswers(_ batch:SkillBatch) async throws -> Evaluation {
     let content=try await call("/challenges",["instruction":SkillBatch.instruction,"examples":batch.examples.map(\.question)])
     return try JSONDecoder().decode(Evaluation.self,from:content)
@@ -214,10 +220,14 @@ struct LearningReport: Decodable {
       }
     }
   }
-  func rate(_ helpful: Bool) {
+  func rate(_ helpful: Bool, center:ControlRoom? = nil) {
     guard canRate && learning else { return }
     canRate = false
     let intent = lastIntent
+    if !helpful, let center, center.allowed(.adapt),
+      let skill=["mail":"Mail","whatsapp":"Quota","jobs":"Jobs","travel":"Travel","unsupported":"Silence"][intent] {
+      center.revise{$0.misses.insert(skill)}
+    }
     let key = epoch
     Task { if learning && key == epoch { await update("/rate", ["helpful": helpful, "intent": intent]) } }
   }

@@ -350,7 +350,96 @@ struct CheckHistory {
     print("Smart Home · source filtering, action boundaries, events, meters, maintenance, placement, snapshots and expiry passed")
   }
 
+  @MainActor static func staffChecks() throws {
+    let now=Date(), cal=Calendar.current
+    let m=Dashboard(), center=m.controls
+    let legacy=Thought(subject:"Fiction",relation:"owns",object:"Atlas")
+    let row=try JSONDecoder().decode(Thought.self,from:JSONEncoder().encode(legacy))
+    precondition(row.visible(now,recall:true))
+    precondition(center.remember(row))
+    var item=Thought(subject:"Atlas",relation:"uses",object:"Outline",fromKind:.project,toKind:.document,
+      source:"Owner",expires:now.addingTimeInterval(3600),access:.map)
+    precondition(center.remember(item))
+    precondition(!(center.recall("remembered atlas") ?? "").contains("Outline"))
+    precondition(Thought.trail(center.state.memories,from:"fiction",at:now).count==2)
+    item.access = .suspended
+    precondition(center.remember(item,editing:true))
+    precondition(Thought.trail(center.state.memories,from:"fiction",at:now).count==1)
+    item.access = .local
+    precondition(center.remember(item,editing:true))
+    precondition(center.recall("remembered atlas")?.contains("Outline")==true)
+    center.expireChief(now:now.addingTimeInterval(3601))
+    precondition(center.state.memories.count==1 && !center.remember(item,editing:true))
+    let range=cal.dateInterval(of:.day,for:now)!
+    let start=cal.date(bySettingHour:9,minute:0,second:0,of:now)!
+    let task=LifeTask(title:"Imaginary deadline",kind:.task,due:start.addingTimeInterval(3600),minutes:30)
+    let source=DayPlan(meetings:[],allDay:0,range:range)
+    let h=HorizonDay(now:start,plan:source,start:9,end:17,tasks:[task])
+    let what=StaffScenario(minutes:60,delay:0,storageGB:15,watts:500)
+    let predicted=what.projection(h,tasks:[task],options:PlanSettings(),learn:false)
+    precondition(predicted?.0==60 && h.free==480 && h.plan?.meetings.isEmpty==true)
+    precondition(what.energy==0.5 && what.remaining(12e9) == -3 && what.remaining(nil)==nil)
+    let missing=HorizonDay(now:start,plan:nil,start:9,end:17,tasks:[])
+    precondition(what.projection(missing,tasks:[],options:PlanSettings(),learn:false)==nil)
+    let goal=StaffGoal(title:"Private goal",period:.annual,due:now,tasks:[task.id])
+    precondition(goal.progress([]).missing==1 && !goal.progress([]).complete)
+    precondition(goal.progress([task]).next?.id==task.id)
+    var done=task
+    done.completed=now
+    precondition(goal.progress([done]).complete)
+    let saved=DailyIntent(date:now,planned:[task.id])
+    precondition(saved.review([done],now:now).contains("1 of 1") && saved.review([],now:now).contains("1 unlinked"))
+    center.revise{$0.today=saved;$0.goals=[goal]}
+    center.state.deadlines=[task]
+    let brief=StaffBrief(m,now:now)
+    precondition(brief.signals.count==5 && brief.alerts.contains{$0.role == .planning})
+    precondition(brief.signals.contains{$0.role == .home && !$0.missing.isEmpty})
+    for query in ["morning plan","goal progress","evening review","what needs attention"]+StaffRole.allCases.map({$0.rawValue+" advisor"}) {
+      let speech=m.staffAnswer(query)?.speech ?? ""
+      precondition(!speech.isEmpty && !speech.contains(task.title) && !speech.contains(goal.title))
+    }
+    precondition(m.staffAnswer("start focus")==nil && LocalDestination.resolve("open chief of staff") == .panel(.chief))
+    func signal(_ role:StaffRole,_ level:Int,_ gap:String="")->StaffSignal {
+      StaffSignal(role:role,priority:level,advice:"Private",evidence:"Private",missing:gap)
+    }
+    let active=[signal(.work,81),signal(.planning,75),signal(.communication,80)]
+    precondition(StaffPoll(active,cloud:false).route == .local)
+    precondition(StaffPoll(Array(active.prefix(2)),cloud:true).route == .local)
+    precondition(StaffPoll(active+[signal(.security,100)],cloud:true).route == .rules)
+    precondition(StaffPoll(active+[signal(.home,80,"Missing")],cloud:true).route == .rules)
+    let poll=StaffPoll(active,cloud:true)
+    precondition(poll.route == .cloud && !poll.prompt.contains("Private") && poll.select("WORK") == .work)
+    precondition(poll.select("high")==nil && poll.select("planning")==nil && poll.select("open Mail")==nil && poll.select("security")==nil)
+    center.revise{$0.permitCloud=true}
+    precondition(!center.staffCloud)
+    center.set(.offline,false)
+    precondition(center.staffCloud)
+    center.set(.offline,true)
+    precondition(!center.staffCloud && !center.staff.permitCloud)
+    let sample=SkillBatch()
+    var output=sample.examples.map(\.expected)
+    output[sample.examples.firstIndex{$0.skill=="Mail" && !$0.refusal}!]="wrong"
+    let scores=sample.evaluate(output,comparison:nil,ms:1,memory:1,tokens:nil,now:now)
+    precondition(SkillBatch.retries(scores,at:now)==["Mail"])
+    let batch=SkillBatch(retry:Set(scores.map(\.skill)))
+    precondition(batch.examples.count==16 && batch.examples.allSatisfy{$0.question.count<=220})
+    precondition(SkillBatch.retries(batch.evaluate(batch.examples.map(\.expected),comparison:nil,ms:1,memory:1,tokens:nil,now:now),at:now).isEmpty)
+    let uses=(1...3).map{ Habit(action:NexusPage.planner.rawValue,hour:cal.date(byAdding:.day,value: -$0,to:start)!) }
+    precondition(Habit.patterns(uses).count==1 && Habit.patterns([uses[0],uses[0],uses[0]]).isEmpty)
+    precondition(Habit.recent(uses,now:cal.date(byAdding:.day,value:30,to:start)!).isEmpty)
+    var prefs=ChiefState()
+    prefs.rules=[StaffRule(page:NexusPage.planner.rawValue,hour:9)]
+    prefs.history=uses
+    precondition(prefs.due(start) != nil)
+    prefs.rules[0].handled=start
+    precondition(prefs.due(start)==nil)
+    let state=try JSONDecoder().decode(ControlState.self,from:JSONEncoder().encode(center.state))
+    precondition(state.chief?.goals.first?.id==goal.id && state.chief?.today?.planned==[task.id])
+    print("Chief of Staff N1–N12 · scope, expiry, roles, scenarios, routing, challenges, prompts, goals and reviews passed")
+  }
+
   @MainActor static func main() async throws {
+    try staffChecks()
     try homeChecks()
     try releaseChecks()
     horizonChecks()

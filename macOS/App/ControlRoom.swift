@@ -25,6 +25,7 @@ struct AccessNote: Codable, Identifiable {
 struct Thought: Codable, Identifiable {
   var id = UUID()
   var subject: String, relation: String, object: String
+  var fromKind: NodeKind?, toKind: NodeKind?, source: String?, expires: Date?, access: FactScope?
 }
 struct Checkpoint: Codable {
   var date = Date()
@@ -33,6 +34,7 @@ struct Checkpoint: Codable {
   var dns: Double?
 }
 struct ControlState: Codable {
+  var chief: ChiefState?
   var dwelling: HomePreferences?
   var skills: [SkillScore]?
   var promoted: Set<String>?
@@ -92,6 +94,7 @@ struct ControlState: Codable {
   var inspectionToken = UUID()
   var releaseToken = UUID()
   func clearPreviews() {
+    stopConsult()
     finishDemo(clear:true)
     previewToken = UUID()
     inspectionToken = UUID()
@@ -109,6 +112,9 @@ struct ControlState: Codable {
   @Published var shadowStatus = ""
   @Published var offered: ReleaseStamp?
   var scanTask: Task<StorageSurvey, Never>?
+  @Published var consultTask:Task<Void,Never>?
+  var consultToken=UUID()
+  @Published var consultResult:(StaffPoll,String)?
   var cloudTask: Task<Void, Never>?
   var localTrial: LocalTrial?
   weak var model: Dashboard?
@@ -139,6 +145,7 @@ struct ControlState: Codable {
         else { throw CocoaError(.fileReadCorruptFile) }
         state = decoded
         expireTrial()
+        expireChief()
       }
     } catch {
       issue =
@@ -155,6 +162,7 @@ struct ControlState: Codable {
         guard let self else { return }
         let late = max(0, Int((ProcessInfo.processInfo.systemUptime - start - 10) * 1000))
         expireTrial()
+        expireChief()
         if late < 30000 {
           delay = late
           peakDelay = max(peakDelay, late)
@@ -190,6 +198,7 @@ struct ControlState: Codable {
   func set(_ key: Authority, _ on: Bool) {
     if on { state.rules.insert(key) } else { state.rules.remove(key) }
     if !on && [.workflows,.workspace,.routines].contains(key){finishDemo(clear:true);lastBusyEnd=nil}
+    if key == .offline && on { stopConsult(); state.chief?.permitCloud = false }
     if !allowed(.cloud) && (key == .cloud || key == .offline) { cloudTask?.cancel() }
     if key == .providers && !on {
       model?.providers.stop()

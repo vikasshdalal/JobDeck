@@ -178,20 +178,30 @@ extension Thought {
   }
 }
 extension ControlRoom {
-  @discardableResult func remember(_ item: Thought) -> Bool {
+  @discardableResult func remember(_ item: Thought, editing: Bool = false) -> Bool {
     let fields = [item.subject, item.relation, item.object].map(Thought.clean)
     guard issue.isEmpty, fields.allSatisfy({ (1...100).contains($0.count) }),
-      !state.memories.contains(where: { $0.identity == item.identity }),
-      state.memories.count < 200
+      !state.memories.contains(where: { $0.identity == item.identity && $0.id != item.id }),
+      item.expires.map({ $0 > Date() }) ?? true,
+      (1...120).contains(Thought.clean(item.source ?? "Owner").count)
     else { return false }
-    state.memories.append(Thought(subject: fields[0], relation: fields[1], object: fields[2]))
+    var saved = item
+    (saved.subject,saved.relation,saved.object) = (fields[0],fields[1],fields[2])
+    if editing {
+      guard let i = state.memories.firstIndex(where: { $0.id == item.id }) else { return false }
+      state.memories[i] = saved
+      model?.learner.clearQuestion()
+    } else {
+      guard state.memories.count < 200, !state.memories.contains(where: { $0.id == item.id }) else { return false }
+      state.memories.append(saved)
+    }
     note("Approved memory stored")
     return true
   }
   func recall(_ query: String) -> String? {
     guard let term = Thought.lookup(query) else { return nil }
     let hits = Thought.unique(state.memories).filter { row in
-      !term.isEmpty && row.identity.contains { $0.contains(term) }
+      row.visible(.now, recall:true) && !term.isEmpty && row.identity.contains { $0.contains(term) }
     }
     return hits.isEmpty
       ? "No matching approved memory."
@@ -272,11 +282,6 @@ struct Foresight: View {
   @ObservedObject var center: ControlRoom
   @ObservedObject var model: Dashboard
   @ObservedObject var agent: LocalAgent
-  @State private var subject = ""
-  @State private var relation = "works on"
-  @State private var object = ""
-  @State private var focus = ""
-  @State private var memoryStatus = ""
   var body: some View {
     Panel("Next hour  /  Local advisors") {
       Text(
@@ -332,49 +337,6 @@ struct Foresight: View {
         center.note("Suggestion preferences reset")
       }
     }
-    Panel("Approved memory  /  Relationship map") {
-      Text(
-        "Save a fact, decision or preference as two linked items. Use “remembered Project” in Briefing to look it up privately. No passwords or message text. Stored locally until removed."
-      )
-      HStack {
-        TextField("Person or project", text: $subject)
-        TextField("Relationship", text: $relation)
-        TextField("Decision, file or event", text: $object)
-        Button("Approve and save") {
-          let entry = Thought(subject: subject, relation: relation, object: object)
-          guard center.remember(entry) else {
-            memoryStatus = "That link is already saved or unavailable."
-            return
-          }
-          memoryStatus = "Saved on this Mac."
-          focus = Thought.clean(subject)
-          subject = ""
-          object = ""
-        }.disabled(
-          [subject, relation, object].contains {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.count > 100
-          } || center.state.memories.count >= 200 || !center.issue.isEmpty)
-      }
-      Text(memoryStatus).foregroundStyle(ice)
-      let links = Thought.unique(center.state.memories)
-      if let first = links.first {
-        MemoryMap(
-          memories: links,
-          focus: Binding(get: { focus.isEmpty ? first.subject : focus }, set: { focus = $0 }))
-        ForEach(links) { item in
-          HStack {
-            Button(item.subject) { focus = item.subject }
-            Text(item.relation + " · " + item.object)
-            Spacer()
-            Button("Forget") {
-              center.state.memories.removeAll { $0.identity == item.identity }
-              memoryStatus = "Link removed."
-              focus = ""
-              center.note("Memory removed")
-            }
-          }
-        }
-      }
-    }
+    KnowledgeDesk(center:center)
   }
 }

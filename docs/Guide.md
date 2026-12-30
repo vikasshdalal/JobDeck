@@ -1,5 +1,7 @@
 # Using Jobdeck
 
+[Chief of Staff · N1–N12, daily planning, approved memory and model routing](Chief.md)
+
 [Orbit Home · H1–H12, supported sources, pairing and controls](SmartHome.md)
 
 [Jobdeck 8.0 workflows, compatibility and safeguards](Release8.md)

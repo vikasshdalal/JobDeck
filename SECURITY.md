@@ -1,5 +1,7 @@
 # Privacy and security
 
+**Chief of Staff** · [Review memory visibility, routine retention and model routing](docs/Chief.md). Goals and approved facts are private local records. Optional API advice requires disabling offline mode, opting in and confirming role names and urgency levels for each request.
+
 **Optional home data** · Review [Smart Home permissions and retention](docs/SmartHome.md). Home Assistant tokens belong only in the secure field for a verified server. A state read receives the full state payload. Do not share logs, real floor plans, device identifiers or home readings in issues. Camera playback, locks and alarm commands are excluded.
 
 Jobdeck is a local single-user Mac app. A job runs commands with that user’s permissions. Review the command, working directory, start trigger and dependencies before saving or restoring it. Schedules and optional services can run while the window is closed.
@@ -55,4 +57,4 @@ Device reports and heuristics can miss short events and produce false alarms. Sh
 
 Network comparisons are held for review until explicitly accepted. Folder observations can contain filenames. Concealing Jobdeck discards the displayed folder results, pending network comparison and release offer. Emergency pause cannot recall work already submitted. Verify both accounts and the scheduler in Privacy desk.
 
-Review [the local data and controls guide](docs/Controls.md) before enabling the additional tools. Approved memories, app baselines and Trash recovery paths are private. Do not share the controls directory. The publication checker is a bounded local review and cannot replace inspecting a release and its history. Live Shadow AI comparison is optional and sends only the fixed routing task with API authorization. Jobdeck never automatically empties Trash.
+Review [the local data and controls guide](docs/Controls.md) before enabling the additional tools. Approved memories, app baselines and Trash recovery paths are private. Do not share the controls directory. The publication checker is a bounded local review and cannot replace inspecting a release and its history. Optional Shadow AI comparisons send fixed prompts or generated fictional test cases with API authorization. Chief of Staff has a separate opt-in for role names and urgency labels. Jobdeck never automatically empties Trash.

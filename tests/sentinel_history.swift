@@ -404,6 +404,52 @@ struct CheckHistory {
     let parsed=try JSONDecoder().decode(PocketRequest.self,from:body.dropFirst(3))
     precondition(parsed.home?.valid(at:now)==true && !packet.valid(at:now.addingTimeInterval(61)))
     precondition(!RoomPacket(room:"Room",date:now,items:[.init(label:"X",kind:"camera",value:1)]).valid(at:now))
+    let key=HubCredential(origin:HomeBridge.local,token:token)
+    let restored=try key.client(for:HomeBridge.local+"/")
+    precondition(restored.root.absoluteString==HomeBridge.local)
+    precondition((try? key.client(for:"https://example.org"))==nil)
+    precondition((try? key.client(for:"http://localhost:8123"))==nil)
+    var layout=house
+    layout.server=HomeBridge.local+"/"
+    layout.devices=["sensor.spare"]
+    layout.meter="sensor.garage"
+    layout.appliances=["sensor.garage":20]
+    layout.switchHub("http://localhost:8123")
+    precondition(layout.assigned==house.assigned && layout.pins==house.pins)
+    layout.switchHub("https://example.org")
+    precondition(layout.assigned.isEmpty && layout.meter.isEmpty && layout.pins==nil)
+    layout.switchHub(HomeBridge.local)
+    precondition(layout.assigned==house.assigned && layout.pins==house.pins && layout.meter=="sensor.garage")
+    precondition(layout.appliances["sensor.garage"]==20 && layout.savedIDs.contains("sensor.spare"))
+    layout.rememberedHub=HomeBridge.local
+    layout.autoReconnect=true
+    let configFile=dir.appendingPathComponent("settings/v1.json")
+    var first=ControlStore()
+    var settings=try first.load(configFile)
+    settings.dwelling=layout
+    settings.rules=[.offline]
+    try first.write(settings,to:configFile)
+    let blob=try Data(contentsOf:configFile)
+    precondition(!String(decoding:blob,as:UTF8.self).contains(token))
+    var second=ControlStore()
+    let reboot=try second.load(configFile)
+    precondition(reboot.dwelling?.assigned==house.assigned && reboot.dwelling?.pins==house.pins && reboot.rules==[.offline])
+    precondition(reboot.dwelling?.autoReconnect==true)
+    settings.dwelling?.assign("sensor.spare",to:house.rooms[0].id)
+    try first.write(settings,to:configFile)
+    do {try second.write(reboot,to:configFile);preconditionFailure("stale writer accepted")}catch{}
+    var newer=try JSONSerialization.jsonObject(with:blob) as! [String:Any]
+    newer["futureSetting"]=true
+    try JSONSerialization.data(withJSONObject:newer).write(to:configFile)
+    var older=ControlStore()
+    do {_=try older.load(configFile);preconditionFailure("unknown setting would be lost")}catch{}
+    layout.switchHub("https://example.org")
+    layout.remove(house.rooms[0].id)
+    layout.switchHub(HomeBridge.local)
+    precondition(!layout.assigned.values.contains(house.rooms[0].id))
+    layout.forgetHubs()
+    precondition(layout.savedIDs.isEmpty && layout.otherHubs==nil && layout.rememberedHub==nil && !layout.rooms.isEmpty)
+    print("Settings relaunch, stale writer refusal, forward compatibility, hub isolation and credential scope passed")
     let station=HomeStation()
     precondition(!station.receive(packet))
     station.allowRoom()

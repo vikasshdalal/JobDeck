@@ -1,4 +1,4 @@
-# Orbit Home · Jobdeck 9.1
+# Orbit Home · Jobdeck 9.1.1
 
 Open **Nexus → Studio → Smart Home** or say “Open Smart Home” in Briefing. The **house** in Orbit shows a compact room view with anonymous labels. Private mode hides that button. Select **Explore sample house** on an unconnected Mac to try the controls with fictional data. Sample devices can never receive commands.
 
@@ -44,9 +44,21 @@ In Home Assistant complete owner onboarding privately and open **Settings → De
 
 1. For a hub on this Mac use the local address shown under Sources when the server runs on loopback port 8123. For a separate server set up [HTTPS](https://www.home-assistant.io/integrations/http/) with a certificate trusted by macOS. Use the exact server origin including any port, without a path. An ordinary HTTP address on the LAN, including the default address of a separate VM, is refused. Only a service on the Mac's loopback address can use HTTP.
 2. Create a dedicated non-administrator account and a long-lived access token in its Home Assistant profile. The token inherits the account's permissions. Keep the token private and revoke it in Home Assistant when finished.
-3. Open **Sources**. Verify the destination, paste the token in the secure field, and authorize the state read. The initial connection only reads. The session token is held in memory. The server address, assigned entity IDs, custom room layout, meter choices, manual checks and upkeep are stored locally in Jobdeck's protected controls file. Disconnect clears session data. **Forget server and device assignments** removes saved server information. Switching servers resets device assignments.
+3. Open **Sources**, verify the destination, paste the token in the secure field and authorize the state read. Leave **Remember this hub in Mac Keychain and reconnect on launch** selected for persistence. Clear it for a session-only connection. When upgrading from 9.1, enter the token once because older builds kept it only in memory.
 4. Assign each compatible entity to a room. Jobdeck polls the [REST states API](https://developers.home-assistant.io/docs/api/rest/) about every 30 seconds. The server returns its full state list, which may contain private attributes. Jobdeck filters this in memory and displays supported fields only. No home data is submitted to an AI provider or training dataset. Failed refreshes lock controls and remove live readings. The Mac check time describes communication with the server. A device's last update can be older.
 5. To control a device, enable **Permit one command** beside its current state. Review the exact entity and attached equipment, then authenticate with biometrics on the Mac. If unavailable, use the vendor app. See [Flight Deck](Flight.md) for the manual override. The app checks the current state before submission and reads it again afterward. Only light or switch power, player pause, and vacuum pause or dock are available. Review unconfirmed requests in the vendor app. There is no automatic retry. Never grant control over critical equipment. Use **Disconnect** to end the connection. Emergency pause also disconnects Jobdeck. Existing Home Assistant automations keep running.
+
+## What survives a restart
+
+Jobdeck retains the selected floor, view and rotation. Room layouts, floor plan references, equipment maintenance and other settings live outside the app bundle. Each hub address keeps its own device assignments, pins, appliance thresholds and meter choice. Returning to that address restores its settings. A trailing slash or an equivalent HTTP loopback address keeps the same mappings. Other saved hubs can be selected in **Sources**.
+
+Once the hub verifies a connection, the latest supported entity IDs and room assignments appear even when the hub is offline. Open a room or **Sources → Saved inventory** to check them. Live values, media, command approvals and Pocket snapshots are excluded from this inventory. A temporarily missing entity keeps its assignment until you unassign it.
+
+Jobdeck remembers one verified token in this Mac’s Keychain. A new remembered hub replaces the previous credential. It is bound to the verified origin. Reconnection cannot activate cameras or grant device control. macOS may ask for Keychain access again after a locally signed build changes. If the Keychain was locked, select **Reconnect saved hub** when unlocked.
+
+**Disconnect** or emergency pause clears live access and pauses automatic reconnect across launches. **Reconnect saved hub** resumes it after verification. Disconnect first to **Remove saved token** while keeping assignments. **Forget all hubs and assignments** also clears the saved hub addresses and mappings after confirmation. Revoke any token you no longer need in Home Assistant.
+
+If another copy changed the controls file, or a saved configuration contains unfamiliar settings, Jobdeck suspends writes. Close duplicate copies and open the latest compatible build. Keep the original settings file intact.
 
 ## H1–H12 reference
 

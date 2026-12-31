@@ -67,6 +67,81 @@ struct ControlState: Codable {
   var lastGrants = [String: String]()
   var rollback: ReleaseStamp?
 }
+// One settings file across releases. Refuse lossy schema downgrades and stale
+// writes from a second copy instead of replacing a newer configuration.
+struct ControlStore {
+  private var baseline: Data?
+  private var loaded = false
+
+  mutating func load(_ file: URL) throws -> ControlState {
+    loaded = false
+    let fm = FileManager.default
+    let dir = file.deletingLastPathComponent()
+    try fm.createDirectory(
+      at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    guard DeepClean.direct(dir) else { throw CocoaError(.fileReadNoPermission) }
+    try check(dir, .typeDirectory, 0o700)
+    guard fm.fileExists(atPath: file.path) else {
+      baseline = nil
+      loaded = true
+      return ControlState()
+    }
+    try check(file, .typeRegular, 0o600)
+    let bytes = try Data(contentsOf: file)
+    let decoded = try JSONDecoder().decode(ControlState.self, from: bytes)
+    guard decoded.batches.allSatisfy({ (1...200).contains($0) }), decoded.batches.count <= 1000,
+      decoded.batches.reduce(0, +) == decoded.bin.count,
+      decoded.samples.allSatisfy({ $0.use.values.allSatisfy { $0.count == 2 } }),
+      let old = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+      let current = try JSONSerialization.jsonObject(with: JSONEncoder().encode(decoded))
+        as? [String: Any],
+      Self.recognizes(old, current)
+    else { throw CocoaError(.fileReadCorruptFile) }
+    baseline = bytes
+    loaded = true
+    return decoded
+  }
+  private static func recognizes(_ old: [String: Any], _ current: [String: Any]) -> Bool {
+    for (key, value) in old where !(value is NSNull) {
+      guard let existing = current[key] else { return false }
+      if let source = value as? [String: Any], let target = existing as? [String: Any],
+        !recognizes(source, target)
+      {
+        return false
+      }
+    }
+    return true
+  }
+  private func check(_ url: URL, _ type: FileAttributeType, _ mode: Int) throws {
+    let a = try FileManager.default.attributesOfItem(atPath: url.path)
+    guard a[.type] as? FileAttributeType == type,
+      (a[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+      (a[.posixPermissions] as? NSNumber)?.intValue == mode
+    else { throw CocoaError(.fileReadNoPermission) }
+  }
+  mutating func write(_ state: ControlState, to file: URL) throws {
+    guard loaded else { throw CocoaError(.fileWriteNoPermission) }
+    let dir = file.deletingLastPathComponent()
+    try check(dir, .typeDirectory, 0o700)
+    let lock = open(
+      dir.appendingPathComponent(".settings.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC,
+      0o600)
+    guard lock >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+    defer { close(lock) }
+    guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw CocoaError(.fileWriteNoPermission) }
+    if let baseline {
+      try check(file, .typeRegular, 0o600)
+      guard try Data(contentsOf: file) == baseline else { throw CocoaError(.fileWriteFileExists) }
+    } else if FileManager.default.fileExists(atPath: file.path) {
+      throw CocoaError(.fileWriteFileExists)
+    }
+    let data = try JSONEncoder().encode(state)
+    try data.write(to: file, options: .atomic)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    baseline = data
+  }
+}
+
 @MainActor final class ControlRoom: ObservableObject {
   @Published var state = ControlState()
   var lastBusyEnd:Date?
@@ -131,23 +206,9 @@ struct ControlState: Codable {
     self.model = model
     started = true
     do {
-      let fm = FileManager.default
-      let dir = file.deletingLastPathComponent()
-      try fm.createDirectory(
-        at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-      guard DeepClean.direct(dir) else { throw CocoaError(.fileReadNoPermission) }
-      try check(dir, .typeDirectory, 0o700)
-      if fm.fileExists(atPath: file.path) {
-        try check(file, .typeRegular, 0o600)
-        let decoded = try JSONDecoder().decode(ControlState.self, from: Data(contentsOf: file))
-        guard decoded.batches.allSatisfy({ (1...200).contains($0) }), decoded.batches.count <= 1000,
-          decoded.batches.reduce(0, +) == decoded.bin.count,
-          decoded.samples.allSatisfy({ $0.use.values.allSatisfy { $0.count == 2 } })
-        else { throw CocoaError(.fileReadCorruptFile) }
-        state = decoded
-        expireTrial()
-        expireChief()
-      }
+      state=try store.load(file)
+      expireTrial()
+      expireChief()
     } catch {
       issue =
         "Control storage unavailable. Changes are suspended. Verify the private folder and history permissions."
@@ -173,13 +234,7 @@ struct ControlState: Codable {
       }
     }
   }
-  private func check(_ url: URL, _ type: FileAttributeType, _ mode: Int) throws {
-    let a = try FileManager.default.attributesOfItem(atPath: url.path)
-    guard a[.type] as? FileAttributeType == type,
-      (a[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
-      (a[.posixPermissions] as? NSNumber)?.intValue == mode
-    else { throw CocoaError(.fileReadNoPermission) }
-  }
+  private var store=ControlStore()
   func note(_ action: String, _ destination: String = "On this Mac") {
     guard started, issue.isEmpty else { return }
     state.receipts.insert(AccessNote(action: action, destination: destination), at: 0)
@@ -190,12 +245,9 @@ struct ControlState: Codable {
   func save() {
     guard started, issue.isEmpty, !batching else { return }
     do {
-      try check(file.deletingLastPathComponent(), .typeDirectory, 0o700)
-      try JSONEncoder().encode(state).write(to: file, options: .atomic)
-      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+      try store.write(state,to:file)
     } catch {
-      issue =
-        "Control history could not be saved. Further changes suspended. Use Finder for Trash recovery."
+      issue="Settings changed elsewhere or could not be saved. Close other copies and reopen Jobdeck. Further changes are suspended."
     }
   }
   func set(_ key: Authority, _ on: Bool) {

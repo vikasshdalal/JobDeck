@@ -11,6 +11,8 @@ struct HomeSources: View {
   @State private var limit = 30
   @State private var pending: HomeCommand?
   @State private var trusted = false
+  @State private var remember = true
+  @State private var confirmForget = false
   var config: HomePreferences { station.preferences }
   static let integrations = [
     (
@@ -101,44 +103,90 @@ struct HomeSources: View {
           )
         }.padding(.top, 8)
       }
+      if !station.keychainNotice.isEmpty { Text(station.keychainNotice).foregroundStyle(ice) }
       if station.connected {
         Text("Session · " + (station.failed ? "Unverified" : config.server))
-        Text(
-          "Disconnect to switch servers. Switching clears meter and device assignments. Local rooms and upkeep stay on this Mac."
-        ).foregroundStyle(steel)
+        if config.autoReconnect == true {
+          Text("Reconnect on launch is on. Disconnect pauses it until you use the saved hub again.")
+            .foregroundStyle(steel)
+        } else {
+          Text("Disconnect to switch hubs. Each hub keeps its own assignments and meter settings.")
+            .foregroundStyle(steel)
+        }
       } else {
+        if let saved = config.rememberedHub {
+          Text("Keychain · " + saved).textSelection(.enabled)
+          HStack {
+            Button("Reconnect saved hub") { station.reconnect() }
+            Button("Remove saved token") { station.forget(alsoMappings: false) }
+          }.disabled(station.checkingKeychain)
+        }
         TextField("https://your-home-server", text: $address).onChange(of: address) { _, _ in
           trusted = false
           secret = ""
         }
-        SecureField("Home Assistant token · kept for this session only", text: $secret)
+        SecureField("Home Assistant access token", text: $secret)
         Text(
           "The server returns its full state list. Jobdeck filters supported readings locally. Camera media is requested only when you open a feed or snapshot. Local preferences keep server address and assigned entity IDs. HTTP works only on localhost."
         )
+        Toggle("Remember this hub in Mac Keychain and reconnect on launch", isOn: $remember)
+        Text(
+          "Only a verified token is saved. Remembering another hub replaces the previous token. Device controls and cameras stay off on reconnect."
+        ).font(.caption).foregroundStyle(steel)
         Toggle("I verified this server and authorize reading its states", isOn: $trusted)
         Button("Connect read-only") {
-          station.connect(address, secret)
+          station.connect(address, secret, remember: remember)
           secret = ""
           trusted = false
-        }.disabled(!trusted || address.isEmpty || secret.isEmpty || station.busy)
+        }.disabled(
+          !trusted || address.isEmpty || secret.isEmpty || station.busy || station.checkingKeychain)
         if !config.server.isEmpty {
-          Button("Forget server and device assignments") {
-            station.edit {
-              $0.server = ""
-              $0.assigned = [:]
-              $0.pins = nil
-              $0.appliances = [:]
-              $0.meter = ""
+          DisclosureGroup("Other saved hubs · \(config.otherHubs?.count ?? 0)") {
+            ForEach((config.otherHubs ?? [:]).keys.sorted(), id: \.self) { hub in
+              Button(hub) {
+                address = hub
+                secret = ""
+                trusted = false
+              }
             }
-            address = ""
-            secret = ""
-            trusted = false
           }
+          Button("Forget all hubs and assignments…") { confirmForget = true }
+            .disabled(station.checkingKeychain)
+            .confirmationDialog(
+              "Remove the Keychain token, saved hub addresses, device mappings, pins and meter selections? Rooms and floor plans stay on this Mac.",
+              isPresented: $confirmForget
+            ) {
+              Button("Forget hubs", role: .destructive) {
+                station.forget(alsoMappings: true)
+                address = ""
+                secret = ""
+                trusted = false
+              }
+            }
         }
       }
     }.onAppear { address = config.server.isEmpty ? HomeBridge.local : config.server }.onDisappear {
       secret = ""
       trusted = false
+    }
+    if !station.fresh(now) && !config.savedIDs.isEmpty {
+      Panel("Saved inventory   /   Offline") {
+        Text("Saved entity IDs and room assignments. No live measurements are available.")
+          .foregroundStyle(steel)
+        TextField("Filter saved devices", text: $query)
+        let matches = config.savedIDs.filter {
+          query.isEmpty || $0.localizedCaseInsensitiveContains(query)
+        }
+        ForEach(matches.prefix(limit), id: \.self) { id in
+          HStack {
+            Text(id).textSelection(.enabled)
+            Spacer()
+            Text(config.rooms.first { $0.id == config.assigned[id] }?.name ?? "Unassigned")
+              .foregroundStyle(ice)
+          }
+        }
+        if matches.count > limit { Button("Show more") { limit += 30 } }
+      }
     }
     if station.fresh(now) {
       Panel("Inventory   /   Session controls") {

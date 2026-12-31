@@ -24,6 +24,19 @@ struct HomeService: Codable, Identifiable {
   var interval: Int
   var done: Date?
 }
+// Mapping data is isolated per hub. No measurements or credentials are included.
+struct HomeMapping: Codable {
+  var assigned: [String: UUID]
+  var pins: [String: CGPoint]?
+  var meter: String
+  var appliances: [String: Double]
+  var devices: [String]?
+  mutating func remove(_ id: UUID) {
+    assigned = assigned.filter { $0.value != id }
+    pins = pins?.filter { assigned[$0.key] != nil }
+  }
+}
+
 struct HomePreferences: Codable {
   var rooms = [HomeZone]()
   var assigned = [String: UUID]()
@@ -37,12 +50,52 @@ struct HomePreferences: Codable {
   var longOn = 120
   var plans: [Int: FloorReference]?
   var pins: [String: CGPoint]?
+  var rememberedHub: String?
+  var autoReconnect: Bool?
+  var otherHubs: [String: HomeMapping]?
+  var devices: [String]?
+  var savedIDs: [String] { Set(devices ?? []).union(assigned.keys).sorted() }
+
+  static func hubID(_ address: String) -> String {
+    guard let root = try? HomeBridge.origin(address) else { return address }
+    var url = URLComponents(url: root, resolvingAgainstBaseURL: false)!
+    if url.scheme == "http" && url.host == "localhost" { url.host = "127.0.0.1" }
+    return url.string ?? address
+  }
+  mutating func switchHub(_ address: String) {
+    let oldID = Self.hubID(server)
+    let nextID = Self.hubID(address)
+    if !server.isEmpty && nextID != oldID {
+      if otherHubs == nil { otherHubs = [:] }
+      otherHubs?[oldID] = HomeMapping(
+        assigned: assigned, pins: pins, meter: meter, appliances: appliances, devices: devices)
+      let saved = otherHubs?.removeValue(forKey: nextID)
+      assigned = saved?.assigned ?? [:]
+      pins = saved?.pins
+      appliances = saved?.appliances ?? [:]
+      meter = saved?.meter ?? ""
+      devices = saved?.devices
+    }
+    server = address
+  }
+  mutating func forgetHubs() {
+    rememberedHub = nil
+    autoReconnect = nil
+    server = ""
+    assigned = [:]
+    pins = nil
+    appliances = [:]
+    meter = ""
+    devices = nil
+    otherHubs = nil
+  }
   mutating func assign(_ entity: String, to room: UUID?) {
     if assigned[entity] != room { pins?[entity] = nil }
     assigned[entity] = room
   }
   mutating func remove(_ id: UUID) {
     rooms.removeAll { $0.id == id }
+    if let keys = otherHubs?.keys { for key in keys { otherHubs?[key]?.remove(id) } }
     assigned = assigned.filter { $0.value != id }
     pins = pins?.filter { assigned[$0.key] != nil }
     if office == id { office = nil }

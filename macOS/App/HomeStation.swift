@@ -1,24 +1,81 @@
 import Foundation
 import LocalAuthentication
+import Security
 import SwiftUI
+
+// Single device-local Keychain item. Bind the address inside the protected
+// payload as well, so an edited preferences file cannot redirect a secret.
+struct HubCredential: Codable {
+  let origin: String
+  let token: String
+  func client(for address: String) throws -> HomeBridge {
+    guard try HomeBridge.origin(address).absoluteString == origin else { throw URLError(.badURL) }
+    return try HomeBridge(address: origin, secret: token)
+  }
+}
+actor HomeKeychain {
+  static let shared = HomeKeychain()
+  private var query: [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "local.jobdeck.home-assistant",
+      kSecAttrAccount as String: "verified-hub",
+      kSecAttrSynchronizable as String: false,
+    ]
+  }
+  func read(_ origin: String) throws -> HomeBridge {
+    var q = query
+    q[kSecReturnData as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
+      let bytes = result as? Data
+    else { throw URLError(.userAuthenticationRequired) }
+    return try JSONDecoder().decode(HubCredential.self, from: bytes).client(for: origin)
+  }
+  func save(_ value: HubCredential) -> Bool {
+    guard let data = try? JSONEncoder().encode(value) else { return false }
+    var add = query
+    add[kSecAttrLabel as String] = "Jobdeck · Home Assistant"
+    add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    add[kSecValueData as String] = data
+    let result = SecItemAdd(add as CFDictionary, nil)
+    if result == errSecDuplicateItem {
+      return SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        == errSecSuccess
+    }
+    return result == errSecSuccess
+  }
+  func clear() -> Bool {
+    let result = SecItemDelete(query as CFDictionary)
+    return result == errSecSuccess || result == errSecItemNotFound
+  }
+}
 
 struct HomeBridge {
   let root: URL
   private let token: String
+  func remember() async -> Bool {
+    await HomeKeychain.shared.save(HubCredential(origin: root.absoluteString, token: token))
+  }
   static let local = "http://127.0.0.1:8123"
   static func origin(_ address: String) throws -> URL {
     let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let c = URLComponents(string: text), let host = c.host?.lowercased(),
+    guard var c = URLComponents(string: text), let host = c.host?.lowercased(),
       c.user == nil, c.password == nil, c.query == nil, c.fragment == nil,
       ["", "/"].contains(c.path), !text.contains("%"), !text.contains("\\"),
       host.range(of: #"^[a-z0-9][a-z0-9.-]*$"#, options: .regularExpression) != nil,
-      (1...65535).contains(c.port ?? 443), let root = c.url,
+      (1...65535).contains(c.port ?? 443),
       c.scheme == "https" || (c.scheme == "http" && ["127.0.0.1", "localhost"].contains(host))
     else {
       throw Engine.failure(
         "Use your server’s trusted HTTPS address or HTTP on this Mac’s loopback only. No paths, query strings or credentials."
       )
     }
+    c.path = ""
+    c.host = host
+    if c.port == (c.scheme == "https" ? 443 : 80) { c.port = nil }
+    guard let root = c.url else { throw URLError(.badURL) }
     return root
   }
   init(address: String, secret: String) throws {
@@ -124,6 +181,9 @@ struct HomeBridge {
     video.begin(request, id: id, still: still)
   }
   private var bridge: HomeBridge?
+  private var rememberAfterVerification = false
+  @Published private(set) var keychainNotice = ""
+  @Published private(set) var checkingKeychain = false
   private var operation: Task<Void, Never>?
   private var version = UUID()
   private var auth: LAContext?
@@ -133,6 +193,15 @@ struct HomeBridge {
   var acceptsRoom: Bool { Date() < allowUntil }
   func start(_ model: Dashboard) {
     self.model = model
+    let bootID = version
+    Task { [weak self] in
+      await Task.yield()
+      if let self, self.version == bootID, self.preferences.autoReconnect == true,
+        self.preferences.server == self.preferences.rememberedHub
+      {
+        self.reconnect()
+      }
+    }
     Task { [weak self] in
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(5))
@@ -171,18 +240,82 @@ struct HomeBridge {
     roomUntil = packet.date.addingTimeInterval(300)
     return true
   }
-  func connect(_ address: String, _ token: String) {
-    guard !busy, !CareMonitor.isHidden else { return }
+  func connect(_ address: String, _ token: String, remember: Bool = false) {
+    guard !connected, !busy, !checkingKeychain, !CareMonitor.isHidden else { return }
     do {
       let client = try HomeBridge(address: address, secret: token)
-      disconnect()
-      bridge = client
-      connected = true
-      status = "Checking server…"
-      refresh()
+      begin(client, remember: remember)
     } catch { status = error.localizedDescription }
   }
+  private func begin(_ client: HomeBridge, remember: Bool) {
+    clearSession()
+    keychainNotice = ""
+    rememberAfterVerification = remember
+    bridge = client
+    connected = true
+    status = "Checking server…"
+    refresh()
+  }
+  func reconnect() {
+    guard let address = preferences.rememberedHub, !connected, !busy, !checkingKeychain,
+      !CareMonitor.isHidden, model?.controls.issue.isEmpty == true
+    else { return }
+    let key = version
+    checkingKeychain = true
+    keychainNotice = "Opening the saved hub in Keychain…"
+    Task {
+      let saved = try? await HomeKeychain.shared.read(address)
+      checkingKeychain = false
+      guard key == version, !CareMonitor.isHidden, preferences.rememberedHub == address else {
+        return
+      }
+      guard let saved else {
+        keychainNotice =
+          "Keychain unavailable. Retry when unlocked or enter a new token. Your settings are intact."
+        return
+      }
+      begin(saved, remember: false)
+      usingSaved = true
+    }
+  }
+  private var usingSaved = false
+  func forget(alsoMappings: Bool) {
+    guard !connected, !checkingKeychain, !CareMonitor.isHidden else { return }
+    disconnect()
+    let key = version
+    let hasKey = preferences.rememberedHub != nil
+    checkingKeychain = true
+    Task {
+      let removed = hasKey ? await HomeKeychain.shared.clear() : true
+      checkingKeychain = false
+      guard key == version, !CareMonitor.isHidden else { return }
+      guard removed else {
+        keychainNotice = "Keychain removal failed. Retry when unlocked."
+        return
+      }
+      edit { p in
+        p.rememberedHub = nil
+        p.autoReconnect = nil
+        if alsoMappings { p.forgetHubs() }
+      }
+      keychainNotice =
+        alsoMappings
+        ? "Hubs and assignments removed. Rooms kept." : "Token removed. Device assignments kept."
+    }
+  }
   func disconnect() {
+    clearSession()
+    // An explicit disconnect or emergency pause must survive relaunch, even
+    // when the privacy cover blocks ordinary edits.
+    if let controls = model?.controls, controls.state.dwelling?.autoReconnect == true {
+      controls.state.dwelling?.autoReconnect = false
+      controls.save()
+    }
+  }
+  private func clearSession() {
+    rememberAfterVerification = false
+    usingSaved = false
+    keychainNotice = ""
     if busy && auth != nil {
       receipt = "Request interrupted. Verify device status before retrying."
     }
@@ -212,7 +345,7 @@ struct HomeBridge {
     clearRoom()
     enabled = []
     auth?.invalidate()
-    if busy { disconnect() }
+    if busy || checkingKeychain { clearSession() }
   }
   func edit(_ block: (inout HomePreferences) -> Void) {
     guard let controls = model?.controls, controls.issue.isEmpty, !CareMonitor.isHidden else {
@@ -234,13 +367,29 @@ struct HomeBridge {
         let list = try await client.list()
         let rows = list.filter { $0.domain != "camera" }
         guard version == id else { return }
-        if preferences.server != client.root.absoluteString {
+        let ids = list.map(\.id).sorted()
+        let saveToken = rememberAfterVerification
+        rememberAfterVerification = false
+        var stored = false
+        if saveToken && model?.controls.issue.isEmpty == true {
+          checkingKeychain = true
+          stored = await client.remember()
+          checkingKeychain = false
+          guard version == id, !CareMonitor.isHidden else { return }
+          keychainNotice =
+            stored
+            ? "Saved in Keychain · reconnect on launch"
+            : "Connected for this session. Keychain could not save the token."
+          usingSaved = stored
+        }
+        if preferences.server != client.root.absoluteString || preferences.devices != ids || stored
+          || (preferences.autoReconnect == true) != usingSaved
+        {
           edit { p in
-            p.server = client.root.absoluteString
-            p.assigned = [:]
-            p.pins = nil
-            p.appliances = [:]
-            p.meter = ""
+            p.switchHub(client.root.absoluteString)
+            p.devices = ids
+            if stored { p.rememberedHub = client.root.absoluteString }
+            p.autoReconnect = usingSaved
           }
         }
         cameras = list.filter { $0.domain == "camera" }
@@ -255,12 +404,16 @@ struct HomeBridge {
       } catch {
         guard version == id else { return }
         video.stop()
+        if (error as? URLError)?.code == .userAuthenticationRequired {
+          disconnect()
+          status =
+            "Authorization rejected. Check the account or replace the token in Sources. Saved devices are intact."
+          return
+        }
         failed = true
         enabled = []
         status =
-          (error as? URLError)?.code == .userAuthenticationRequired
-          ? "Authorization rejected. Review the token and permissions."
-          : "No current readings. Verify the address, HTTPS trust, network and token. Retry or disconnect."
+          "No current readings. Verify the address, HTTPS trust and network. Retry or disconnect."
       }
       busy = false
     }

@@ -9,7 +9,7 @@ struct HomeConsole: View {
   @State private var selected: UUID?
   @State private var sample = false
   @State private var detail: HomeZone?
-  @State private var floor = 0
+  @AppStorage("habitat.level") private var floor = 0
   @State private var completed = Set<String>()
   @State private var manual = ""
   @State private var officeFocus = false
@@ -107,12 +107,16 @@ struct HomeConsole: View {
     let all = live + apple
     let warnings = all.filter { $0.issue(now, minutes: config.longOn) != nil }
     if !station.connected && apple.isEmpty {
-      Panel("Get started") {
+      Panel(config.server.isEmpty ? "Get started" : "Saved home   /   Offline") {
         Text(
-          "Add your rooms below. Share compatible Apple Home readings from Pocket or connect a Home Assistant server for other devices."
+          config.server.isEmpty
+            ? "Add rooms below. Share Apple Home readings from Pocket or connect a Home Assistant server."
+            : "\(config.rooms.count) rooms · \(config.savedIDs.count) saved entities · \(config.assigned.count) assigned. Reconnect to refresh live states."
         )
         HStack {
-          Button("Set up devices") { section = "Sources" }
+          Button(config.server.isEmpty ? "Set up devices" : "Reconnect in Sources") {
+            section = "Sources"
+          }
           Button(sample ? "Exit sample" : "Explore sample house") {
             sample.toggle()
             selected = nil
@@ -125,7 +129,8 @@ struct HomeConsole: View {
         let demo = Self.example
         HabitatBoard(
           prefs: demo.0, rows: demo.1, active: true,
-          folder: controls.file.deletingLastPathComponent(), level: $floor, selected: $selected
+          folder: controls.file.deletingLastPathComponent(), level: $floor, selected: $selected,
+          rememberView: false
         ) { _ in }
         if let zone = demo.0.rooms.first(where: { $0.id == selected }) {
           Text(zone.name).font(.headline)

@@ -182,8 +182,10 @@ struct HabitatBoard: View {
   let folder: URL
   @Binding var level: Int
   @Binding var selected: UUID?
+  var rememberView = true
   @State var mode = "3D"
-  @State private var angle = -21.0
+  @AppStorage("habitat.angle") private var angle = -21.0
+  @AppStorage("habitat.view") private var lastView = "3D"
   @State private var image: CGImage?
   var action: (UUID) -> Void
   var floors: [Int] { Array(Set(prefs.rooms.map(\.floor))).sorted() }
@@ -266,7 +268,11 @@ struct HabitatBoard: View {
           }.buttonStyle(.plain)
         }
       }
-    }.task(id: prefs.plans?[current]?.id) { image = prefs.plans?[current]?.load(folder) }
+    }.onAppear {
+      if rememberView && ["2D", "3D", "All floors"].contains(lastView) { mode = lastView }
+    }
+    .onChange(of: mode) { _, value in if rememberView { lastView = value } }
+    .task(id: prefs.plans?[current]?.id) { image = prefs.plans?[current]?.load(folder) }
   }
 }
 
@@ -414,7 +420,20 @@ struct HabitatRoom: View {
               }.padding(2)
             }
           } else {
-            Text("Connect in Sources to view live states and assign devices.").foregroundStyle(gold)
+            let stored = prefs.assigned.filter { $0.value == room.id }.keys.sorted()
+            Text("Offline · \(stored.count) assigned. Reconnect in Sources to refresh readings.")
+              .foregroundStyle(gold)
+            ScrollView {
+              LazyVStack(alignment: .leading) {
+                ForEach(stored, id: \.self) { id in
+                  HStack {
+                    Label(id, systemImage: "link")
+                    Spacer()
+                    Text("No live state").foregroundStyle(steel)
+                  }
+                }
+              }
+            }
             Spacer()
           }
         } else {

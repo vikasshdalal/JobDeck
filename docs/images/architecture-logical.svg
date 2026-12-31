@@ -7,7 +7,7 @@
 </defs>
 <rect width="1320" height="1364" fill="#081526" rx="20"/>
 <text x="44" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">JOBDECK    /    SYSTEM ARCHITECTURE</text>
-<text x="1276" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="500" fill="#b4c7dd" text-anchor="end">9.2.1    /    01</text>
+<text x="1276" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="500" fill="#b4c7dd" text-anchor="end">9.3    /    01</text>
 <text x="43" y="102" font-family="Helvetica Neue,Arial,sans-serif" font-size="44" font-weight="700" fill="#f2f7ff" text-anchor="start">How Jobdeck makes decisions</text>
 <text x="44" y="144" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="400" fill="#b4c7dd" text-anchor="start">The Mac brings together personal context, live signals and requests. Each feature owns its permissions.</text>
 <path d="M44 170 H1276" stroke="#304863" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
@@ -57,7 +57,7 @@
 <text x="484" y="638" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Rules, local AI and advisors</text>
 <text x="484" y="695" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#9beaaf" text-anchor="start">Home and rooms</text>
 <text x="484" y="727" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Floor plans, readings and video</text>
-<text x="484" y="755" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Single-device command review</text>
+<text x="484" y="755" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Pilot, scenes and voice grants</text>
 <path d="M484 660 h352" stroke="#344e69" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
 <rect x="884" y="542" width="392" height="236" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
 <text x="904" y="578" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#c5afff" text-anchor="start">Communication</text>
@@ -92,7 +92,7 @@
 <rect x="465" y="1001" width="5" height="84" rx="2" fill="#ffc579"/>
 <text x="486" y="1018" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#ffc579" text-anchor="start">Review a proposed change</text>
 <text x="486" y="1054" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Check the target and effect.</text>
-<text x="486" y="1082" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Home actions require biometrics.</text>
+<text x="486" y="1082" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Check biometric permissions.</text>
 <rect x="884" y="982" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
 <rect x="885" y="1001" width="5" height="84" rx="2" fill="#9beaaf"/>
 <text x="906" y="1018" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#9beaaf" text-anchor="start">Run an enabled action</text>

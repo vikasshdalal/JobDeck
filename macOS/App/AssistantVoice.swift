@@ -137,7 +137,7 @@ struct SpeechProfile: Codable, Equatable {
   }
   private(set) var owner: UUID?
   private var completion: (() -> Void)?
-  func say(_ text: String, owner: UUID? = nil, onFinish: (() -> Void)? = nil) {
+  func say(_ text: String, owner: UUID? = nil, preferSystem: Bool = false, onFinish: (() -> Void)? = nil) {
     stop()
     guard !CareMonitor.isHidden, !discreet else { return }
     guard !text.isEmpty else { return }
@@ -147,7 +147,7 @@ struct SpeechProfile: Codable, Equatable {
     completion = onFinish
     talking = true
     let hindi = text.range(of: "[ऀ-ॿ]", options: .regularExpression) != nil
-    if usesNeural && !hindi {
+    if usesNeural && !preferSystem && !hindi {
       let lines = SpeechText.segments(SpeechText.conversational(text))
       if !lines.isEmpty && lines.allSatisfy({ $0.count <= 600 }) {
         startNeural(lines)

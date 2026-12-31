@@ -2,6 +2,7 @@
 import Foundation
 import CryptoKit
 import AppKit
+import AVFoundation
 
 @main
 struct CheckHistory {
@@ -639,16 +640,130 @@ struct CheckHistory {
     print("Flight Deck · awareness, handoff, scope, forecast, topology, projection, expiry, automation and safety checks passed")
   }
 
+  @MainActor static func pilotChecks() async throws {
+    let cue=try AVAudioPlayer(data:LaunchCue.audio())
+    precondition(abs(cue.duration-0.3)<0.01)
+    let room=HomeZone(name:"Study")
+    let lamp=HousePoint(id:"light.lamp",label:"Desk lamp",kind:"light",state:"on")
+    let strip=HousePoint(id:"light.strip",label:"Strip",kind:"light",state:"on")
+    let plug=HousePoint(id:"switch.plug",label:"Desk plug",kind:"switch",state:"off")
+    let camera=HousePoint(id:"camera.north",label:"Entry Camera",kind:"camera",state:"idle")
+    let robot=HousePoint(id:"vacuum.floor",label:"Cleaner",kind:"vacuum",state:"cleaning")
+    let lock=HousePoint(id:"lock.front",label:"Lock",kind:"lock",state:"locked")
+    let all=[lamp,strip,plug,camera,robot,lock]
+    var config=HomePreferences(rooms:[room])
+    config.switchHub("https://hub.example.org")
+    config.setup.aliases[lamp.id]="Reading lamp"
+    for p in all {
+      config.assign(p.id,to:room.id)
+      config.setup.reviewed[p.id]=config.binding(p)
+    }
+    let scene=HomeScene(name:"Movie night",actions:[lamp.id:"turn_off",plug.id:"turn_on"],trigger:.rain)
+    config.setup.scenes=[scene]
+    let date=Date()
+    var router=HomeRouter(config:config,rows:all,session:UUID(),now:date)
+    let grants=config.setup.reviewed
+    let matched=try router.proposal(HomeIntent.parse("Please turn the reading lamp off.")!)
+    precondition(matched.direct(grants,microphone:true) && !matched.direct(grants,microphone:false))
+    let group=try router.proposal(HomeIntent.parse("Can you turn off the study lights please?")!)
+    precondition(group.changes.count==2 && group.direct(grants,microphone:true))
+    precondition(!group.direct([lamp.id:config.binding(lamp)],microphone:true))
+    var simulated=Dictionary(uniqueKeysWithValues:all.map{($0.id,$0)})
+    var sends=0
+    var verified=0
+    try await group.apply(valid:{_ in true},read:{simulated[$0.id]!},send:{
+      sends+=1; simulated[$0.point.id]?.state=$0.expected
+    },verified:{verified+=1})
+    precondition(sends==2 && verified==2)
+    do {
+      try await group.apply(valid:{_ in true},read:{simulated[$0.id]!},send:{_ in fatalError("stale request")},verified:{})
+      fatalError("Stale snapshot accepted")
+    } catch is CancellationError {}
+    var approved=true
+    do {
+      try await group.apply(valid:{_ in approved},read:{approved=false;return $0},send:{_ in fatalError("revoked request")},verified:{})
+      fatalError("Revoked permission accepted")
+    } catch is CancellationError {}
+    do {
+      try await group.apply(valid:{_ in true},read:{$0},send:{_ in sends+=1},verified:{fatalError("false verification")})
+      fatalError("Missing verification")
+    } catch is CancellationError {}
+    precondition(sends==3)
+    let power=try router.proposal(.power("desk plug",true))
+    precondition(!power.direct(grants,microphone:true))
+    let view=try router.proposal(HomeIntent.parse("Show me the entry camera")!)
+    precondition(view.camera==camera && !view.direct(grants,microphone:true))
+    let dock=try router.proposal(HomeIntent.parse("Send the robot back to its dock")!)
+    precondition(dock.changes.first?.service=="return_to_base" && !dock.direct(grants,microphone:true))
+    let movie=try router.proposal(HomeIntent.parse("Run scene movie night")!)
+    precondition(movie.changes.count==2 && !movie.direct(grants,microphone:true))
+    precondition((try? router.proposal(.power("lock",true)))==nil)
+    precondition((try? router.proposal(.power("lamp and unlock door",true)))==nil)
+    precondition(HomeIntent.parse("Do not turn off the desk lamp")==nil)
+    precondition(HomeIntent.parse("pause my focus")==nil)
+    router.recall=HomeRecall(targets:group.bindings,expiry:date.addingTimeInterval(25))
+    let follow=try router.proposal(HomeIntent.parse("Turn those off too")!)
+    precondition(follow.bindings==group.bindings)
+    router.now=date.addingTimeInterval(26)
+    precondition((try? router.proposal(.power("those",false)))==nil)
+    config.setup.aliases[strip.id]="Reading lamp"
+    let ambiguous=HomeRouter(config:config,rows:all,session:UUID())
+    precondition((try? ambiguous.proposal(.power("reading lamp",false)))==nil)
+    config.switchHub("https://other.example.org")
+    precondition(config.setup.scenes.isEmpty && config.setup.reviewed.isEmpty)
+    config=try JSONDecoder().decode(HomePreferences.self,from:JSONEncoder().encode(config))
+    config.switchHub("https://hub.example.org")
+    precondition(config.setup.scenes==[scene] && config.setup.reviewed==grants)
+    let raw=Data(#"[{"entity_id":"light.lamp","state":"on"},{"entity_id":"sensor.aux","state":"34.5"},{"entity_id":"sensor.private","state":"some text"},{"entity_id":"script.test","state":"off"}]"#.utf8)
+    let discovery=try HomeCatalog.decode(raw,extras:[])
+    precondition(discovery.points.count==1 && discovery.candidates.count==1 && discovery.omitted["script"]==1)
+    let imported=try HomeCatalog.decode(raw,extras:["sensor.aux"])
+    precondition(imported.points.count==2 && imported.points.contains{$0.kind=="custom" && HomeCommand.options($0).isEmpty})
+    let weather=HousePoint(id:"weather.test",label:"Outside",kind:"weather",state:"rainy")
+    let occupancy=HousePoint(id:"binary_sensor.room",label:"Room",kind:"occupancy",state:"off")
+    var meter=HousePoint(id:"sensor.draw",label:"Power",kind:"power",state:"100",unit:"W")
+    config.assign(meter.id,to:room.id)
+    config.assign(occupancy.id,to:room.id)
+    config.tariff=0.2
+    var history=HomeInsights()
+    for i in 0...7 {
+      if i>=6 {meter.state="400"}
+      history.observe([meter,weather,occupancy],config:config,now:date.addingTimeInterval(Double(i)*30),meeting:false,away:false)
+    }
+    precondition(history.costs.count==1 && history.alerts.count==2 && history.suggested.contains(scene.id))
+    history.suggested=[]
+    history.observe([meter,weather],config:config,now:date.addingTimeInterval(240),meeting:false,away:false)
+    precondition(history.suggested.isEmpty)
+    history.observe([meter],config:config,now:date.addingTimeInterval(500),meeting:false,away:false)
+    precondition(history.costs.isEmpty && history.alerts.isEmpty)
+    var rule=scene
+    rule.trigger = .vacant
+    rule.room=room.id
+    precondition(rule.matches([occupancy],config:config,now:date,meeting:false))
+    precondition(!rule.matches([],config:config,now:date,meeting:false))
+    rule.trigger = .meeting
+    precondition(rule.matches([],config:config,now:date,meeting:true))
+    rule.trigger = .time
+    rule.minute=Calendar.current.component(.hour,from:date)*60+Calendar.current.component(.minute,from:date)
+    precondition(rule.matches([],config:config,now:date,meeting:false))
+    print("Pilot voice, exact targets, grants, scene conditions, power trends, discovery, isolation and launch audio passed.")
+  }
   @MainActor static func main() async throws {
     try flightChecks()
     try staffChecks()
     try homeChecks()
+    try await pilotChecks()
     try releaseChecks()
     horizonChecks()
     do {
       let domain=UUID().uuidString
       let settings=UserDefaults(suiteName:domain)!
       defer { settings.removePersistentDomain(forName:domain) }
+      precondition(CalendarAudio.policy(settings) == .quiet)
+      settings.set(CalendarAudio.narrate.rawValue,forKey:CalendarAudio.key)
+      precondition(CalendarAudio.policy(settings) == .narrate)
+      settings.set("invalid",forKey:CalendarAudio.key)
+      precondition(CalendarAudio.policy(settings) == .quiet)
       let silent=LaunchSequence(settings:settings)
       precondition(silent.mode == .visual && silent.visible)
       settings.set(LaunchVoice.full.rawValue,forKey:LaunchVoice.key)

@@ -63,6 +63,7 @@ extension HousePoint {
   }
 }
 struct HabitatPlot: View {
+  @Environment(\.accessibilityReduceMotion) private var reduced
   let rooms: [HomeZone], rows: [HousePoint], prefs: HomePreferences
   var image: CGImage?
   let angle: Double, flat: Bool
@@ -139,6 +140,7 @@ struct HabitatPlot: View {
             HStack(spacing: 4) {
               if w > 104 {
                 Image(systemName: items.first?.glyph ?? "square.dashed").foregroundStyle(tint)
+                  .symbolEffect(.pulse, options: .repeating, isActive: active && !reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled && items.contains(where: { $0.active }))
               }
               Text(r.name).font(.system(size: 14, weight: .semibold))
             }
@@ -157,7 +159,9 @@ struct HabitatPlot: View {
             if let pin = prefs.pins?[item.id] {
               Image(systemName: item.glyph).font(.system(size: 11, weight: .bold)).foregroundStyle(
                 HabitatSummary(rows: [item]).tint(prefs.longOn)
-              ).padding(4).background(space, in: Circle()).position(projection.position(r, pin))
+              ).symbolEffect(.pulse, options: .repeating, isActive: active && item.active && !reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled)
+                .animation(reduced ? nil : .easeInOut(duration: 0.45), value:item.state)
+                .padding(4).background(space, in: Circle()).position(projection.position(r, pin))
                 .allowsHitTesting(false)
             }
           }

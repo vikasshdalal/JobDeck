@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 9.2.1 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 9.3 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -26,6 +26,12 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Home Pilot and startup audio in 9.3
+
+Open **Smart Home → Pilot** to assign new devices, set voice aliases, review permissions, create scenes and check unusual activity or power demand. Try “status of the study lights” in Briefing. Physical actions require biometrics. An optional biometric grant lets one approved light respond directly to explicit voice requests for this session. Keep critical loads off this list.
+
+In **Studio → Startup**, choose **Step by step** or **Summary only** for spoken startup. The new sound switch, last playback status and **Replay current briefing** are in the same panel. Jobdeck waits for foreground and calendar readiness, retries interrupted speech and reserves time for the summary. Privacy, focus, meeting silence, Mute and Skip still apply.
 
 ## Automatic voice replies in 9.2.1
 

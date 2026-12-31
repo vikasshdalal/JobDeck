@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Setup](Setup.md) · [Development](Development.md) · [Security and data handling](../SECURITY.md)
 
-**Scope** · Jobdeck 9.2.1 for Mac, the optional Pocket targets, the bundled job engine and the separate integrations in this repository. These maps describe the source distribution. A particular installation can have fewer services, model packs or grants.
+**Scope** · Jobdeck 9.3 for Mac, the optional Pocket targets, the bundled job engine and the separate integrations in this repository. These maps describe the source distribution. A particular installation can have fewer services, model packs or grants.
 
 [Logical map](#logical-map) · [Technical map](#technical-map) · [Request paths](#request-paths) · [Smart Home](#smart-home) · [Storage and lifetime](#storage-and-lifetime) · [Maintenance](#maintenance)
 
@@ -54,7 +54,7 @@ Read each row left to right to locate the code that crosses a boundary. Some ada
 
 1. [VoiceInput](../macOS/App/Voice.swift) feeds 16 kHz mono audio to on-device recognition. A pause detector measures 50 ms frames. The default quiet interval is 0.9 seconds. Quiet or noisy input can take longer.
 2. On completion the final transcript is submitted once. Hands-free mode additionally checks the wake phrase or a permitted follow-up window. A wake phrase does not establish identity.
-3. Briefing resolves supported destinations, local answers or a proposed change. It can navigate to Smart Home or ask for its current readings. The home query handler has no path to submit a device command.
+3. Briefing resolves supported destinations, local answers or a proposed change. It can navigate to Smart Home or ask for its current readings. Status queries have no command authority. Explicit device requests go to the [Pilot router](../macOS/App/HomePilot.swift). [Pilot controls](../macOS/App/HomePilotView.swift) manage reviewed targets and session grants.
 4. [VoiceReply](../macOS/App/AssistantVoice.swift) applies playback settings. Apple speech or the optional [Kokoro worker](../macOS/neural_voice.py) speaks the selected answer. The microphone stream stays separate from synthesis.
 
 ### WhatsApp delivery and local learning
@@ -83,9 +83,9 @@ Reading a summary, transferring a file and approving an action have different ch
 | Refresh | Normally every 30 seconds while connected and visible. After a failure the polling interval increases to about 90 seconds. | A failed refresh, concealment or a snapshot older than 90 seconds prevents use as fresh hub data. A recent poll cannot guarantee a device recently reported. |
 | Map | [Sources](../macOS/App/HomeSources.swift) assigns entity IDs to rooms. [Floor plans](../macOS/App/HomePlan.swift) and pins remain local. | Saved assignments can survive an outage. An offline inventory does not establish current device state. |
 | Preview | [Camera preview](../macOS/App/HomeCamera.swift) requests a still or stream from the hub camera proxy on demand. | Integration support varies. A camera entity alone cannot guarantee a live stream. |
-| Act | The user permits a command and confirms with biometrics. The app checks eligibility and reads `GET /api/states/{entity_id}` before one `POST /api/services/{domain}/{service}`. | A changed reading or expired review blocks submission. After submission Jobdeck checks the state again after about two seconds. Unconfirmed results need physical or vendor verification. No automatic retry. |
+| Act | The user confirms with biometrics. Direct light voice requests can use a session grant approved for that specific light. Scenes require a fresh review. The app checks eligibility and reads `GET /api/states/{entity_id}` before one `POST /api/services/{domain}/{service}`. | A changed reading or expired review blocks submission. After submission Jobdeck checks the state again after about two seconds. Unconfirmed results need physical or vendor verification. No automatic retry. |
 
-Apple Home uses HomeKit on the phone. A separately approved snapshot of one room can appear in the Mac overview for five minutes. It does not populate the Home Assistant floor plan. See [voice examples and missing devices](SmartHome.md#missing-devices).
+[Home Pilot](SmartHome.md#home-pilot) supports device discovery, voice controls, read-only sensor imports and scene suggestions. Each action is verified separately. A direct voice request can use an existing session grant only for explicitly approved lights.\n\nApple Home uses HomeKit on the phone. A separately approved snapshot of one room can appear in the Mac overview for five minutes. It does not populate the Home Assistant floor plan. See [voice examples and missing devices](SmartHome.md#missing-devices).
 
 ## Storage and lifetime
 

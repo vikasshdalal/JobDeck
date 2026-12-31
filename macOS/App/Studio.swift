@@ -236,6 +236,9 @@ struct Studio: View {
   @AppStorage("studio.island") var island = false
   @AppStorage("studio.theme") var theme = OrbitTheme.orbital
   @AppStorage("studio.adaptive") var adaptive = true
+  @AppStorage(CalendarAudio.key) var calendarAudio = CalendarAudio.quiet
+  @AppStorage(LaunchCue.key) var launchSound = true
+  @AppStorage(LaunchCue.result) var launchStatus = ""
   @AppStorage("studio.greet") var greeting = false
   @AppStorage("studio.boot") var boot = true
   @AppStorage(LaunchVoice.key) var launchVoice = LaunchVoice.visual
@@ -268,7 +271,21 @@ struct Studio: View {
       Picker("Narration", selection: $launchVoice) {
         ForEach(LaunchVoice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
       }.pickerStyle(.segmented).disabled(!boot)
+      Picker("If Calendar is unavailable", selection: $calendarAudio) {
+        ForEach(CalendarAudio.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+      }.disabled(!boot || launchVoice == .visual)
+      Text("If meeting status is unknown, people nearby may hear the briefing. Detected meetings still follow Whisper mode. Reconnect Calendar from Briefing.").font(.caption).foregroundStyle(steel)
       Toggle("Include a greeting", isOn: $greeting)
+      Toggle("Play startup and completion sounds", isOn: $launchSound)
+        .disabled(!boot || launchVoice == .visual)
+      HStack {
+        Button("Replay current briefing") {
+          let report = LaunchReport.current(model, since: .distantPast)
+          model.reply.say(report.summary(now: .now))
+        }.disabled(model.reply.discreet || model.care.covered || model.pulse.voice.active)
+        Button("Stop audio") { model.reply.stop() }
+        Text(launchStatus).font(.caption).foregroundStyle(steel)
+      }
       Text("Uses your assistant voice. Spoken checks include counts and device status. Names, titles and message text stay private. Mute and Skip apply to one launch.").foregroundStyle(steel)
     }
     Panel("Assistant  /  On device") {

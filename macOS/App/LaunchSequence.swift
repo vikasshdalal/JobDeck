@@ -1,4 +1,46 @@
+import AVFoundation
 import SwiftUI
+
+// Short local power-up sound through normal media output, independent of alert volume.
+enum LaunchCue {
+  static func audio() -> Data {
+    let count = 7200
+    var data = Data()
+    func word(_ x: Int, _ n: Int) {
+      for shift in 0..<n { data.append(UInt8(truncatingIfNeeded: x >> (8 * shift))) }
+    }
+    data.append(contentsOf: "RIFF".utf8)
+    word(36 + 2 * count, 4)
+    data.append(contentsOf: "WAVEfmt ".utf8)
+    word(16, 4)
+    word(1, 2)
+    word(1, 2)
+    word(24000, 4)
+    word(48000, 4)
+    word(2, 2)
+    word(16, 2)
+    data.append(contentsOf: "data".utf8)
+    word(2 * count, 4)
+    for n in 0..<count {
+      let t = Double(n) / 24000
+      let envelope = min(1, t * 55) * exp(-11 * t) * min(1, (0.3 - t) * 60)
+      word(Int(6800 * envelope * sin(2 * .pi * (420 * t + 790 * t * t))), 2)
+    }
+    return data
+  }
+  static let key = "studio.launchCue"
+  static let result = "studio.lastLaunchAudio"
+}
+
+enum CalendarAudio: String, CaseIterable {
+  case quiet = "Stay silent"
+  case greeting = "Greeting only"
+  case narrate = "Continue briefing"
+  static let key = "studio.calendarAudio"
+  static func policy(_ defaults: UserDefaults) -> Self {
+    Self(rawValue: defaults.string(forKey: key) ?? "") ?? .quiet
+  }
+}
 
 enum LaunchVoice: String, CaseIterable {
   case full = "Step by step"
@@ -235,7 +277,31 @@ struct LaunchReport {
   private weak var dashboard: Dashboard?
   private let owner = UUID()
   private let since = Date()
+  private var cue: AVAudioPlayer?
   private var finishedSpeech = false
+  private var interrupted = false
+  private var useApple = false
+  private func record(_ status: String) {
+    settings.set(status, forKey: LaunchCue.result)
+  }
+  func background() {
+    guard visible, mode != .visual else { return }
+    cue?.stop()
+    if dashboard?.reply.owner == owner {
+      interrupted = true
+      dashboard?.reply.stop()
+    }
+  }
+  private func playCue(_ model: Dashboard) async {
+    guard settings.object(forKey: LaunchCue.key) as? Bool ?? true,
+      safe(model), mode != .visual, !Task.isCancelled
+    else { return }
+    cue = try? AVAudioPlayer(data: LaunchCue.audio())
+    cue?.volume = Float(min(1, max(0, model.reply.profile.volume)))
+    if cue?.play() == true { try? await Task.sleep(for: .milliseconds(310)) }
+    cue?.stop()
+    cue = nil
+  }
   private var limit = ContinuousClock.now
   private let settings: UserDefaults
   init(settings: UserDefaults = .standard) {
@@ -255,6 +321,8 @@ struct LaunchReport {
   }
   func mute(_ reason: String = "Muted for this launch") {
     if mode != .visual { dashboard?.personal.holdMorningSpeech() }
+    cue?.stop()
+    record(reason)
     mode = .visual
     quietReason = reason
     if dashboard?.reply.owner == owner { dashboard?.reply.stop() }
@@ -276,23 +344,75 @@ struct LaunchReport {
       && !model.pulse.voice.active
       && (!model.reply.talking || model.reply.owner == owner)
   }
-  private func speak(_ text: String, model: Dashboard) async {
-    guard !text.isEmpty, mode != .visual, !Task.isCancelled else { return }
-    guard safe(model) else {
-      mute("Quiet mode")
-      return
-    }
-    finishedSpeech = false
-    model.reply.say(text, owner: owner) { [weak self] in self?.finishedSpeech = true }
-    let deadline = min(limit, ContinuousClock.now.advanced(by: .seconds(stage == nil ? 22 : 11)))
-    while model.reply.owner == owner && !Task.isCancelled && ContinuousClock.now < deadline {
-      if !safe(model) {
-        mute("Quiet mode")
+  private func ready(_ model: Dashboard) async -> Bool {
+    let waitUntil = min(limit, ContinuousClock.now.advanced(by: .seconds(9)))
+    let waitForCalendar =
+      DaySource.calendar.enabled && (settings.object(forKey: "voice.quiet") as? Bool ?? true)
+    while !Task.isCancelled && mode != .visual && ContinuousClock.now < waitUntil {
+      if NSApp?.isActive != true {
+        quietReason = "Waiting for Jobdeck to return to the foreground"
+      } else if waitForCalendar && model.day.plan == nil && model.day.notes[.calendar] == nil {
+        quietReason = "Checking meeting status…"
+      } else {
         break
       }
-      try? await Task.sleep(for: .milliseconds(75))
+      try? await Task.sleep(for: .milliseconds(100))
     }
-    if !finishedSpeech && mode != .visual { mute("Speech interrupted") }
+    guard mode != .visual, !Task.isCancelled else { return false }
+    if NSApp?.isActive != true {
+      mute("Background launch · replay in Studio")
+    } else if waitForCalendar && model.day.plan == nil && CalendarAudio.policy(settings) == .quiet {
+      mute("Meeting status unavailable")
+    } else if model.reply.discreet {
+      mute("Quiet during a meeting, call or focus session")
+    } else if !safe(model) {
+      mute("Privacy or microphone in use")
+    } else {
+      quietReason = ""
+      return true
+    }
+    return false
+  }
+  private func speak(_ text: String, model: Dashboard) async {
+    guard !text.isEmpty, mode != .visual, !Task.isCancelled else { return }
+    let summary = stage == nil
+    let cutoff = summary ? limit : limit.advanced(by: .seconds(-24))
+    for attempt in 0...1 {
+      guard ContinuousClock.now < cutoff, await ready(model), ContinuousClock.now < cutoff else {
+        return
+      }
+      finishedSpeech = false
+      interrupted = false
+      let neural = !useApple && model.reply.usesNeural
+      model.reply.say(text, owner: owner, preferSystem: useApple) { [weak self] in
+        self?.finishedSpeech = true
+      }
+      let deadline = min(cutoff, ContinuousClock.now.advanced(by: .seconds(summary ? 23 : 16)))
+      while model.reply.owner == owner && !Task.isCancelled && ContinuousClock.now < deadline {
+        if NSApp?.isActive != true {
+          background()
+          break
+        }
+        if !safe(model) {
+          mute("Privacy or quiet mode")
+          return
+        }
+        try? await Task.sleep(for: .milliseconds(70))
+      }
+      guard !Task.isCancelled, mode != .visual else { return }
+      if finishedSpeech {
+        record(summary ? "Spoken briefing completed" : "Startup checks narrated")
+        return
+      }
+      if model.reply.owner == owner { model.reply.stop() }
+      if interrupted && attempt == 0 { continue }
+      if neural && attempt == 0 && ContinuousClock.now < cutoff {
+        useApple = true
+        continue
+      }
+      if summary { record("Speech interrupted · replay in Studio") }
+      return
+    }
   }
   private func present(_ model: Dashboard) async {
     let greet = settings.bool(forKey: "studio.greet")
@@ -309,24 +429,21 @@ struct LaunchReport {
     }
     defer { finish() }
     let start = ContinuousClock.now
-    limit = start.advanced(by: .seconds(55))
+    limit = start.advanced(by: .seconds(78))
+    record(mode == .visual ? "Screen only" : "Preparing startup audio")
     let checksEnd = start.advanced(by: .seconds(10))
     // Let existing readers start. Never prompt for a permission or run an extra scan.
     try? await Task.sleep(for: .milliseconds(320))
     if mode != .visual {
-      let quietCalendar =
-        DaySource.calendar.enabled && (settings.object(forKey: "voice.quiet") as? Bool ?? true)
-      let readiness = start.advanced(by: .seconds(3))
-      while (NSApp?.isActive != true
-        || (quietCalendar && model.day.plan == nil && model.day.notes[.calendar] == nil))
-        && ContinuousClock.now < readiness && !Task.isCancelled
-      {
-        try? await Task.sleep(for: .milliseconds(100))
-      }
-      if !safe(model) {
-        mute("Quiet mode")
-      } else if quietCalendar && model.day.plan == nil {
-        mute("Meeting status unavailable")
+      if await ready(model) {
+        await playCue(model)
+        if DaySource.calendar.enabled && model.day.plan == nil &&
+          CalendarAudio.policy(settings) == .greeting {
+          await speak(greeting, model: model)
+          if !Task.isCancelled && mode != .visual {
+            mute("Calendar unavailable · greeting only")
+          }
+        }
       }
       if mode == .full {
         await speak("Calibrating Jobdeck. Reading Mac resources.", model: model)
@@ -348,7 +465,7 @@ struct LaunchReport {
         report = .current(model, since: since)
         caption = report[source].state == .off ? report[source].detail : report[source].spoken
       }
-      if mode == .full {
+      if mode == .full && ContinuousClock.now < limit.advanced(by: .seconds(-24)) {
         let line = source == .system ? report[source].spoken : report.narration(source)
         await speak(line, model: model)
       }
@@ -365,7 +482,10 @@ struct LaunchReport {
     caption = report.summary(now: .now)
     if mode != .visual {
       await speak((greet ? greeting + " " : "") + caption, model: model)
-      if finishedSpeech { model.personal.holdMorningSpeech() }
+      if finishedSpeech {
+        model.personal.holdMorningSpeech()
+        await playCue(model)
+      }
     }
     if mode == .visual && !Task.isCancelled {
       try? await Task.sleep(for: .milliseconds(1400))

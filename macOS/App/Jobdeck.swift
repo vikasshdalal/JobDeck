@@ -25,7 +25,7 @@ struct JobdeckApp: App {
         .onDisappear { launch.skip() }
         .onReceive(model.care.$covered) { if $0 { launch.skip() } }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in
-          if launch.visible { launch.mute("Jobdeck is in the background") }
+          launch.background()
         }
         .modifier(PrivacyCover(care:model.care))
         .preferredColorScheme(.dark)
@@ -49,7 +49,7 @@ struct JobdeckApp: App {
           model.learner.start(model)
           model.pulse.start(model)
           model.reply.focusing = { [weak center = model.personal] in center?.focusing == true }
-          model.reply.inMeeting = { [weak day = model.day, weak flight = model.flight] in flight?.call == true || (day?.plan?.ongoing(.now) ?? 0) > 0 }
+          model.reply.inMeeting = { [weak day = model.day, weak flight = model.flight] in flight?.call == true || day?.plan?.meetings.contains { $0.busy && $0.slot.start <= Date() && Date() < $0.slot.end } == true }
           model.day.start()
           model.care.start(model)
           model.personal.start(model)

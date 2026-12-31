@@ -249,6 +249,8 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
   private var receivedAudio = false
   private var hasSignal = false
   private var lastAudio = 0.0
+  private(set) var finalSpeech = false
+  private var reachedLimit = false
 
   func stop(_ message: String = "") {
     token = UUID()
@@ -268,7 +270,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     level = 0
     status = message
   }
-  private func complete(_ error: Error?, id: UUID) {
+  private func complete(_ error: Error?, id: UUID, finalized: Bool = true) {
     guard token == id else { return }
     guard NSApp.isActive else {
       stop("Microphone off · Jobdeck lost focus")
@@ -276,7 +278,9 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     }
     if let submit = phrase?.drain() {
       stop(error == nil ? "Microphone off" : "Using the last recognized words")
+      finalSpeech = finalized && error == nil && !reachedLimit
       submit()
+      finalSpeech = false
     } else if let error {
       let code = (error as NSError).code
       stop(
@@ -303,7 +307,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     finishAudio?()
     Task {
       try? await Task.sleep(for: .seconds(4))
-      if token == id { complete(nil, id: id) }
+      if token == id { complete(nil, id: id, finalized:false) }
     }
   }
   func start(update: @escaping (String) -> Void, submit: @escaping (String) -> Void) async {
@@ -312,6 +316,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     let id = token
     active = true
     phrase = SpokenQuestion(submit: submit)
+    reachedLimit = false
     receivedAudio = false
     hasSignal = false
     status = "Checking microphone access…"
@@ -430,7 +435,8 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
           guard self.token == id, self.recording else { return }
           let now = ProcessInfo.processInfo.systemUptime
           // Some inputs stop delivering buffers entirely during silence.
-          if now - start >= 18 || (self.receivedAudio && now - self.lastAudio >= dropout
+          if now - start >= 18 { self.reachedLimit=true; break }
+          if (self.receivedAudio && now - self.lastAudio >= dropout
             && self.phrase?.words.isEmpty == false) { break }
           if now - start >= 4 && !self.receivedAudio {
             self.stop("No audio from \(name). Check Sound → Input and try again.")

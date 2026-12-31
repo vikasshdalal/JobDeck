@@ -160,6 +160,8 @@ macOS/App/HomeCamera.swift
 macOS/App/HomeConsole.swift
 macOS/App/HomeHabitat.swift
 macOS/App/HomeOrbit.swift
+macOS/App/HomePilot.swift
+macOS/App/HomePilotView.swift
 macOS/App/HomePlan.swift
 macOS/App/HomeSignals.swift
 macOS/App/HomeSources.swift

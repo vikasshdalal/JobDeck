@@ -1,6 +1,6 @@
 # Privacy and security
 
-**Flight Deck** · Review [display privacy, call signals, task handoff and physical controls](docs/Flight.md). Mac device commands require biometrics. The session block clears grants but cannot recall submitted commands. The optional Maps ETA shares both places and arrival time with Apple. Only share selected mail and occupancy signals with permission.
+**Flight Deck** · Review [display privacy, call signals, task handoff and physical controls](docs/Flight.md). Mac device commands require biometric approval. A separate session grant permits direct voice power changes for an explicitly approved light. Nearby voices can operate it during listening. Scenes and other supported actions require fresh biometric confirmation. The session block clears grants but cannot recall submitted commands. The optional Maps ETA shares both places and arrival time with Apple. Only share selected mail and occupancy signals with permission.
 
 **Chief of Staff** · [Review memory visibility, routine retention and model routing](docs/Chief.md). Goals and approved facts are private local records. Optional API advice requires disabling offline mode, opting in and confirming role names and urgency levels for each request.
 

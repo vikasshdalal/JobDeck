@@ -31,6 +31,7 @@ struct HomeMapping: Codable {
   var meter: String
   var appliances: [String: Double]
   var devices: [String]?
+  var pilot: HomeSetup?
   mutating func remove(_ id: UUID) {
     assigned = assigned.filter { $0.value != id }
     pins = pins?.filter { assigned[$0.key] != nil }
@@ -54,6 +55,7 @@ struct HomePreferences: Codable {
   var autoReconnect: Bool?
   var otherHubs: [String: HomeMapping]?
   var devices: [String]?
+  var pilot: HomeSetup?
   var savedIDs: [String] { Set(devices ?? []).union(assigned.keys).sorted() }
 
   static func hubID(_ address: String) -> String {
@@ -68,13 +70,14 @@ struct HomePreferences: Codable {
     if !server.isEmpty && nextID != oldID {
       if otherHubs == nil { otherHubs = [:] }
       otherHubs?[oldID] = HomeMapping(
-        assigned: assigned, pins: pins, meter: meter, appliances: appliances, devices: devices)
+        assigned: assigned, pins: pins, meter: meter, appliances: appliances, devices: devices, pilot: pilot)
       let saved = otherHubs?.removeValue(forKey: nextID)
       assigned = saved?.assigned ?? [:]
       pins = saved?.pins
       appliances = saved?.appliances ?? [:]
       meter = saved?.meter ?? ""
       devices = saved?.devices
+      pilot = saved?.pilot
     }
     server = address
   }
@@ -87,10 +90,11 @@ struct HomePreferences: Codable {
     appliances = [:]
     meter = ""
     devices = nil
+    pilot = nil
     otherHubs = nil
   }
   mutating func assign(_ entity: String, to room: UUID?) {
-    if assigned[entity] != room { pins?[entity] = nil }
+    if assigned[entity] != room { pins?[entity] = nil; pilot?.reviewed[entity] = nil }
     assigned[entity] = room
   }
   mutating func remove(_ id: UUID) {

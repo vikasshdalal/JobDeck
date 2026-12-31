@@ -80,13 +80,18 @@ struct HomeConsole: View {
         if !station.receipt.isEmpty { Text(station.receipt).foregroundStyle(gold) }
         Picker("Home tools", selection: $section) {
           ForEach(
-            ["Overview", "Floor plan", "Sources", "Routines", "Energy", "Safety", "Upkeep"],
+            ["Overview", "Floor plan", "Sources", "Pilot", "Routines", "Energy", "Safety", "Upkeep"],
             id: \.self
           ) {
             Text($0)
           }
         }.pickerStyle(.segmented).labelsHidden()
+        if !station.insights.suggested.isEmpty && fresh && section != "Pilot" {
+          Button("\(station.insights.suggested.count) scene suggestions · Review in Pilot") { section="Pilot" }
+        }
         switch section {
+        case "Pilot": HomePilotView(station:station,controls:controls,now:now)
+          .id(config.server)
         case "Floor plan":
           HomePlanEditor(station: station, controls: controls, selected: $selected, level: $floor)
         case "Sources":
@@ -146,6 +151,15 @@ struct HomeConsole: View {
       let current = station.fresh(now)
       let inventory = current ? station.inventory : []
       let missing = inventory.filter { config.assigned[$0.id] == nil }.count
+      if current {
+        let discovered=station.inventory.filter { !config.setup.seen.contains($0.id) && config.assigned[$0.id]==nil }
+        if !discovered.isEmpty || !station.insights.alerts.isEmpty {
+          Panel("Home signals") {
+            if !discovered.isEmpty { Button("\(discovered.count) unreviewed devices · Open Pilot"){section="Pilot"} }
+            ForEach(station.insights.alerts.prefix(4),id:\.self){Text($0).foregroundStyle(gold)}
+          }
+        }
+      }
       Panel("Habitat   /   Whole house") {
         HStack {
           Button(config.rooms.isEmpty ? "Create or import a plan" : "Edit floor plan") {

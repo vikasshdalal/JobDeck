@@ -297,7 +297,7 @@ struct Ask: View {
           disarm()
           return
         }
-        if !voice.active && (!reply.talking || interrupt) && !agent.reasoning && plan == nil
+        if !voice.active && !model.dwelling.busy && model.dwelling.proposal == nil && (!reply.talking || interrupt) && !agent.reasoning && plan == nil
           && !saving
         {
           let duringAnswer = reply.talking
@@ -322,7 +322,7 @@ struct Ask: View {
               if question.isEmpty {
                 until = Date().addingTimeInterval(12)
               } else {
-                ask(question, spoken: true)
+                ask(question, spoken: true, explicitVoice: wake != nil)
               }
             })
           while voice.active && !Task.isCancelled {
@@ -363,7 +363,7 @@ struct Ask: View {
     aloud = ""
     agent.clearQuestion()
   }
-  private func ask(_ value: String, spoken: Bool = false, preview: Bool = false) {
+  private func ask(_ value: String, spoken: Bool = false, preview: Bool = false, explicitVoice: Bool = false) {
     guard !model.care.covered else { return }
     cancel()
     input = value
@@ -376,6 +376,7 @@ struct Ask: View {
     }
     if ["forget that", "forget context", "clear context"].contains(raw.lowercased()) && !preview {
       cursor = BriefingCursor()
+      model.dwelling.clearVoiceContext()
       conversation = Conversation()
       model.pulse.phone.session.clear()
       message = "Conversation context cleared."
@@ -393,6 +394,15 @@ struct Ask: View {
       }
       return
     }
+    if !preview, DayCommand.parse(raw) == nil, let request = HomeIntent.parse(raw) {
+      let response = model.dwelling.prepare(request, directVoice: spoken && explicitVoice && voice.finalSpeech, spoken: spoken)
+      if model.dwelling.proposal != nil && armed { disarm() }
+      agent.preview(response)
+      aloud = response.speech
+      if spoken && speak && NSApp.isActive && !aloud.isEmpty { reply.say(aloud) }
+      return
+    }
+    if !preview { model.dwelling.clearVoiceContext() }
     if let answer = model.flightAnswer(raw) ?? model.staffAnswer(raw) {
       guard !preview else { return }
       model.flight.record("Local advisory prepared")
@@ -546,7 +556,7 @@ struct Ask: View {
             input = ""
             task = Task {
               guard !Task.isCancelled else { return }
-              await voice.start(update: { input = $0 }, submit: { ask($0, spoken: true) })
+              await voice.start(update: { input = $0 }, submit: { ask($0, spoken: true, explicitVoice: true) })
             }
           }
         } label: {
@@ -628,6 +638,11 @@ struct Ask: View {
         }
       }.buttonStyle(ControlStyle(tint: ice)).disabled(
         saving || plan != nil || (voice.active && !armed))
+      PilotReview(station:model.dwelling, spoken:speak)
+      DisclosureGroup("Home voice commands") {
+        Text("Try “turn off the kitchen lights”, “dock the robot”, “show me the front door camera” or “run scene movie night”. Enable targets in Pilot first.").foregroundStyle(steel)
+        Button("Open Smart Home") { disarm(); model.open(.smartHome) }
+      }
       DisclosureGroup("Planning and focus commands") {
         Text(DayCommand.examples.joined(separator:"   ·   ")).textSelection(.enabled).foregroundStyle(steel)
       }
@@ -704,6 +719,7 @@ struct Ask: View {
     }.padding(16).panel().onAppear { focus = true }.onDisappear {
       cancel()
       conversation = Conversation()
+      model.dwelling.clearVoiceContext()
       disarm()
     }
     .onChange(of: reply.talking) {
@@ -715,6 +731,7 @@ struct Ask: View {
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification))
     { _ in
       reply.stop()
+      model.dwelling.clearVoiceContext()
       if armed { disarm() }
       if voice.recording || voice.finishing || (voice.active && !input.isEmpty) {
         voice.stop("Microphone off · Jobdeck lost focus")

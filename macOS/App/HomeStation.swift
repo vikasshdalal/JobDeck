@@ -118,8 +118,8 @@ struct HomeBridge {
     }
     return data
   }
-  func list() async throws -> [HousePoint] {
-    try HousePoint.decode(try await fetch("states"), cameras: true)
+  func list(extras: Set<String>) async throws -> HomeCatalog {
+    try HomeCatalog.decode(try await fetch("states"), extras: extras)
   }
   func cameraRequest(_ id: String, still: Bool) throws -> URLRequest {
     guard id.range(of: #"^camera\.[a-z0-9_]+$"#, options: .regularExpression) != nil,
@@ -168,6 +168,14 @@ struct HomeBridge {
   @Published private(set) var enabled = Set<String>()
   @Published private(set) var failed = false
   @Published private(set) var cameras = [HousePoint]()
+  @Published private(set) var insights = HomeInsights()
+  @Published private(set) var extraCandidates = [HousePoint]()
+  @Published private(set) var omitted = [String: Int]()
+  @Published private(set) var directLights = [String: String]()
+  @Published private(set) var proposal: HomeProposal?
+  @Published private(set) var voiceCamera: HousePoint?
+  private var recall: HomeRecall?
+  private var proposedByVoice = false
   var inventory: [HousePoint] { points + cameras }
   let video = RoomCamera()
   func viewCamera(_ id: String, still: Bool) {
@@ -326,6 +334,7 @@ struct HomeBridge {
     operation = nil
     model?.flight.presence = ""
     video.stop()
+    resetPilot()
     cameras = []
     bridge = nil
     points = []
@@ -342,6 +351,7 @@ struct HomeBridge {
   }
   func hide() {
     video.stop()
+    resetPilot()
     clearRoom()
     enabled = []
     auth?.invalidate()
@@ -354,6 +364,14 @@ struct HomeBridge {
     var p = preferences
     block(&p)
     if let id = video.entity, p.assigned[id] != preferences.assigned[id] { video.stop() }
+    if p.pilot?.reviewed != preferences.pilot?.reviewed || p.assigned != preferences.assigned
+      || p.server != preferences.server
+    {
+      proposal = nil
+      recall = nil
+      directLights = directLights.filter { p.setup.reviewed[$0.key] == $0.value }
+      if p.server != preferences.server { directLights.removeAll() }
+    }
     controls.state.dwelling = p
     controls.save()
   }
@@ -364,7 +382,8 @@ struct HomeBridge {
     lastAttempt = Date()
     operation = Task {
       do {
-        let list = try await client.list()
+        let catalog = try await client.list(extras: preferences.setup.extra)
+        let list = catalog.points
         let rows = list.filter { $0.domain != "camera" }
         guard version == id else { return }
         let ids = list.map(\.id).sorted()
@@ -399,7 +418,19 @@ struct HomeBridge {
         points = rows
         stamp = Date()
         failed = false
+        extraCandidates = catalog.candidates
+        omitted = catalog.omitted
+        directLights = directLights.filter { id, binding in
+          rows.contains { $0.id == id && !$0.unknown && preferences.binding($0) == binding }
+        }
         journal.observe(rows, config: preferences, now: .now)
+        let meeting =
+          model?.day.plan?.meetings.contains { $0.busy && $0.slot.contains(Date()) } == true
+        let prior = insights.suggested
+        insights.observe(rows, config: preferences, now: .now, meeting: meeting, away: away != nil)
+        if !insights.suggested.subtracting(prior).isEmpty, model?.flight.locked == false {
+          model?.flight.record("Home scene ready for review",group:"Home")
+        }
         status = "\(rows.count) readings · \(cameras.count) cameras · updates every 30 seconds"
       } catch {
         guard version == id else { return }
@@ -411,6 +442,7 @@ struct HomeBridge {
           return
         }
         failed = true
+        resetPilot()
         enabled = []
         status =
           "No current readings. Verify the address, HTTPS trust and network. Retry or disconnect."
@@ -546,5 +578,205 @@ struct HomeBridge {
     }
     let detail = valid.prefix(8).map { $0.label + " · " + $0.reading }.joined(separator: "\n")
     return .init(speech + "\n" + detail, "home", speak: speech)
+  }
+}
+
+// Session grants never come from a transcript, a scene file or the learner.
+extension HomeStation {
+  private func resetPilot() {
+    voiceCamera = nil
+    proposal = nil
+    recall = nil
+    directLights = [:]
+    insights = HomeInsights()
+    extraCandidates = []
+    omitted = [:]
+  }
+  func clearVoiceContext() {
+    if voiceCamera != nil { video.stop() }
+    voiceCamera = nil
+    recall = nil
+    proposal = nil
+  }
+  func dismissScene(_ id: UUID) { insights.suggested.remove(id) }
+  func cancelReview() { proposal = nil }
+  func revoke(_ id: String) {
+    directLights[id] = nil
+    proposal = nil
+    recall = nil
+  }
+  private var pilotReady: Bool {
+    connected && fresh(.now) && model?.flight.locked == false && NSApp.isActive
+      && model?.controls.issue.isEmpty == true && model?.care.covered == false
+      && bridge?.root.absoluteString == preferences.server
+  }
+  func enableLight(_ p: HousePoint) {
+    guard pilotReady, !busy, let model, points.contains(p), p.domain == "light", !p.unknown,
+      preferences.setup.reviewed[p.id] == preferences.binding(p)
+    else { return }
+    let binding = preferences.binding(p)
+    let id = version
+    let local = LAContext()
+    local.localizedFallbackTitle = ""
+    auth = local
+    busy = true
+    operation = Task {
+      defer {
+        if version == id {
+          auth = nil
+          busy = false
+        }
+      }
+      do {
+        guard
+          try await local.evaluatePolicy(
+            .deviceOwnerAuthenticationWithBiometrics,
+            localizedReason:
+              "Allow direct voice power for this noncritical light until disconnect: " + p.id),
+          id == version, pilotReady, preferences.binding(p) == binding,
+          preferences.setup.reviewed[p.id] == binding,
+          points.contains(p)
+        else { return }
+        directLights[p.id] = binding
+        model.controls.note("Session light voice permission approved", "Home Assistant")
+        receipt = "Direct voice enabled for one light this session."
+      } catch { if version == id { receipt = "Light permission not granted." } }
+    }
+  }
+  func prepare(_ intent: HomeIntent, directVoice: Bool = false, spoken: Bool = false) -> LiveAnswer
+  {
+    proposal = nil
+    receipt = ""
+    guard pilotReady else {
+      return .init("Check the hub connection, privacy and Home lock in Smart Home.", "home")
+    }
+    let router = HomeRouter(config: preferences, rows: inventory, session: version, recall: recall)
+    recall = nil
+    do {
+      if case .status(let target) = intent {
+        let found = try router.match(target, domains: ["light"])
+        recall = HomeRecall(
+          targets: Dictionary(uniqueKeysWithValues: found.map { ($0.id, preferences.binding($0)) }),
+          expiry: Date().addingTimeInterval(25))
+        let spoken =
+          "\(found.filter{$0.state=="on"}.count) on, \(found.filter{$0.state=="off"}.count) off, \(found.filter(\.unknown).count) unavailable."
+        return .init(
+          spoken + "\n"
+            + found.prefix(8).map { $0.label + " · " + $0.reading }.joined(separator: "\n"), "home",
+          speak: spoken)
+      }
+      let plan = try router.proposal(intent)
+      if plan.direct(directLights, microphone: directVoice) {
+        guard !busy else { return .init("A device check is running. Please ask again.", "home") }
+        run(plan, direct: true, spoken: spoken)
+        return .init("Checking the approved lights…", "home", speak: "")
+      }
+      proposedByVoice = spoken
+      proposal = plan
+      return .init("Review the target and authenticate on this Mac.", "home")
+    } catch {
+      recall = nil
+      return .init(error.localizedDescription, "home")
+    }
+  }
+  func approve(_ item: HomeProposal, spoken: Bool) {
+    guard proposal?.id == item.id, !busy else { return }
+    proposal = nil
+    run(item, direct: false, spoken: spoken && proposedByVoice)
+  }
+  private func valid(_ plan: HomeProposal, direct: Bool) -> Bool {
+    guard plan.session == version, pilotReady, plan.validAge,
+      plan.scene.map({ preferences.setup.scenes.contains($0) }) ?? true,
+      !direct || plan.direct(directLights, microphone: true)
+    else { return false }
+    return plan.bindings.allSatisfy { id, binding in
+      preferences.setup.reviewed[id] == binding
+        && inventory.contains { $0.id == id && !$0.unknown && preferences.binding($0) == binding }
+    }
+  }
+  private func run(_ plan: HomeProposal, direct: Bool, spoken: Bool) {
+    guard let client = bridge, !busy, valid(plan, direct: direct) else {
+      receipt = "Expired or unavailable. Review again."
+      return
+    }
+    let id = version
+    let local = LAContext()
+    local.localizedFallbackTitle = ""
+    auth = local
+    busy = true
+    receipt = direct ? "Verifying light state…" : "Waiting for biometric approval…"
+    operation = Task {
+      var verified = 0
+      var submitted = false
+      defer {
+        if id == version {
+          busy = false
+          auth = nil
+          if spoken && NSApp.isActive && !CareMonitor.isHidden
+            && UserDefaults.standard.object(forKey: "briefing.speakAnswers") as? Bool != false
+            && model?.pulse.voice.active == false
+          {
+            model?.reply.say(receipt)
+          }
+          if plan.camera == nil { refresh() }
+        }
+      }
+      do {
+        if !direct {
+          let reason =
+            plan.camera == nil
+            ? "Approve \(plan.changes.count) reviewed home action(s)"
+            : "View the selected camera on this Mac"
+          guard
+            try await local.evaluatePolicy(
+              .deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
+          else { throw CancellationError() }
+        }
+        guard valid(plan, direct: direct) else { throw CancellationError() }
+        if let camera = plan.camera {
+          guard cameras.contains(camera), preferences.assigned[camera.id] != nil else {
+            throw CancellationError()
+          }
+          voiceCamera = camera
+          viewCamera(camera.id, still: plan.still)
+          receipt = "Opening the camera preview on screen."
+          return
+        }
+        // A scene is a sequence of individual operations. A failure stops the remainder.
+        try await plan.apply(
+          valid: { valid(plan, direct: direct) && points.contains($0.point) },
+          read: { point in
+            guard id == version else { throw CancellationError() }
+            let result = try await client.read(point)
+            guard id == version else { throw CancellationError() }
+            return result
+          },
+          send: { command in
+            enabled.remove(command.point.id)
+            model?.controls.note(
+              direct ? "Approved light voice request" : "Reviewed home action", "Home Assistant")
+            guard valid(plan, direct: direct) else { throw CancellationError() }
+            submitted = true
+            try await client.request(command)
+            try await Task.sleep(for: .seconds(2))
+          },
+          verified: { verified += 1; submitted = false })
+        if let scene = plan.scene { dismissScene(scene.id) }
+        if plan.scene == nil
+          && plan.changes.allSatisfy({ ["switch", "light"].contains($0.point.domain) })
+        {
+          recall = HomeRecall(targets: plan.bindings, expiry: Date().addingTimeInterval(25))
+        }
+        receipt = verified == 1 ? "Device change verified." : "\(verified) changes verified."
+        model?.controls.note(receipt, "Home Assistant")
+      } catch {
+        guard id == version else { return }
+        recall = nil
+        receipt =
+          "Stopped. \(verified) verified. "
+          + (submitted ? "Check the device before retrying." : "No further requests sent.")
+        model?.controls.note(receipt, "Home Assistant")
+      }
+    }
   }
 }

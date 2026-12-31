@@ -1,4 +1,4 @@
-# Orbit Home · Jobdeck 9.2.1
+# Orbit Home · Jobdeck 9.3
 
 [Home architecture](Architecture.md#smart-home) · [Missing devices](#missing-devices) · [Voice and control](#home-voice-and-control)
 
@@ -66,7 +66,7 @@ A generic text sensor, scene, script or button can exist in Home Assistant witho
 
 ## Home voice and control
 
-In **Briefing → Speak**, ask “Home status”, “Home energy”, “Are any windows open?” or “Is the robot cleaning?” Pause for the answer. “Open Smart Home” navigates to the panel. Spoken summaries omit device names. A spoken command cannot operate equipment in Jobdeck 9.2.1.
+In **Briefing → Speak**, ask “Home status”, “Home energy”, “Are any windows open?” or “Is the robot cleaning?” Pause for the answer. “Open Smart Home” navigates to the panel. Spoken summaries omit device names. A spoken command cannot operate equipment in Jobdeck 9.3.
 
 | Current hub entity state | Action available in the Mac interface |
 | --- | --- |
@@ -79,6 +79,27 @@ In **Briefing → Speak**, ask “Home status”, “Home energy”, “Are any 
 Choose **Permit one command** beside the entity in **Sources** or its room. Check the target and select **Authenticate and send**. Jobdeck requires Mac biometrics and verifies state before and after the request. Never enable control of a switch connected to critical equipment.
 
 For separate hands-free device control, configure [Home Assistant Assist](https://www.home-assistant.io/voice_control/) and review [which entities are exposed](https://www.home-assistant.io/voice_control/voice_remote_expose_devices/). Start with one noncritical light. Check automatic exposure of new entities as well. [Assist on Apple devices](https://www.home-assistant.io/voice_control/apple/) is one way to issue those commands. Assist runs under Home Assistant's policies. Jobdeck's biometric review does not apply to that route.
+
+## Home Pilot
+
+Open **Smart Home → Pilot** with the intended hub connected and a current reading. First enable one noncritical device in **Devices**. Check its name and entity ID against the physical equipment. Assign a room, save any voice alias, then click **Enable for review**. Editing the alias or room can invalidate a prior permission.
+
+| Feature | How to use it |
+| --- | --- |
+| H13 · Voice requests | In Briefing use **Speak**, or say the wake phrase in an armed session. Try “turn the reading lamp off”, “pause the speaker” or “send the robot back to its dock”. The supported actions are listed above. Review the proposed targets and use Mac biometrics. |
+| H14 · Discovery | The normal hub refresh detects newly exposed entities. Use **New only** for unassigned, unseen devices. **Mark shown as seen** acknowledges only displayed rows. Pairing and network discovery belong to Home Assistant. |
+| H15 · Name matching | Give devices unique aliases or use a room and type. “Study lights” targets the assigned lights on that floor plan. Missing or ambiguous matches stop the request. A room with multiple lights needs the plural or a unique name. |
+| H16 · Camera viewing | Assign and enable a supported camera. Say “show me the entrance camera” or “snapshot of the entrance camera”. Review and authenticate to open the private feed in Briefing. Close the preview when done. |
+| H17 · Scenes | In **Scenes** select one to eight reviewed actions. Save a name such as “Movie night”. Say “run scene movie night” or click **Review**. Already satisfied power steps are skipped. After biometric approval the remaining steps run sequentially. A failure leaves completed changes in place and stops later steps. |
+| H18 · Power forecast | Set a tariff in **Energy**. **Pilot → Insights** projects 24-hour usage and cost from up to an hour of observed power. It needs three readings spanning at least 50 seconds. This assumes constant average use. Avoid adding overlapping meters. |
+| H19 · Anomalies | Insights flags sustained spikes, long-running loads, potential waste in rooms reporting vacancy and activity while marked away. A sustained spike needs at least eight samples and the last two readings above both 150 W and 2.5 times the prior median. These are advisory signals. |
+| H20 · Context | Choose a suggestion trigger when saving a scene. Local time, a busy Calendar event, wet hub weather or an occupancy sensor in a selected room can queue review on a fresh poll. Dismiss a suggestion to silence it until the condition clears. Brief events can be missed. Automation stops at the review step. |
+| H21 · Follow-ups | Ask “status of the study lights”, then “turn those off too” within 25 seconds. A verified power action can also establish a selection. A changed binding or expired selection requires naming the devices again. |
+| H22 · Permissions | Voice is off per device until enabled. For a noncritical light only, **Allow direct** requests biometric consent for this session. A completed Speak request or explicit wake phrase can then operate the granted light. Typed requests, unprompted follow-ups and scenes always need review. A wake phrase does not identify a person. Nearby voices can issue requests. |
+| H23 · Live plan | Active room symbols and pinned device icons pulse in the map. Changes reflect the most recent hub poll. Reduce Motion and Low Power Mode suppress repeating effects. |
+| H24 · Integrations | Use **Pilot → Integrations** for provider setup, hub management, missing mappings, filtered domains and optional read-only numeric or binary sensors. Use **Other integration** with an installed provider domain. Vendor onboarding and third-party code installation stay in Home Assistant. |
+
+Direct permissions end on disconnect, failed refresh, concealment, control blocking or app restart. Use **Revoke direct**, **Revoke all** or **Disable** to remove access. Review eligibility, scene definitions, aliases, additional sensor choices and seen IDs are stored locally per hub. Stored settings contain no ongoing authority to execute a physical change. Voice excludes locks, covers, garage doors, alarm actions and arbitrary Home Assistant scripts. Never classify a critical load as a safe light or switch.
 
 ## Mac connection
 

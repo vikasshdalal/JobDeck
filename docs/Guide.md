@@ -267,7 +267,7 @@ The importer replaces the previous local index at `~/.local/share/mac-job-dashbo
 
 ### Voice commands and follow-ups
 
-Choose **Professional**, **Friendly**, **Witty** or **Executive** in Studio for local response phrasing. Voice selection, speed and pitch remain in Briefing. The waveform shows microphone level during capture and word timing during playback. Click it to submit or stop.
+Choose **Professional**, **Friendly**, **Witty** or **Executive** in Studio for local response phrasing. Voice selection and speed are in Briefing. Pitch is adjustable for Apple voices. The waveform shows microphone level during capture and audio level or word timing during playback. Click it to submit or stop.
 
 **Hands-free** is off at launch. Configure a two-to-five-word wake phrase in Studio, then enable Hands-free in Briefing. Say “Hello Orbit, how much memory do I have?” or say the phrase alone and follow with a question within twelve seconds. The app runs short on-device recognition sessions while armed. Pauses between sessions can miss speech. Disarm, switch away from Briefing or leave the app to stop. A wake phrase is not identity verification.
 
@@ -452,7 +452,9 @@ history. Optional internet checks and companion sharing start off.
 
 ![Assistant voice controls](images/voice.png)
 
-In **⌘K → Briefing → Voice**, select a type and English region, then choose
+Open **⌘K → Briefing → Voice**. With the [local neural speech pack](NeuralVoice.md) installed, choose **Kokoro · Neural** and preview an English voice. Adjust speed and volume. Pitch is controlled by the neural voice itself.
+
+For **Apple voices**, select a type and English region, then choose
 a named voice. **Other** lists voices for which macOS does not specify a
 gender. Changing one filter can clear the other if the combination is
 unavailable. **Automatic** prefers Premium, then Enhanced voices among

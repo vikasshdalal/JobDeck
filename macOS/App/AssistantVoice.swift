@@ -50,6 +50,9 @@ struct ReplyVoice: Identifiable, Equatable {
 }
 
 struct SpeechProfile: Codable, Equatable {
+  // Optional for settings saved before local neural voices were introduced.
+  var useNeural: Bool?
+  var neuralVoice: NeuralVoice?
   var kind = ReplyVoice.Kind.any
   var accent = ""
   var identifier = ""
@@ -72,16 +75,7 @@ struct SpeechProfile: Codable, Equatable {
       ?? voices.first { $0.accent == accent } ?? voices.first { $0.kind == kind } ?? voices.first
   }
   func utterance(_ text: String, voices: [ReplyVoice]) -> AVSpeechUtterance {
-    var line = text.replacingOccurrences(of: " · ", with: ", ")
-      .replacingOccurrences(of: "\n", with: " ")
-    for (unit, name) in [
-      ("KB", "kilobytes"), ("MB", "megabytes"), ("GB", "gigabytes"), ("TB", "terabytes"),
-    ] {
-      line = line.replacingOccurrences(
-        of: #"\b"# + unit + #"\b"#, with: name, options: .regularExpression)
-    }
-    line = line.replacingOccurrences(of: "/s", with: " per second")
-      .replacingOccurrences(of: "%", with: " percent")
+    let line = SpeechText.readable(text)
     let speech = AVSpeechUtterance(string: line)
     speech.voice =
       selected(voices).flatMap { AVSpeechSynthesisVoice(identifier: $0.id) }
@@ -95,6 +89,14 @@ struct SpeechProfile: Codable, Equatable {
 
 @MainActor final class VoiceReply: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
   private let speaker = AVSpeechSynthesizer()
+  private var worker: NeuralWorker?
+  private var renderTask: Task<Void, Never>?
+  private var releaseTask: Task<Void, Never>?
+  private var player: AVAudioPlayer?
+  private var generation = UUID()
+  @Published private(set) var neuralAvailable = NeuralWorker.available
+  @Published private(set) var fallback = ""
+  var usesNeural: Bool { profile.useNeural != false && neuralAvailable }
   private let defaults: UserDefaults
   private var current: AVSpeechUtterance?
   @Published private(set) var talking = false
@@ -113,6 +115,8 @@ struct SpeechProfile: Codable, Equatable {
     didSet {
       guard profile != oldValue else { return }
       if talking { stop() }
+      if !usesNeural { releaseWorker() }
+      fallback = ""
       defaults.set(try? JSONEncoder().encode(profile), forKey: SpeechProfile.key)
     }
   }
@@ -122,10 +126,15 @@ struct SpeechProfile: Codable, Equatable {
     super.init()
     speaker.delegate = self
   }
-  func refresh() { voices = ReplyVoice.installed() }
+  func refresh() {
+    voices = ReplyVoice.installed()
+    neuralAvailable = NeuralWorker.available
+  }
   var focusing: () -> Bool = { false }
   var inMeeting: () -> Bool = { false }
-  var discreet: Bool { focusing() || (defaults.object(forKey: "voice.quiet") as? Bool ?? true) && inMeeting() }
+  var discreet: Bool {
+    focusing() || (defaults.object(forKey: "voice.quiet") as? Bool ?? true) && inMeeting()
+  }
   private(set) var owner: UUID?
   private var completion: (() -> Void)?
   func say(_ text: String, owner: UUID? = nil, onFinish: (() -> Void)? = nil) {
@@ -133,19 +142,122 @@ struct SpeechProfile: Codable, Equatable {
     guard !CareMonitor.isHidden, !discreet else { return }
     guard !text.isEmpty else { return }
     if voices.isEmpty { refresh() }
-    let utterance = profile.utterance(text, voices: voices)
-    if text.range(of: "[ऀ-ॿ]", options: .regularExpression) != nil {
-      guard let hindi = AVSpeechSynthesisVoice(language: "hi-IN"), hindi.language.hasPrefix("hi")
-      else { return }
-      utterance.voice = hindi
-    }
+    fallback = ""
     self.owner = owner
     completion = onFinish
-    current = utterance
     talking = true
+    let hindi = text.range(of: "[ऀ-ॿ]", options: .regularExpression) != nil
+    if usesNeural && !hindi {
+      let lines = SpeechText.segments(SpeechText.conversational(text))
+      if !lines.isEmpty && lines.allSatisfy({ $0.count <= 600 }) {
+        startNeural(lines)
+        return
+      }
+    }
+    systemVoice(text, hindi: hindi)
+  }
+  private func systemVoice(_ text: String, hindi: Bool = false) {
+    let utterance = profile.utterance(text, voices: voices)
+    if hindi {
+      guard let voice = AVSpeechSynthesisVoice(language: "hi-IN"), voice.language.hasPrefix("hi")
+      else {
+        stop()
+        return
+      }
+      utterance.voice = voice
+    }
+    current = utterance
     speaker.speak(utterance)
   }
+  private func releaseWorker() {
+    releaseTask?.cancel()
+    releaseTask = nil
+    worker?.stop()
+    worker = nil
+  }
+  private func startNeural(_ lines: [String]) {
+    releaseTask?.cancel()
+    let id = generation
+    let voice = profile.neuralVoice ?? .heart
+    let pace = profile.pace
+    renderTask = Task { [weak self] in
+      guard let self, generation == id else { return }
+      var index = 0
+      do {
+        if worker?.running != true {
+          guard let script = NeuralWorker.script else { throw CocoaError(.fileNoSuchFile) }
+          worker = try NeuralWorker(script: script)
+        }
+        guard let worker else { throw CocoaError(.fileNoSuchFile) }
+        var buffered = try await worker.render(lines[0], voice: voice, speed: pace)
+        while index < lines.count {
+          guard generation == id, !Task.isCancelled else { return }
+          guard !CareMonitor.isHidden, !discreet else {
+            stop()
+            return
+          }
+          let audio = try AVAudioPlayer(data: buffered)
+          audio.volume = Float(min(1, max(0.1, profile.volume)))
+          audio.isMeteringEnabled = true
+          player = audio
+          guard audio.play() else { throw CocoaError(.fileReadUnknown) }
+          index += 1
+          let nextLine = index < lines.count ? lines[index] : nil
+          let next = nextLine.map { line in
+            Task { try await worker.render(line, voice: voice, speed: pace) }
+          }
+          while audio.isPlaying {
+            guard generation == id, !Task.isCancelled else { return }
+            guard !CareMonitor.isHidden, !discreet else {
+              stop()
+              return
+            }
+            audio.updateMeters()
+            beat = min(1, Double(pow(10, audio.averagePower(forChannel: 0) / 32)) * 1.8)
+            try await Task.sleep(for: .milliseconds(45))
+          }
+          guard generation == id else { return }
+          player = nil
+          beat = 0
+          if let next { buffered = try await next.value }
+        }
+        guard generation == id else { return }
+        releaseTask = Task { [weak self] in
+          try? await Task.sleep(for: .seconds(90))
+          guard !Task.isCancelled else { return }
+          self?.releaseWorker()
+        }
+        renderTask = nil
+        owner = nil
+        talking = false
+        let done = completion
+        completion = nil
+        done?()
+      } catch {
+        guard generation == id, !Task.isCancelled else { return }
+        player?.stop()
+        player = nil
+        renderTask = nil
+        releaseWorker()
+        guard !CareMonitor.isHidden, !discreet else {
+          stop()
+          return
+        }
+        fallback = "Neural playback unavailable. Using your Apple voice."
+        systemVoice(lines.dropFirst(index).joined(separator: " "))
+      }
+    }
+  }
   func stop() {
+    generation = UUID()
+    if renderTask != nil {
+      renderTask?.cancel()
+      renderTask = nil
+      releaseWorker()
+    }
+    player?.stop()
+    player = nil
+    beat = 0
     owner = nil
     completion = nil
     current = nil
@@ -219,42 +331,63 @@ struct AssistantVoiceSettings: View {
         Spacer()
         Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
       }
-      Picker("Voice type", selection: kind) {
-        ForEach(ReplyVoice.Kind.allCases, id: \.self) { k in
-          Text(k.rawValue).tag(k).disabled(k != .any && !reply.voices.contains { $0.kind == k })
-        }
-      }.pickerStyle(.segmented).labelsHidden()
-      Picker("English accent", selection: accent) {
-        Text("All regions").tag("")
-        ForEach(accents, id: \.self) { code in Text(ReplyVoice.region(code)).tag(code) }
-      }
       Picker(
-        "Voice",
-        selection: Binding(
-          get: {
-            choices.contains { $0.id == profile.identifier } ? profile.identifier : ""
-          }, set: { reply.profile.identifier = $0 })
+        "Speech engine",
+        selection: Binding(get: { reply.usesNeural }, set: { reply.profile.useNeural = $0 })
       ) {
-        Text("Automatic").tag("")
-        ForEach(choices) { voice in
-          Text(voice.label + " · " + ReplyVoice.region(voice.accent)).tag(voice.id)
+        Text("Kokoro · Neural").tag(true).disabled(!reply.neuralAvailable)
+        Text("Apple voices").tag(false)
+      }.pickerStyle(.segmented).labelsHidden()
+      if reply.usesNeural {
+        Picker(
+          "English voice",
+          selection: Binding(
+            get: { profile.neuralVoice ?? .heart }, set: { reply.profile.neuralVoice = $0 })
+        ) {
+          ForEach(NeuralVoice.allCases, id: \.self) { voice in Text(voice.label).tag(voice) }
         }
-      }
-      if let selected = profile.selected(reply.voices) {
-        Label(
-          selected.label + " · " + ReplyVoice.region(selected.accent),
-          systemImage: "speaker.wave.2.fill"
-        )
-        .font(.callout.bold()).foregroundStyle(mintLight)
-        if (!profile.identifier.isEmpty && selected.id != profile.identifier) || choices.isEmpty {
-          Text("Saved voice unavailable. Using the closest installed voice.").foregroundStyle(gold)
-        }
+        Label("On this Mac · English neural speech", systemImage: "waveform").foregroundStyle(
+          mintLight)
+        if !reply.fallback.isEmpty { Text(reply.fallback).foregroundStyle(gold) }
       } else {
-        Text("Using the default English voice.").foregroundStyle(steel)
+        Picker("Voice type", selection: kind) {
+          ForEach(ReplyVoice.Kind.allCases, id: \.self) { k in
+            Text(k.rawValue).tag(k).disabled(k != .any && !reply.voices.contains { $0.kind == k })
+          }
+        }.pickerStyle(.segmented).labelsHidden()
+        Picker("English accent", selection: accent) {
+          Text("All regions").tag("")
+          ForEach(accents, id: \.self) { code in Text(ReplyVoice.region(code)).tag(code) }
+        }
+        Picker(
+          "Voice",
+          selection: Binding(
+            get: {
+              choices.contains { $0.id == profile.identifier } ? profile.identifier : ""
+            }, set: { reply.profile.identifier = $0 })
+        ) {
+          Text("Automatic").tag("")
+          ForEach(choices) { voice in
+            Text(voice.label + " · " + ReplyVoice.region(voice.accent)).tag(voice.id)
+          }
+        }
+        if let selected = profile.selected(reply.voices) {
+          Label(
+            selected.label + " · " + ReplyVoice.region(selected.accent),
+            systemImage: "speaker.wave.2.fill"
+          )
+          .font(.callout.bold()).foregroundStyle(mintLight)
+          if (!profile.identifier.isEmpty && selected.id != profile.identifier) || choices.isEmpty {
+            Text("Saved voice unavailable. Using the closest installed voice.").foregroundStyle(
+              gold)
+          }
+        } else {
+          Text("Using the default English voice.").foregroundStyle(steel)
+        }
       }
       Divider()
       adjustment("Speed", $reply.profile.pace, 0.75...1.25)
-      adjustment("Pitch", $reply.profile.pitch, 0.8...1.2)
+      if !reply.usesNeural { adjustment("Pitch", $reply.profile.pitch, 0.8...1.2) }
       adjustment("Volume", $reply.profile.volume, 0.1...1.0)
       HStack {
         Button {
@@ -262,7 +395,7 @@ struct AssistantVoiceSettings: View {
             reply.stop()
           } else {
             reply.say(
-              "Hi, I’m your Jobdeck assistant. Here’s how I’ll sound when you ask about your day, your Mac, or your next appointment."
+              "Good morning. You’ve got about twenty minutes before your next meeting. Would you like a quick update?"
             )
           }
         } label: {
@@ -274,7 +407,11 @@ struct AssistantVoiceSettings: View {
         Button("Reset") { reply.profile = SpeechProfile() }
       }
       Text(
-        "Uses English voices on this Mac. Add Enhanced or Premium voices in System Settings → Accessibility, then reopen this panel. Speech input stays in US English."
+        reply.usesNeural
+          ? "Hindi replies use an installed Apple voice. Your Apple voice settings are kept for fallback."
+          : (reply.neuralAvailable
+            ? "Choose an installed accent or add Enhanced voices in System Settings → Accessibility."
+            : "Using macOS speech. Install the optional Kokoro pack using the voice setup guide, then reopen this panel.")
       )
       .font(.caption).foregroundStyle(steel).fixedSize(horizontal: false, vertical: true)
     }.padding(20).frame(width: 406).preferredColorScheme(.dark).tint(ice)

@@ -84,6 +84,7 @@ docs/Development.md
 docs/Flight.md
 docs/Guide.md
 docs/Life.md
+docs/NeuralVoice.md
 docs/Operations.md
 docs/Pocket.md
 docs/Release8.md
@@ -178,6 +179,7 @@ macOS/App/MessageDesk.swift
 macOS/App/Model.swift
 macOS/App/Monitoring.swift
 macOS/App/NetworkAtlas.swift
+macOS/App/NeuralSpeech.swift
 macOS/App/Nexus.swift
 macOS/App/OperationsView.swift
 macOS/App/Orbit.swift
@@ -235,8 +237,11 @@ macOS/icon.swift
 macOS/import_atlas.py
 macOS/inspections.py
 macOS/install_local.py
+macOS/install_voice.py
 macOS/learner.py
+macOS/neural_voice.py
 macOS/sentinel.py
+macOS/voice-requirements.txt
 process_state.py
 scripts/build.sh
 scripts/python.sh

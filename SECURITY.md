@@ -4,6 +4,8 @@
 
 **Chief of Staff** · [Review memory visibility, routine retention and model routing](docs/Chief.md). Goals and approved facts are private local records. Optional API advice requires disabling offline mode, opting in and confirming role names and urgency levels for each request.
 
+**Optional local speech** · The [Kokoro installer](docs/NeuralVoice.md) downloads pinned packages and model assets. The speech worker reads the existing spoken reply from a private pipe, then returns audio in memory. It does not receive microphone input, add a listening port, log reply text or write speech files. Keep the voice folder under your own account’s control.
+
 **Optional home data** · Review [Smart Home permissions and retention](docs/SmartHome.md). Home Assistant tokens belong only in the secure field for a verified server. When Remember is selected, the verified token and origin are stored together in a device-local Keychain item. Disconnect pauses reconnect. Remove the saved token in Sources and revoke it at the hub to end access. Saved inventory contains supported entity IDs and room mappings. A state read receives the full state payload. Do not share logs, real floor plans, device identifiers or home readings in issues. Imported plan images are stored privately on the Mac. A user-initiated camera request uses the authenticated Home Assistant proxy and displays media in memory for up to one minute. Camera providers may record access. Lock and alarm commands are excluded.
 
 Jobdeck is a local single-user Mac app. A job runs commands with that user’s permissions. Review the command, working directory, start trigger and dependencies before saving or restoring it. Schedules and optional services can run while the window is closed.

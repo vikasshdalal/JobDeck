@@ -1254,7 +1254,21 @@ struct CheckHistory {
         guard case .invalid? = VoicePlan.review(request,model:d) else {fatalError("Expected rejection")}
       }
       let voiceDefaults=UserDefaults(suiteName:UUID().uuidString)!
+      let legacy=Data(#"{"identifier":"","accent":"en-IN","kind":"All","pace":1.05,"pitch":0.9,"volume":0.8}"#.utf8)
+      voiceDefaults.set(legacy,forKey:SpeechProfile.key)
       let playback=VoiceReply(defaults:voiceDefaults)
+      precondition(playback.profile.accent=="en-IN" && playback.profile.useNeural==nil)
+      playback.profile.neuralVoice = .george
+      playback.profile.useNeural=true
+      let savedVoice=SpeechProfile.load(voiceDefaults)
+      precondition(savedVoice.neuralVoice == .george && savedVoice.accent=="en-IN" && savedVoice.pitch==0.9)
+      precondition(NeuralVoice.allCases.count==8)
+      precondition(SpeechText.conversational("Jobdeck · CPU 23% at 3:05 PM.")=="Job Deck, C P U 23 percent at 3 oh 5 P M.")
+      precondition(SpeechText.conversational("25°C at 9:00 AM")=="25 degrees Celsius at 9 ay M")
+      let longReply=String(repeating:"You have time before your next appointment. ",count:16)
+      let parts=SpeechText.segments(longReply)
+      precondition(parts.count>1 && parts.joined(separator:" ")==longReply.trimmingCharacters(in:.whitespaces))
+      print("Neural voice selection, legacy settings, speech normalization and phrasing passed")
       playback.inMeeting={true}
       precondition(playback.discreet)
       voiceDefaults.set(false,forKey:"voice.quiet")

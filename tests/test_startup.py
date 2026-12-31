@@ -20,8 +20,9 @@ class NativeStartupTests(unittest.TestCase):
         contents = BUNDLE / "Contents"
         info = plistlib.loads((contents / "Info.plist").read_bytes())
         self.assertEqual(info["CFBundleExecutable"], "Jobdeck")
+        self.assertEqual((contents / "Resources/neural_voice.py").read_bytes(), (Path(__file__).resolve().parents[1] / "macOS/neural_voice.py").read_bytes())
         self.assertTrue((contents / "MacOS/JobdeckExchange").is_file())
-        self.assertEqual(info["CFBundleShortVersionString"], "9.1.1")
+        self.assertEqual(info["CFBundleShortVersionString"], "9.2")
         self.assertEqual(info["CFBundleURLTypes"][0]["CFBundleURLSchemes"], ["jobdeck"])
         self.assertEqual(
             {p.name for p in (contents / "Resources/engine").iterdir()},

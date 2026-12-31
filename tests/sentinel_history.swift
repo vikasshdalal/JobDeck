@@ -749,6 +749,21 @@ struct CheckHistory {
     print("Pilot voice, exact targets, grants, scene conditions, power trends, discovery, isolation and launch audio passed.")
   }
   @MainActor static func main() async throws {
+    do {
+      precondition(RecapIntent.parse("WhatsApp quota summary") == nil)
+      precondition(RecapIntent.parse("Summarize my day") == nil)
+      precondition(RecapIntent.parse("Summarize WhatsApp")?.window == .day)
+      precondition(RecapIntent.parse("What did my assistant say on WhatsApp?")?.filter == .assistant)
+      precondition(RecapIntent.parse("Catch me up on Whats App today.")?.window == .today)
+      let match = RecapIntent.parse("Summarise my WhatsApp conversation with Test Group for the last 7 days")
+      precondition(match?.name == "test group" && match?.window == .week)
+      let fixture = #"{"start":1,"end":9,"rows":[{"id":"a","label":"Sample Group","digest":"Private sample","incoming":1,"outgoing":1,"assistant":1,"pending":0,"owner":false,"commitments":1,"topics":["Plans"],"highlights":[{"role":"Assistant","at":6,"question":false,"commitment":true,"text":"Private sample"}],"replies":[]}]}"#
+      let rows = try JSONDecoder().decode(RecapReport.self, from: Data(fixture.utf8)).rows
+      precondition(rows[0].matches(.assistant,"group") && rows[0].matches(.promises,""))
+      precondition(!rows[0].matches(.review,"") && !rows[0].matches(.all,"someone else"))
+      let words = RecapReport.summary(rows)
+      precondition(words.contains("1 verified assistant message") && !words.contains("Private") && !words.contains("Sample"))
+    }
     try flightChecks()
     try staffChecks()
     try homeChecks()

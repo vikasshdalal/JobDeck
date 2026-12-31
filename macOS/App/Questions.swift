@@ -383,6 +383,18 @@ struct Ask: View {
       if spoken && speak { reply.say(message) }
       return
     }
+    // Never send a requested contact name through classification or handoff.
+    if var intent = RecapIntent.parse(raw) {
+      guard !preview, NSApp.isActive else { return }
+      if armed { disarm() }
+      input = ""
+      model.dwelling.clearVoiceContext()
+      intent.speak = spoken && speak
+      model.communications.open(.recap)
+      model.communications.recapIntent = intent
+      model.area = .whatsapp
+      return
+    }
     // Private memory lookups must bypass conversation handoff and action parsing.
     if Thought.lookup(raw) != nil {
       guard !preview else { return }

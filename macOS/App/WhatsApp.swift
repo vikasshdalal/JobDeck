@@ -2,6 +2,8 @@ import SwiftUI
 
 struct WhatsAppWorkspace: View {
   @ObservedObject var hub: Communications
+  @ObservedObject var care: CareMonitor
+  let reply: VoiceReply
   let insights: () -> Void
   let close: () -> Void
   var body: some View {
@@ -14,7 +16,7 @@ struct WhatsAppWorkspace: View {
           mintLight)
         Text("WhatsApp").font(.system(size: 23, weight: .semibold))
         Spacer()
-        if [.chats, .away, .pair].contains(hub.pane) {
+        if [.chats, .recap, .away, .pair].contains(hub.pane) {
           ForEach(1...2, id: \.self) { key in
             Button {
               if hub.slot != key { hub.open(hub.pane, key) }
@@ -66,6 +68,9 @@ struct WhatsAppWorkspace: View {
       Rectangle().fill(stroke).frame(height: 1)
       if hub.pane == .overview {
         overview
+      } else if hub.pane == .recap {
+        WhatsAppRecap(hub: hub, care: care, reply: reply, slot: hub.slot, revision: hub.revision)
+          .id(hub.revision)
       } else if let error = hub.formError {
         VStack(spacing: 20) {
           Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(gold)

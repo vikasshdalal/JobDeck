@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 9.3 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 9.4 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -26,6 +26,12 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## WhatsApp Catch-up in 9.4
+
+Open **WhatsApp → Catch-up**, choose your number and review the last 24 hours. Each chat has a short recap with direct excerpts, possible commitments and any new questions since the last outgoing message. Select **Assistant sent** to see where automation spoke for you. Expand **Key messages and times** for context or **Open chat** for the conversation.
+
+In **Briefing**, type or say “Summarize WhatsApp”, “Summarize WhatsApp with Test Group today” or “What did my assistant say on WhatsApp?” Spoken answers give counts only. The review uses captured messages on this Mac. It does not request a new sync, send messages or feed excerpts to the local learner.
 
 ## Home Pilot and startup audio in 9.3
 

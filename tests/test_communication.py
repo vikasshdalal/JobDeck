@@ -15,6 +15,103 @@ def post(model, path, **data):
     )
 
 
+
+class LocalRecap(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from zoneinfo import ZoneInfo
+
+        self.now = datetime(2026, 3, 10, 3, 30, tzinfo=timezone.utc)
+        self.events = []
+        self.worker = SimpleNamespace(
+            clock=lambda: self.now, zone=ZoneInfo("America/New_York"),
+            identities={"a": SimpleNamespace(label="Test Group")},
+            store=SimpleNamespace(events=lambda cid: self.events),
+        )
+        self.channel = Assistant.__new__(Assistant)
+        self.channel.model = Mock()
+        self.channel.model.worker.return_value = (self.worker, None)
+        self.channel.api = SimpleNamespace(
+            instant=lambda stamp: stamp, AssistantError=RuntimeError,
+            message_time=lambda item: item["message_timestamp"],
+            captured_history=lambda events: (
+                {e["payload"]["source_message_id"]: e["payload"] for e in events
+                 if e["kind"] == "captured_message"}, 0),
+        )
+
+    def capture(self, mid, text, hours=1, direction="incoming", kind="text"):
+        from datetime import timedelta
+
+        self.events.append(dict(kind="captured_message", payload=dict(
+            source_message_id=mid, direction=direction, kind=kind, text=text,
+            message_timestamp=self.now - timedelta(hours=hours))))
+
+    def read(self, window="24h"):
+        return dispatch(self.channel, {"method": "GET", "path": "/native/recap?window=" + window})["rows"]
+
+    def test_receipt_link_and_later_question(self):
+        self.capture("z", "Can you send the report tomorrow?")
+        self.capture("a", "I’ll send the file tomorrow", direction="outgoing")
+        self.events.append(dict(kind="live_send_verified", payload=dict(
+            message_id="a", reply_to="z", text="duplicate")))
+        self.capture("b", "Please confirm the time")
+        self.capture("c", "Okay")
+        row, = self.read()
+        self.assertEqual((row["pending"], row["commitments"], row["assistant"]), (1, 1, 1))
+        self.assertEqual([x["role"] for x in row["highlights"]],
+                         ["Incoming", "Assistant", "Incoming", "Incoming"])
+        self.assertIn("Documents", row["topics"])
+        self.assertIn("In response to “Can you send the report tomorrow?”", row["digest"])
+        self.assertIn("the assistant sent “I’ll send the file tomorrow”", row["digest"])
+        self.assertIn("Please confirm", row["digest"])
+        self.assertNotIn("duplicate", json.dumps(row))
+        self.channel.model.action.assert_not_called()
+
+    def test_no_draft_deleted_or_false_attribution(self):
+        for kind in ("live_send_uncertain", "web_draft_created", "live_generation_started"):
+            self.events.append(dict(kind=kind, payload=dict(message_id="z", text="hidden")))
+        self.capture("a", "hidden", kind="reaction")
+        self.capture("b", "hidden", kind="deleted")
+        self.events.append(dict(kind="live_send_verified", payload=dict(
+            message_id="b", sent_observed_at=self.now, text="hidden")))
+        self.capture("c", "hidden", kind="system")
+        self.capture("z", "Call me", direction="outgoing")
+        row, = self.read()
+        self.assertEqual(row["assistant"], 0)
+        self.assertEqual(row["highlights"][0]["role"], "Outgoing")
+        self.assertNotIn("hidden", json.dumps(row))
+
+    def test_range_and_local_midnight(self):
+        self.capture("z", "yesterday", hours=23.75)
+        self.capture("x", "earlier", hours=30)
+        self.capture("b", "old", hours=721)
+        self.capture("c", "future", hours=-1)
+        self.assertEqual(self.read("today"), [])
+        self.assertEqual(self.read()[0]["incoming"], 1)
+        for window in ("7d", "30d"):
+            self.assertEqual(self.read(window)[0]["incoming"], 2)
+        with self.assertRaises(Unavailable):
+            self.read("forever")
+        with self.assertRaises(Unavailable):
+            dispatch(self.channel, {"method": "POST", "path": "/native/recap", "body": "{}"})
+
+    def test_bounded_history_and_context(self):
+        self.capture("topic", "The train arrives tomorrow at 10:30")
+        self.capture("ack", "ok", direction="outgoing")
+        self.capture("last", "Thanks")
+        row, = self.read()
+        self.assertIn("The train", row["highlights"][0]["text"])
+        self.assertIn("Travel", row["topics"])
+        self.events.extend(dict(kind="live_send_verified", payload=dict(
+            message_id=str(n), sent_observed_at=self.now, text="x" * 500, purpose="away"))
+            for n in range(23))
+        row, = self.read()
+        self.assertEqual((row["assistant"], len(row["replies"])), (23, 20))
+        self.assertLessEqual(len(row["replies"][0]["text"]), 221)
+        self.assertEqual(row["replies"][0]["role"], "Assistant · away")
+
+
 class LocalControls(unittest.TestCase):
     @patch("macOS.communication.time.sleep")
     def test_retry_only_busy_summary_reads(self, sleep):

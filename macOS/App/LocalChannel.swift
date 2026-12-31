@@ -174,6 +174,7 @@ struct QueueHealth: Decodable {
 enum Pane: String, CaseIterable, Identifiable {
   case overview = "Status"
   case chats = "Conversations"
+  case recap = "Catch-up"
   case away = "Sassy"
   case pair = "Bridge"
   case queue = "Schedules"
@@ -191,6 +192,7 @@ enum Pane: String, CaseIterable, Identifiable {
     switch self {
     case .overview: return "waveform.path.ecg"
     case .chats: return "bubble.left.and.bubble.right"
+    case .recap: return "text.bubble"
     case .away: return "moon.stars"
     case .pair: return "link"
     case .queue: return "calendar"
@@ -202,6 +204,7 @@ enum Pane: String, CaseIterable, Identifiable {
 @MainActor
 final class Communications: ObservableObject {
   private let pipes = [1: LocalChannel(1), 2: LocalChannel(2), 3: LocalChannel(3)]
+  var recapIntent: RecapIntent?
   @Published var pane: Pane = .overview
   @Published var slot = 1
   @Published var account = [Int: AccountHealth]()
@@ -221,6 +224,7 @@ final class Communications: ObservableObject {
   var source: Int { pane == .queue ? 3 : pane == .accounts ? 1 : slot }
   func open(_ target: Pane, _ owner: Int? = nil, contact: String? = nil) {
     if let owner, [1, 2].contains(owner) { slot = owner }
+    recapIntent = nil
     self.contact = contact
     preview = nil
     formError = nil

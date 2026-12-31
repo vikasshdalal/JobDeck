@@ -375,6 +375,149 @@ def opaque(identity, cid, mid=None):
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
+# Keep text in the native foreground review. The learner and dashboard only
+# receive their existing aggregate feeds. These are cues, never inferred facts.
+RECAP_TOPICS = {
+    "Timing": r"today|tonight|tomorrow|yesterday|mon(?:day)?|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|\d{1,2}:\d{2}|\d{1,2}\s?[ap]m",
+    "Plans": r"meet(?:ing)?|appointment|schedule|book(?:ing)?|dinner|lunch|invite|reschedule|available",
+    "Travel": r"flight|airport|trip|train|ride|pickup|pick up|drop off|driving|hotel",
+    "Payments": r"pay(?:ment|ing)?|paid|invoice|transfer|refund|deposit|cost|price",
+    "Documents": r"documents?|files?|report|attachment|pdf|contract|resume",
+    "Calls": r"call(?:ing)?|phone|video chat|facetime",
+}
+RECAP_CUES = {key: re.compile(r"\b(?:" + pattern + r")\b", re.I)
+              for key, pattern in RECAP_TOPICS.items()}
+AGREEMENT = re.compile(
+    r"\b(?:i['’]ll|we['’]ll|i will|we will|i promise|count me in|see you (?:at|on|then)|"
+    r"works for me|agreed|confirmed|i can make it)\b", re.I)
+
+
+def recap_digest(lines, context, sent, receipts, pending, flagged):
+    """A brief with literal excerpts. Only link a reply using its recorded target."""
+    def quote(mid):
+        text = lines[mid]["text"]
+        return "“" + text[:140] + ("…" if len(text) > 140 else "") + "”"
+
+    parts, used = [], set()
+    if sent:
+        chosen = next((mid for mid in reversed(flagged) if mid in receipts), sent[-1])
+        target = receipts[chosen].get("reply_to")
+        if target in lines and lines[target]["role"] == "Incoming":
+            parts.append("In response to " + quote(target) + ", the assistant sent " + quote(chosen))
+            used.add(target)
+        else:
+            parts.append("The assistant sent " + quote(chosen))
+        used.add(chosen)
+    else:
+        chosen = context or next(iter(lines))
+        parts.append(lines[chosen]["role"] + " · " + quote(chosen))
+        used.add(chosen)
+    last = next(reversed(lines))
+    # Never imply a later message answers an earlier one without evidence.
+    follow = pending[-1] if pending else flagged[-1] if flagged and flagged[-1] not in used else last
+    if follow not in used:
+        parts.append(lines[follow]["role"] + (" · possible commitment" if lines[follow]["commitment"] else "")
+                     + " · " + quote(follow))
+    return "\n".join(parts)
+
+
+def recap(worker, api, window):
+    """Extract a bounded account-local briefing from existing message journals."""
+    now = api.instant(worker.clock())
+    if window == "today":
+        start = now.astimezone(worker.zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    elif window in ("24h", "7d", "30d"):
+        start = now - timedelta(days={"24h": 1, "7d": 7, "30d": 30}[window])
+    else:
+        raise Unavailable("Choose a supported time range.")
+    rows = []
+    for cid, identity in worker.identities.items():
+        events = worker.store.events(cid)
+        history, _ = api.captured_history(events)
+        receipts = {p["message_id"]: p for e in events if e["kind"] == "live_send_verified"
+                    and (p := e["payload"]).get("message_id") and p.get("purpose") != "reaction"}
+        # An archived deletion always wins. A verified send can precede its
+        # archive write, so include a receipt-only send using the recorded time.
+        for mid, receipt in receipts.items():
+            if mid not in history and receipt.get("sent_observed_at"):
+                history[mid] = dict(direction="outgoing", kind="text", text=receipt.get("text"),
+                                    message_timestamp=receipt["sent_observed_at"])
+        turns = []
+        for mid, item in history.items():
+            direction = item.get("direction")
+            if direction not in ("incoming", "outgoing") or item.get("kind") in (
+                    "reaction", "deleted", "system"):
+                continue
+            at = api.message_time(item)
+            if at and start <= at <= now:
+                turns.append((at, mid, item))
+        if not turns:
+            continue
+        turns.sort(key=lambda turn: turn[0])  # Preserve capture order within one second.
+        lines, sent, pending, flagged, requests = {}, [], [], [], []
+        topics = dict.fromkeys(RECAP_CUES, 0)
+        context = {}
+        incoming = 0
+        for at, mid, item in turns:
+            body = " ".join(str(item.get("text") or "").split())
+            incoming_turn = item["direction"] == "incoming"
+            verified = not incoming_turn and mid in receipts
+            role = "Incoming" if incoming_turn else "Assistant" if verified else "Outgoing"
+            if verified and receipts[mid].get("purpose") == "away":
+                role = "Assistant · away"
+            question = incoming_turn and bool(QUESTION.search(body))
+            commitment = not incoming_turn and bool(PROMISE.search(body) or AGREEMENT.search(body))
+            cues = [name for name, cue in RECAP_CUES.items() if cue.search(body)]
+            for name in cues:
+                topics[name] += 1
+            # Don't lose the substance of a conversation ending in "ok" or "thanks".
+            if body and (len(body) >= 20 or cues):
+                context[mid] = (cues, min(len(set(body.casefold().split())), 16), len(lines))
+            lines[mid] = dict(at=int(at.timestamp()), role=role, question=question,
+                              commitment=commitment,
+                              text=(body[:220] + ("…" if len(body) > 220 else ""))
+                              or "Media or text unavailable")
+            if incoming_turn:
+                incoming += 1
+                if question:
+                    requests.append(mid)
+                    pending.append(mid)
+            else:
+                pending.clear()
+                if verified:
+                    sent.append(mid)
+                if commitment:
+                    flagged.append(mid)
+        # Select the latest exchange, the key request, and any commitment
+        # (including an earlier assistant commitment) even after small talk.
+        selected = {turns[-1][1]}
+        subject = None
+        if context:
+            def score(mid):
+                cues, words, order = context[mid]
+                return (sum(topics[cue] for cue in cues), words, order)
+            subject = max(context, key=score)
+            selected.add(subject)
+        for group in (requests, sent, flagged, [mid for mid in flagged if mid in receipts]):
+            selected.update(group[-1:])
+        if sent:
+            target = receipts[sent[-1]].get("reply_to")
+            if target in lines:
+                selected.add(target)
+        if incoming and not any(lines[mid]["role"] == "Incoming" for mid in selected):
+            selected.add(next(mid for mid in reversed(lines) if lines[mid]["role"] == "Incoming"))
+        highlights = [line for mid, line in lines.items() if mid in selected]
+        rows.append(dict(
+            id=cid, label=identity.label, at=int(turns[-1][0].timestamp()),
+            incoming=incoming, outgoing=len(turns) - incoming, assistant=len(sent),
+            commitments=len(flagged), pending=len(pending), owner=bool(awaiting_owner(worker, cid)),
+            topics=sorted((name for name in topics if topics[name]), key=topics.get, reverse=True)[:3],
+            digest=recap_digest(lines, subject, sent, receipts, pending, flagged),
+            highlights=highlights, replies=[lines[mid] for mid in sent[-20:][::-1]]))
+    rows.sort(key=lambda row: (row["owner"], bool(row["pending"]), row["at"]), reverse=True)
+    return dict(start=int(start.timestamp()), end=int(now.timestamp()), rows=rows)
+
+
 def catchup(worker, api, cid):
     """Selected chat only. Return short extracts to the foreground view."""
     if cid not in worker.identities:
@@ -598,7 +741,7 @@ class Assistant:
     def read(self, path, q):
         # Another reader or a worker can briefly own the journal lock. Retry
         # only the read-only summary, never a command or a failed integrity check.
-        if path in ("/api/summary", "/api/insights", "/api/patterns"):
+        if path in ("/api/summary", "/api/insights", "/api/patterns", "/native/recap"):
             for delay in (0.3, 0.7):
                 try:
                     return self._read(path, q)
@@ -682,6 +825,9 @@ class Assistant:
                 if rule["enabled"] and instant(rule["start"]) > instant(worker.clock())
                 else "Off",
             )
+        if path == "/native/recap":
+            worker, _ = m.worker()
+            return recap(worker, self.api, q.get("window", "24h"))
         if path == "/api/catchup":
             worker, _ = m.worker()
             return catchup(worker, self.api, q.get("contact"))

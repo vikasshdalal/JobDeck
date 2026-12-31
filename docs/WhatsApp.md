@@ -12,6 +12,19 @@ This optional integration uses the unofficial whatsmeow linked-device library. A
 
 The native dashboard hosts local conversation and schedule forms in WebKit. Each account uses a separate process, private account directory, token and loopback bridge. The app uses pipes to reach those controls. No legacy HTTP dashboard needs to be started.
 
+## Catch up on conversations
+
+1. Choose **WhatsApp → Catch-up**, then select **First number** or **Second number**. The account switch clears the old view. By default you see the last 24 hours. **Today** starts at midnight in the account’s time zone. The 7 and 30 day options use rolling windows.
+2. Search for a contact or group by label. **Assistant sent** shows chats with verified automated messages, including away replies. **Needs review** shows current owner handoffs and requests after the most recent outgoing message. **Commitments** finds possible agreements in outgoing text. Multiple matching names stay separate.
+3. Read the short recap. Expand **Key messages and times** for the selected passages, or **Assistant sends** for up to 20 recent automated messages when several were sent. Use **Open chat** for full context. **Refresh** checks the local journal again.
+4. From **Briefing**, try “Catch me up on WhatsApp today”, “What did my assistant say on WhatsApp?” or “Summarize WhatsApp with Test Group for the last 7 days”. Commands start with the last selected account. If **Speak answers** is enabled and quiet settings allow it, a voice request reads only totals.
+
+**How to read the evidence**
+An assistant attribution requires a verified send receipt. A response is linked to an incoming message only when the receipt names its target. Other outbound messages are labelled **Outgoing** because their author is unverified. A send record does not establish delivery, a read receipt or an agreement. Excerpts can be shortened. English keyword cues suggest topics, requests and commitments. They can miss things, especially in other languages. Check the full chat before acting.
+
+**Coverage and privacy**
+The recap covers locally captured conversations for enrolled contacts and groups. Missing history, transient visitors, media without text and messages with unknown times can leave gaps. Drafts, reactions, deleted entries and unverified send attempts are excluded from assistant totals. Reviewing a recap does not send messages or mark chats read. No recap is added to chat history or used to train a model. Switching away from Jobdeck or concealing the dashboard clears the visible result. Refresh to show it again.
+
 ## 1. Install without enabling replies
 
 Use the same checkout and Python as the [Mac build](Setup.md). Install Go 1.26 or later with support for cgo, plus Xcode. The first build downloads the modules listed in the Go manifest. If you use Homebrew, `brew install go` installs the toolchain.

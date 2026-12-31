@@ -292,7 +292,7 @@ struct Workspace: View {
         } else if model.area == .security {
           SentinelWorkspace(monitor: model.sentinel, model: model)
         } else if model.area == .whatsapp {
-          WhatsAppWorkspace(hub: model.communications, insights: { model.open(.wa) }) {
+          WhatsAppWorkspace(hub: model.communications, care: model.care, reply: model.reply, insights: { model.open(.wa) }) {
             model.area = .jobs
           }
         } else {

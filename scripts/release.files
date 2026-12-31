@@ -223,6 +223,7 @@ macOS/App/TimeTunnel.swift
 macOS/App/Today.swift
 macOS/App/Voice.swift
 macOS/App/WhatsApp.swift
+macOS/App/WhatsAppRecap.swift
 macOS/App/Widget.swift
 macOS/App/WorkInbox.swift
 macOS/App/Workflow.swift

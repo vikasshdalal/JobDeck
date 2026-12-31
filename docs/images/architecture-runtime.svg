@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1558" viewBox="0 0 1320 1558" role="img" aria-labelledby="name desc">
+<title id="name">Jobdeck | Runtime and connections</title>
+<desc id="desc">Trace each row from the Mac to its dependencies. A double arrow represents requests and responses.</desc>
+<defs>
+  <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1L7 4L1 7Z" fill="#54e2df"/></marker>
+  <marker id="back" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M7 1L1 4L7 7Z" fill="#54e2df"/></marker>
+</defs>
+<rect width="1320" height="1558" fill="#081526" rx="20"/>
+<text x="44" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">JOBDECK    /    SYSTEM ARCHITECTURE</text>
+<text x="1276" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="500" fill="#b4c7dd" text-anchor="end">9.2.1    /    02</text>
+<text x="43" y="102" font-family="Helvetica Neue,Arial,sans-serif" font-size="44" font-weight="700" fill="#f2f7ff" text-anchor="start">Runtime and connections</text>
+<text x="44" y="144" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="400" fill="#b4c7dd" text-anchor="start">Trace each row from the Mac to its dependencies. A double arrow represents requests and responses.</text>
+<path d="M44 170 H1276" stroke="#304863" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="44" y="212" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">MAC APP   /   SWIFTUI</text>
+<text x="496" y="212" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#94bbff" text-anchor="start">BOUNDARY OR ADAPTER</text>
+<text x="948" y="212" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#c5afff" text-anchor="start">DEPENDENCY</text>
+<rect x="44" y="237" width="330" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="60" y="273" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#54e2df" text-anchor="start">Jobs and Sentinel</text>
+<text x="60" y="307" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Model.swift · Engine</text>
+<text x="60" y="334" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">One process per request</text>
+<rect x="496" y="237" width="330" height="120" rx="14" fill="#101f34" stroke="#344e69" stroke-width="1.6"/>
+<text x="512" y="273" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#94bbff" text-anchor="start">JobdeckEngine</text>
+<text x="512" y="307" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">JSON pipes · embedded Python</text>
+<text x="512" y="334" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">desktop.py dispatch</text>
+<rect x="948" y="237" width="328" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="964" y="273" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#c5afff" text-anchor="start">macOS job services</text>
+<text x="964" y="307" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">launchd, cron and logs</text>
+<text x="964" y="334" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Local security checks</text>
+<path d="M386 297 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<path d="M838 297 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="44" y="377" width="330" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="60" y="413" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#54e2df" text-anchor="start">Personal context</text>
+<text x="60" y="447" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Day and personal sources</text>
+<text x="60" y="474" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Pulse and Mac telemetry</text>
+<rect x="496" y="377" width="330" height="120" rx="14" fill="#101f34" stroke="#344e69" stroke-width="1.6"/>
+<text x="512" y="413" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#94bbff" text-anchor="start">Native system interfaces</text>
+<text x="512" y="447" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">EventKit, Mail and Vision</text>
+<text x="512" y="474" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">OS statistics and sensors</text>
+<rect x="948" y="377" width="328" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="964" y="413" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#c5afff" text-anchor="start">Mac data sources</text>
+<text x="964" y="447" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Calendar and Reminders</text>
+<text x="964" y="474" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Mail, screen and hardware</text>
+<path d="M386 437 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<path d="M838 437 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="44" y="517" width="330" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="60" y="553" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#54e2df" text-anchor="start">Voice and audio</text>
+<text x="60" y="587" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">VoiceInput · VoiceReply</text>
+<text x="60" y="614" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Pause detection on the Mac</text>
+<rect x="496" y="517" width="330" height="120" rx="14" fill="#101f34" stroke="#344e69" stroke-width="1.6"/>
+<text x="512" y="553" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#94bbff" text-anchor="start">Speech frameworks</text>
+<text x="512" y="587" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Local recognition and Apple TTS</text>
+<text x="512" y="614" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Optional pipe to neural_voice.py</text>
+<rect x="948" y="517" width="328" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="964" y="553" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#c5afff" text-anchor="start">Local speech assets</text>
+<text x="964" y="587" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Installed Apple voices</text>
+<text x="964" y="614" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Optional Kokoro worker</text>
+<path d="M386 577 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<path d="M838 577 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="44" y="657" width="330" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="60" y="693" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#54e2df" text-anchor="start">Planning and learning</text>
+<text x="60" y="727" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">LocalAgent · advisors</text>
+<text x="60" y="754" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Ranking and evaluation</text>
+<rect x="496" y="657" width="330" height="120" rx="14" fill="#101f34" stroke="#344e69" stroke-width="1.6"/>
+<text x="512" y="693" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#94bbff" text-anchor="start">LocalChannel</text>
+<text x="512" y="727" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">JSON lines to learner.py</text>
+<text x="512" y="754" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Separate Python environment</text>
+<rect x="948" y="657" width="328" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="964" y="693" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#c5afff" text-anchor="start">Local model files</text>
+<text x="964" y="727" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Numerical outcome models</text>
+<text x="964" y="754" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Optional Qwen via MLX</text>
+<path d="M386 717 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<path d="M838 717 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="44" y="797" width="330" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="60" y="833" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#54e2df" text-anchor="start">WhatsApp controls</text>
+<text x="60" y="867" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">WebKit · jdlocal scheme</text>
+<text x="60" y="894" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Mac forms and review</text>
+<rect x="496" y="797" width="330" height="120" rx="14" fill="#101f34" stroke="#344e69" stroke-width="1.6"/>
+<text x="512" y="833" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#94bbff" text-anchor="start">communication.py</text>
+<text x="512" y="867" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Pipes to account adapters</text>
+<text x="512" y="894" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Scheduler and queue controls</text>
+<rect x="948" y="797" width="328" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="964" y="833" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#c5afff" text-anchor="start">Messaging runtime</text>
+<text x="964" y="867" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Workers and Go bridges</text>
+<text x="964" y="894" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">WhatsApp linked devices</text>
+<path d="M386 857 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<path d="M838 857 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="44" y="937" width="330" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="60" y="973" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#54e2df" text-anchor="start">HomeStation</text>
+<text x="60" y="1007" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Rooms and state filters</text>
+<text x="60" y="1034" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Command and camera review</text>
+<rect x="496" y="937" width="330" height="120" rx="14" fill="#101f34" stroke="#344e69" stroke-width="1.6"/>
+<text x="512" y="973" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#94bbff" text-anchor="start">HomeBridge</text>
+<text x="512" y="1007" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">REST states and services</text>
+<text x="512" y="1034" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Camera proxy on demand</text>
+<rect x="948" y="937" width="328" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="964" y="973" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#c5afff" text-anchor="start">Home Assistant</text>
+<text x="964" y="1007" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Local or remote hub</text>
+<text x="964" y="1034" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Integrations and devices</text>
+<path d="M386 997 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<path d="M838 997 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="44" y="1077" width="330" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="60" y="1113" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#54e2df" text-anchor="start">PhoneHost</text>
+<text x="60" y="1147" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Sharing and session grants</text>
+<text x="60" y="1174" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Snapshot and ticket checks</text>
+<rect x="496" y="1077" width="330" height="120" rx="14" fill="#101f34" stroke="#344e69" stroke-width="1.6"/>
+<text x="512" y="1113" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#94bbff" text-anchor="start">Network.framework</text>
+<text x="512" y="1147" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Paired TLS over TCP</text>
+<text x="512" y="1174" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Bonjour or private route</text>
+<rect x="948" y="1077" width="328" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="964" y="1113" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#c5afff" text-anchor="start">Pocket on iPhone</text>
+<text x="964" y="1147" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Watch, widgets and activities</text>
+<text x="964" y="1174" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">HomeKit and HealthKit</text>
+<path d="M386 1137 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<path d="M838 1137 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="44" y="1217" width="330" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="60" y="1253" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#54e2df" text-anchor="start">Provider checks</text>
+<text x="60" y="1287" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Opt-in reads and advice</text>
+<text x="60" y="1314" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Separate provider controls</text>
+<rect x="496" y="1217" width="330" height="120" rx="14" fill="#101f34" stroke="#344e69" stroke-width="1.6"/>
+<text x="512" y="1253" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#94bbff" text-anchor="start">Provider-specific APIs</text>
+<text x="512" y="1287" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">HTTPS and service SDKs</text>
+<text x="512" y="1314" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Data depends on the request</text>
+<rect x="948" y="1217" width="328" height="120" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="964" y="1253" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#c5afff" text-anchor="start">External services</text>
+<text x="964" y="1287" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#f2f7ff" text-anchor="start">Graph, HIBP, weather, Maps</text>
+<text x="964" y="1314" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Optional OpenAI advice</text>
+<path d="M386 1277 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<path d="M838 1277 h98" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="44" y="1382" width="1232" height="136" rx="14" fill="#0c2035" stroke="#456281" stroke-width="1.6"/>
+<text x="63" y="1416" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">PERSISTENCE   /   SEPARATE STORES</text>
+<text x="63" y="1459" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="600" fill="#f2f7ff" text-anchor="start">Mac preferences and files</text>
+<text x="63" y="1491" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Controls, history, rooms and jobs</text>
+<text x="491" y="1459" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="600" fill="#f2f7ff" text-anchor="start">Keychain</text>
+<text x="491" y="1491" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Pairing keys and remembered hub</text>
+<text x="920" y="1459" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="600" fill="#f2f7ff" text-anchor="start">Integration directories</text>
+<text x="920" y="1491" font-family="Helvetica Neue,Arial,sans-serif" font-size="19" font-weight="400" fill="#b4c7dd" text-anchor="start">Queues, sessions and receipts</text>
+</svg>

@@ -1,4 +1,6 @@
-# Orbit Home · Jobdeck 9.1.1
+# Orbit Home · Jobdeck 9.2.1
+
+[Home architecture](Architecture.md#smart-home) · [Missing devices](#missing-devices) · [Voice and control](#home-voice-and-control)
 
 Open **Nexus → Studio → Smart Home** or say “Open Smart Home” in Briefing. The **house** in Orbit shows a compact room view with anonymous labels. Private mode hides that button. Select **Explore sample house** on an unconnected Mac to try the controls with fictional data. Sample devices can never receive commands.
 
@@ -40,7 +42,45 @@ In Home Assistant complete owner onboarding privately and open **Settings → De
 | Kasa switches and plugs | [TP-Link Smart Home](https://www.home-assistant.io/integrations/tplink/) exposes supported lights, switches and meter sensors. Check the exact model and load. A non-metering switch cannot provide usage. |
 | Ecovacs robots | [Ecovacs](https://www.home-assistant.io/integrations/ecovacs/) supports selected models. Jobdeck displays vacuum state, compatible batteries and errors. During cleaning, supported robots may accept pause or return-to-base requests. |
 
-### Mac connection
+## Missing devices
+
+Start with the first place the device is missing. A physical device can expose several **entities**, such as a switch, battery level and energy meter. Jobdeck assigns each supported entity separately.
+
+| Symptom | What to do |
+| --- | --- |
+| The brand is absent from Jobdeck | Open **Smart Home → Sources → Devices & services**. The provider buttons are shortcuts. In the hub select **Add integration**. Search the [Home Assistant integration directory](https://www.home-assistant.io/integrations/) by manufacturer, product family or protocol. |
+| The device was not discovered | Start the [integration manually](https://www.home-assistant.io/getting-started/integration/) and check the exact model, prerequisites and network. Discovery broadcasts can be missed across a VM or network boundary. [TP-Link Smart Home](https://www.home-assistant.io/integrations/tplink/) accepts the device host. [Google Cast](https://www.home-assistant.io/integrations/cast/) offers **Known hosts** when multicast discovery fails. Use the device address from its app or your router. |
+| No matching integration appears | Check the model's official instructions for a compatible bridge or protocol. A [Matter](https://www.home-assistant.io/integrations/matter/) device needs a Matter controller. Home Assistant Container requires a separate Matter Server for this path. [HomeKit Device](https://www.home-assistant.io/integrations/homekit_controller/) has its own pairing requirements. Only use [YAML configuration](https://www.home-assistant.io/docs/configuration/) if the integration documents it. Without a compatible route, keep using the vendor app. |
+| The hub knows the device but the dashboard is blank | Look under **Settings → Devices & services → Entities**. Clear filters, search for the device and check for [disabled entities](https://www.home-assistant.io/docs/configuration/customizing-entities/). Enable only the reading you need. Check its live state and whether the user linked to Jobdeck can read it. Adding a dashboard card is optional. |
+| The hub has a live entity but Jobdeck cannot find it | Confirm the right hub is connected. Click **Refresh**, then search **Sources → Inventory** using its exact entity ID. Clear the filter and use **Show more** if needed. **Saved inventory** is an offline record. Check the supported types below. |
+| The device appears in Inventory but is missing on the map | Create the room on the intended floor. Choose the room beside the entity in **Sources**, then open the room and use **Pin**. A Home Assistant area does not assign the entity to the Jobdeck floor plan. |
+| The entity appears but has no command | Check the current state and the control table below. Readable entities can be display-only. A camera also requires a supported proxy feed. |
+
+For example, a plug might expose `switch.desk_lamp` and `sensor.desk_lamp_power`. Assign both to the same room. The switch controls power. The second entity is useful for consumption if the integration reports a numeric value with the power device class.
+
+### Supported inventory
+
+The [state parser](../macOS/App/HomeSignals.swift) accepts lights, switches, fans, vacuums, media players, locks, weather, covers, camera metadata, current climate temperatures and selected events. Sensor and binary sensor entities require a recognized device class. Examples include temperature, battery, power, energy, motion, door, window and moisture. A numeric sensor needs a valid number or an unknown/unavailable state.
+
+A generic text sensor, scene, script or button can exist in Home Assistant without appearing in Jobdeck. Adding a card or renaming the label cannot add support. For a compatibility report, provide the make, model, integration, domain and device class. Omit credentials, actual entity names, addresses and camera links.
+
+## Home voice and control
+
+In **Briefing → Speak**, ask “Home status”, “Home energy”, “Are any windows open?” or “Is the robot cleaning?” Pause for the answer. “Open Smart Home” navigates to the panel. Spoken summaries omit device names. A spoken command cannot operate equipment in Jobdeck 9.2.1.
+
+| Current hub entity state | Action available in the Mac interface |
+| --- | --- |
+| Light or switch, on or off | Turn off or on respectively |
+| Vacuum cleaning | Pause or return to base |
+| Vacuum paused | Return to base |
+| Media player playing | Pause |
+| Other types and states | No equipment command |
+
+Choose **Permit one command** beside the entity in **Sources** or its room. Check the target and select **Authenticate and send**. Jobdeck requires Mac biometrics and verifies state before and after the request. Never enable control of a switch connected to critical equipment.
+
+For separate hands-free device control, configure [Home Assistant Assist](https://www.home-assistant.io/voice_control/) and review [which entities are exposed](https://www.home-assistant.io/voice_control/voice_remote_expose_devices/). Start with one noncritical light. Check automatic exposure of new entities as well. [Assist on Apple devices](https://www.home-assistant.io/voice_control/apple/) is one way to issue those commands. Assist runs under Home Assistant's policies. Jobdeck's biometric review does not apply to that route.
+
+## Mac connection
 
 1. For a hub on this Mac use the local address shown under Sources when the server runs on loopback port 8123. For a separate server set up [HTTPS](https://www.home-assistant.io/integrations/http/) with a certificate trusted by macOS. Use the exact server origin including any port, without a path. An ordinary HTTP address on the LAN, including the default address of a separate VM, is refused. Only a service on the Mac's loopback address can use HTTP.
 2. Create a dedicated non-administrator account and a long-lived access token in its Home Assistant profile. The token inherits the account's permissions. Keep the token private and revoke it in Home Assistant when finished.
@@ -72,5 +112,3 @@ If another copy changed the controls file, or a saved configuration contains unf
 | H9 | Track the active-power threshold of a single appliance. A run needs three readings above or at the threshold and at least two minutes before three low readings indicate a possible finish. Gaps over 100 seconds reset detection. Long-on switch checks use server change times. |
 | H10, H11 | Safety groups available temperature, humidity, air, outdoor weather, occupancy, opening, leak and motion sensors. Short events can be missed between polls. Keep vendor alarms enabled. |
 | H12 | Upkeep lists battery readings and your one-time or recurring maintenance. |
-
-Ask Briefing “Home status”, “Home energy”, “Are any windows open?” or “Is the robot cleaning?” Answers show available readings on screen. Speech omits device names. Voice requests never operate equipment.

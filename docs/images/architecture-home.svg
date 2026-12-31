@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1320" viewBox="0 0 1320 1320" role="img" aria-labelledby="name desc">
+<title id="name">Jobdeck | Smart Home paths</title>
+<desc id="desc">Start in the middle to find a missing device. Voice reads the current snapshot. Only the review path can send.</desc>
+<defs>
+  <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1L7 4L1 7Z" fill="#54e2df"/></marker>
+  <marker id="back" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M7 1L1 4L7 7Z" fill="#54e2df"/></marker>
+</defs>
+<rect width="1320" height="1320" fill="#081526" rx="20"/>
+<text x="44" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">JOBDECK    /    SYSTEM ARCHITECTURE</text>
+<text x="1276" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="500" fill="#b4c7dd" text-anchor="end">9.2.1    /    03</text>
+<text x="43" y="102" font-family="Helvetica Neue,Arial,sans-serif" font-size="44" font-weight="700" fill="#f2f7ff" text-anchor="start">Smart Home paths</text>
+<text x="44" y="144" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="400" fill="#b4c7dd" text-anchor="start">Start in the middle to find a missing device. Voice reads the current snapshot. Only the review path can send.</text>
+<path d="M44 170 H1276" stroke="#304863" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="44" y="214" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">A   ASK BY VOICE</text>
+<text x="464" y="214" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#94bbff" text-anchor="start">B   ADD AND DISPLAY</text>
+<text x="884" y="214" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#ffc579" text-anchor="start">C   CONTROL ONE DEVICE</text>
+<rect x="44" y="239" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="45" y="258" width="5" height="84" rx="2" fill="#54e2df"/>
+<text x="66" y="275" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#54e2df" text-anchor="start">Briefing</text>
+<text x="66" y="311" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">“Are any windows open?”</text>
+<text x="66" y="339" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Speak or use the wake phrase.</text>
+<path d="M240 361 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="44" y="408" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="45" y="427" width="5" height="84" rx="2" fill="#54e2df"/>
+<text x="66" y="444" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#54e2df" text-anchor="start">Recognize locally</text>
+<text x="66" y="480" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Detect the pause and finish.</text>
+<text x="66" y="508" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Route the final words once.</text>
+<path d="M240 530 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="44" y="577" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="45" y="596" width="5" height="84" rx="2" fill="#54e2df"/>
+<text x="66" y="613" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#54e2df" text-anchor="start">Match a home question</text>
+<text x="66" y="649" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Choose a supported status query.</text>
+<text x="66" y="677" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Control words grant no access.</text>
+<path d="M240 699 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="44" y="746" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="45" y="765" width="5" height="84" rx="2" fill="#54e2df"/>
+<text x="66" y="782" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#54e2df" text-anchor="start">Read available values</text>
+<text x="66" y="818" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Use a fresh hub snapshot or</text>
+<text x="66" y="846" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">a temporary Apple Home room.</text>
+<path d="M240 868 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="44" y="915" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="45" y="934" width="5" height="84" rx="2" fill="#54e2df"/>
+<text x="66" y="951" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#54e2df" text-anchor="start">Answer privately</text>
+<text x="66" y="987" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Show details on screen.</text>
+<text x="66" y="1015" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Speak counts or a selected value.</text>
+<rect x="464" y="239" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="465" y="258" width="5" height="84" rx="2" fill="#94bbff"/>
+<text x="486" y="275" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#94bbff" text-anchor="start">Vendor or protocol</text>
+<text x="486" y="311" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Find the exact device model.</text>
+<text x="486" y="339" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Add its integration in the hub.</text>
+<path d="M660 361 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="464" y="408" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="465" y="427" width="5" height="84" rx="2" fill="#94bbff"/>
+<text x="486" y="444" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#94bbff" text-anchor="start">Home Assistant</text>
+<text x="486" y="480" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Confirm the entity has a state.</text>
+<text x="486" y="508" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Check the hub account’s access.</text>
+<path d="M660 530 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="464" y="577" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="465" y="596" width="5" height="84" rx="2" fill="#94bbff"/>
+<text x="486" y="613" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#94bbff" text-anchor="start">HomeBridge</text>
+<text x="486" y="649" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Read the states API.</text>
+<text x="486" y="677" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Poll about every 30 seconds.</text>
+<path d="M660 699 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="464" y="746" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="465" y="765" width="5" height="84" rx="2" fill="#94bbff"/>
+<text x="486" y="782" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#94bbff" text-anchor="start">HomeStation</text>
+<text x="486" y="818" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Filter supported states and types.</text>
+<text x="486" y="846" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Keep camera feeds on demand.</text>
+<path d="M660 868 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="464" y="915" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="465" y="934" width="5" height="84" rx="2" fill="#94bbff"/>
+<text x="486" y="951" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#94bbff" text-anchor="start">Sources and floor plan</text>
+<text x="486" y="987" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Search Inventory by entity ID.</text>
+<text x="486" y="1015" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Assign a room and place a pin.</text>
+<rect x="884" y="239" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="885" y="258" width="5" height="84" rx="2" fill="#ffc579"/>
+<text x="906" y="275" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#ffc579" text-anchor="start">Room or Sources</text>
+<text x="906" y="311" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Select a supported entity.</text>
+<text x="906" y="339" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Permit one command.</text>
+<path d="M1080 361 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="884" y="408" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="885" y="427" width="5" height="84" rx="2" fill="#ffc579"/>
+<text x="906" y="444" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#ffc579" text-anchor="start">Review the action</text>
+<text x="906" y="480" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Check the target and effect.</text>
+<text x="906" y="508" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Confirm with Mac biometrics.</text>
+<path d="M1080 530 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="884" y="577" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="885" y="596" width="5" height="84" rx="2" fill="#ffc579"/>
+<text x="906" y="613" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#ffc579" text-anchor="start">Check again</text>
+<text x="906" y="649" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Require a current grant and state.</text>
+<text x="906" y="677" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Stop if the device has changed.</text>
+<path d="M1080 699 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="884" y="746" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="885" y="765" width="5" height="84" rx="2" fill="#ffc579"/>
+<text x="906" y="782" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#ffc579" text-anchor="start">Home Assistant service</text>
+<text x="906" y="818" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Send one request for one entity.</text>
+<text x="906" y="846" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Do not retry automatically.</text>
+<path d="M1080 868 v46" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="884" y="915" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="885" y="934" width="5" height="84" rx="2" fill="#ffc579"/>
+<text x="906" y="951" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#ffc579" text-anchor="start">Verify the result</text>
+<text x="906" y="987" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Read the entity again.</text>
+<text x="906" y="1015" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Check the device if unconfirmed.</text>
+<path d="M464 807 H437" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="44" y="1092" width="1232" height="178" rx="14" fill="#0c2035" stroke="#445c79" stroke-width="1.6"/>
+<text x="66" y="1133" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#c5afff" text-anchor="start">SEPARATE PATH   /   APPLE HOME</text>
+<text x="66" y="1181" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#f2f7ff" text-anchor="start">HomeKit on iPhone</text>
+<text x="66" y="1222" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Review one room in Pocket.</text>
+<text x="499" y="1181" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#f2f7ff" text-anchor="start">Biometric approval</text>
+<text x="499" y="1222" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Send up to ten readings.</text>
+<text x="918" y="1181" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="650" fill="#f2f7ff" text-anchor="start">Mac overview</text>
+<text x="918" y="1222" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Expires after five minutes.</text>
+<path d="M370 1192 h82" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M790 1192 h82" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+</svg>

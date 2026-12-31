@@ -1,6 +1,6 @@
 # Development and verification
 
-[Home](../README.md) · [Install](Setup.md) · [Privacy](../SECURITY.md)
+[Home](../README.md) · [Architecture](Architecture.md) · [Install](Setup.md) · [Privacy](../SECURITY.md)
 
 ## Source map
 

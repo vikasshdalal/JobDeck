@@ -77,6 +77,7 @@ README.md
 SECURITY.md
 cron_runner.py
 developer_mirror.py
+docs/Architecture.md
 docs/Chief.md
 docs/Connected.md
 docs/Controls.md
@@ -92,6 +93,9 @@ docs/Setup.md
 docs/SmartHome.md
 docs/VoiceDisplays.md
 docs/WhatsApp.md
+docs/images/architecture-home.svg
+docs/images/architecture-logical.svg
+docs/images/architecture-runtime.svg
 docs/images/briefing.png
 docs/images/flight-deck.png
 docs/images/galaxy.png

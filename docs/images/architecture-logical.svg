@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1364" viewBox="0 0 1320 1364" role="img" aria-labelledby="name desc">
+<title id="name">Jobdeck | How Jobdeck makes decisions</title>
+<desc id="desc">The Mac brings together personal context, live signals and requests. Each feature owns its permissions.</desc>
+<defs>
+  <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1L7 4L1 7Z" fill="#54e2df"/></marker>
+  <marker id="back" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M7 1L1 4L7 7Z" fill="#54e2df"/></marker>
+</defs>
+<rect width="1320" height="1364" fill="#081526" rx="20"/>
+<text x="44" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">JOBDECK    /    SYSTEM ARCHITECTURE</text>
+<text x="1276" y="46" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="500" fill="#b4c7dd" text-anchor="end">9.2.1    /    01</text>
+<text x="43" y="102" font-family="Helvetica Neue,Arial,sans-serif" font-size="44" font-weight="700" fill="#f2f7ff" text-anchor="start">How Jobdeck makes decisions</text>
+<text x="44" y="144" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="400" fill="#b4c7dd" text-anchor="start">The Mac brings together personal context, live signals and requests. Each feature owns its permissions.</text>
+<path d="M44 170 H1276" stroke="#304863" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="44" y="208" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">01   INPUTS</text>
+<rect x="44" y="226" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="45" y="245" width="5" height="84" rx="2" fill="#54e2df"/>
+<text x="66" y="262" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#54e2df" text-anchor="start">You</text>
+<text x="66" y="298" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Briefing, typed or spoken</text>
+<text x="66" y="326" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Mac controls and paired Pocket</text>
+<rect x="464" y="226" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="465" y="245" width="5" height="84" rx="2" fill="#94bbff"/>
+<text x="486" y="262" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#94bbff" text-anchor="start">Mac and day signals</text>
+<text x="486" y="298" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Schedules, sensors and history</text>
+<text x="486" y="326" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Calendar, Mail and Reminders</text>
+<rect x="884" y="226" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="885" y="245" width="5" height="84" rx="2" fill="#c5afff"/>
+<text x="906" y="262" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#c5afff" text-anchor="start">Connected sources</text>
+<text x="906" y="298" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">WhatsApp and Home Assistant</text>
+<text x="906" y="326" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Optional providers and files</text>
+<path d="M240 370 H1080" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M240 348 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M660 348 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M1080 348 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M660 370 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="44" y="392" width="1232" height="106" rx="14" fill="#0c2f3b" stroke="#54e2df" stroke-width="1.6"/>
+<text x="68" y="434" font-family="Helvetica Neue,Arial,sans-serif" font-size="28" font-weight="700" fill="#54e2df" text-anchor="start">Dashboard</text>
+<text x="68" y="469" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">SwiftUI on macOS</text>
+<path d="M342 412 V478" stroke="#31707a" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="377" y="434" font-family="Helvetica Neue,Arial,sans-serif" font-size="25" font-weight="600" fill="#f2f7ff" text-anchor="start">Route a question, refresh a source or open a tool.</text>
+<text x="377" y="469" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">The owning module checks freshness, permissions and privacy before using data.</text>
+<path d="M240 520 H1080" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M240 520 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M660 520 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1080 520 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M660 498 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="44" y="542" width="392" height="236" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="64" y="578" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#94bbff" text-anchor="start">Jobs and Mac health</text>
+<text x="64" y="610" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Schedules, logs and recovery</text>
+<text x="64" y="638" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">CPU, storage and workload</text>
+<text x="64" y="695" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#94bbff" text-anchor="start">Sentinel and privacy</text>
+<text x="64" y="727" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Posture checks and history</text>
+<text x="64" y="755" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Exposure review and alerts</text>
+<path d="M64 660 h352" stroke="#344e69" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="464" y="542" width="392" height="236" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="484" y="578" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#9beaaf" text-anchor="start">Planning and assistance</text>
+<text x="484" y="610" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Day plan, tasks and briefings</text>
+<text x="484" y="638" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Rules, local AI and advisors</text>
+<text x="484" y="695" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#9beaaf" text-anchor="start">Home and rooms</text>
+<text x="484" y="727" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Floor plans, readings and video</text>
+<text x="484" y="755" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Single-device command review</text>
+<path d="M484 660 h352" stroke="#344e69" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="884" y="542" width="392" height="236" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<text x="904" y="578" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#c5afff" text-anchor="start">Communication</text>
+<text x="904" y="610" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Conversation review and holds</text>
+<text x="904" y="638" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Quotas and scheduled delivery</text>
+<text x="904" y="695" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#c5afff" text-anchor="start">Pocket and displays</text>
+<text x="904" y="727" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Phone, Watch and Live Activities</text>
+<text x="904" y="755" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Orbit, widgets and menu bar</text>
+<path d="M904 660 h352" stroke="#344e69" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M240 800 H1080" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M240 778 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M660 778 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M1080 778 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M660 800 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="44" y="822" width="1232" height="116" rx="14" fill="#272333" stroke="#ffc579" stroke-width="1.6"/>
+<text x="68" y="864" font-family="Helvetica Neue,Arial,sans-serif" font-size="26" font-weight="700" fill="#ffc579" text-anchor="start">Decision points</text>
+<text x="68" y="900" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Per feature</text>
+<path d="M342 842 V918" stroke="#7b654d" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="377" y="863" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="600" fill="#f2f7ff" text-anchor="start">Can this be shown, spoken, proposed or executed?</text>
+<text x="377" y="899" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Source rules, enabled grants, user review and action-specific checks apply.</text>
+<path d="M240 960 H1080" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M240 960 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M660 960 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1080 960 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M660 938 v22" stroke="#54e2df" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="44" y="982" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="45" y="1001" width="5" height="84" rx="2" fill="#54e2df"/>
+<text x="66" y="1018" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#54e2df" text-anchor="start">Answer or display</text>
+<text x="66" y="1054" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Show results and freshness.</text>
+<text x="66" y="1082" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Respect speech and privacy settings.</text>
+<rect x="464" y="982" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="465" y="1001" width="5" height="84" rx="2" fill="#ffc579"/>
+<text x="486" y="1018" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#ffc579" text-anchor="start">Review a proposed change</text>
+<text x="486" y="1054" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Check the target and effect.</text>
+<text x="486" y="1082" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Home actions require biometrics.</text>
+<rect x="884" y="982" width="392" height="122" rx="14" fill="#10243a" stroke="#344e69" stroke-width="1.6"/>
+<rect x="885" y="1001" width="5" height="84" rx="2" fill="#9beaaf"/>
+<text x="906" y="1018" font-family="Helvetica Neue,Arial,sans-serif" font-size="24" font-weight="650" fill="#9beaaf" text-anchor="start">Run an enabled action</text>
+<text x="906" y="1054" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#f2f7ff" text-anchor="start">Apply the configured policy.</text>
+<text x="906" y="1082" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" font-weight="400" fill="#b4c7dd" text-anchor="start">Record outcomes where supported.</text>
+<text x="44" y="1154" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">02   WHAT REMAINS ACTIVE</text>
+<path d="M44 1173 H1276" stroke="#2b4057" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="44" y="1206" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#54e2df" text-anchor="start">MAC APP</text>
+<text x="248" y="1206" font-family="Helvetica Neue,Arial,sans-serif" font-size="21" font-weight="400" fill="#f2f7ff" text-anchor="start">Microphone sessions, live dashboard polling and Pocket sharing end when Jobdeck quits.</text>
+<path d="M44 1227 H1276" stroke="#2b4057" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="44" y="1260" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#c5afff" text-anchor="start">INDEPENDENT</text>
+<text x="248" y="1260" font-family="Helvetica Neue,Arial,sans-serif" font-size="21" font-weight="400" fill="#f2f7ff" text-anchor="start">Existing OS schedules, enabled WhatsApp services and the home hub can keep running.</text>
+<path d="M44 1281 H1276" stroke="#2b4057" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="44" y="1314" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="600" fill="#94bbff" text-anchor="start">PRIVATE STATE</text>
+<text x="248" y="1314" font-family="Helvetica Neue,Arial,sans-serif" font-size="21" font-weight="400" fill="#f2f7ff" text-anchor="start">Preferences, local history and Keychain entries have separate lifetimes and access rules.</text>
+</svg>

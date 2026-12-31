@@ -4,11 +4,15 @@
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
-[Install and configure](docs/Setup.md) · [Feature guide](docs/Guide.md) · [WhatsApp setup](docs/WhatsApp.md) · [Privacy](SECURITY.md) · [Build and test](docs/Development.md)
+[Install and configure](docs/Setup.md) · [Architecture](docs/Architecture.md) · [Feature guide](docs/Guide.md) · [WhatsApp setup](docs/WhatsApp.md) · [Privacy](SECURITY.md) · [Build and test](docs/Development.md)
 
 ![Jobdeck Overview showing demo jobs, a day summary, security review counts and two example accounts](docs/images/overview.png)
 
 *Screenshots show the Mac interface rendered with fictional data. Your own jobs appear on first launch. The two account slots start empty.*
+
+## Architecture
+
+Explore the [logical map](docs/Architecture.md#logical-map), [technical connections](docs/Architecture.md#technical-map) and [Smart Home paths](docs/Architecture.md#smart-home). The guide traces a spoken question, a scheduled job, a WhatsApp delivery and a Pocket approval to the code that handles each one.
 
 ## Build and install
 
@@ -31,7 +35,9 @@ In **Briefing**, click **Speak**, ask a question and pause. Jobdeck listens for 
 
 Open **⌘K → Briefing → Voice** to preview eight English voices with the optional [Kokoro pack](docs/NeuralVoice.md). It runs on the Mac and keeps your Apple voice preferences for fallback. The same selection handles spoken answers, startup narration and recaps.
 
-## Smart Home in 9.1.1
+## Smart Home
+
+[Find a missing device](docs/SmartHome.md#missing-devices) · [Voice queries and physical controls](docs/SmartHome.md#home-voice-and-control)
 
 Jobdeck can reconnect to a verified Home Assistant server through Mac Keychain. Saved equipment stays visible offline, and switching hubs preserves separate device assignments. Existing users need to enter the previously session-only token once under **Smart Home → Sources**.
 

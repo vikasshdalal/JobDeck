@@ -1,6 +1,7 @@
 // Run against the same state transitions used by the production monitor.
 import Foundation
 import CryptoKit
+import AppKit
 
 @main
 struct CheckHistory {
@@ -298,6 +299,70 @@ struct CheckHistory {
     """
     let rows=try HousePoint.decode(Data(sample.utf8))
     precondition(rows.count==9 && !String(describing:rows).contains("fictional"))
+    let cameras=try HousePoint.decode(Data(sample.utf8),cameras:true).filter{$0.kind=="camera"}
+    precondition(cameras.count==1 && !String(describing:cameras).contains("fictional"))
+    let client=try HomeBridge(address:HomeBridge.local,secret:token)
+    let request=try client.cameraRequest("camera.ring",still:false)
+    precondition(request.url?.path=="/api/camera_proxy_stream/camera.ring" && request.url?.query==nil)
+    precondition(request.value(forHTTPHeaderField:"Authorization")=="Bearer "+token)
+    for invalid in ["light.desk","camera.bad/path","camera.x?a","camera."] {
+      precondition((try? client.cameraRequest(invalid,still:true))==nil)
+    }
+    var packets=CameraPackets()
+    let start=try packets.push(Data([45,45,255]))
+    let part=try packets.push(Data([216,1,2,255]))
+    let end=try packets.push(Data([217,45,45]))
+    precondition(start==nil && part==nil && end==Data([255,216,1,2,255,217]))
+    let (house,devices)=HomeConsole.example
+    let stats=HabitatSummary(rows:devices)
+    precondition(stats.on==1 && stats.off==1 && stats.open==1 && stats.closed==2 && stats.locked==1)
+    precondition(stats.temperature?.hasSuffix("°C")==true)
+    let thermostat=HousePoint.parse(["entity_id":"climate.sample","state":"heat","attributes":["current_temperature":20.5,"temperature":22.0]])!
+    precondition(thermostat.number==20.5 && HomeCommand.options(thermostat).isEmpty)
+    let binary=HousePoint.parse(["entity_id":"binary_sensor.lock","state":"on","attributes":["device_class":"lock"]])!
+    precondition(binary.reading=="Unlocked" && HomeCommand.options(binary).isEmpty)
+    let cover=HousePoint.parse(["entity_id":"cover.door","state":"open","attributes":["device_class":"garage"]])!
+    precondition(cover.opening && cover.issue(now,minutes:120)=="Open" && HomeCommand.options(cover).isEmpty)
+    let old=try JSONDecoder().decode(HomeZone.self,from:Data(#"{"id":"00000000-0000-0000-0000-000000000001","name":"Room","column":1,"floor":0,"row":2}"#.utf8))
+    precondition(old.area.midX>0.49 && old.area.midY>0.8)
+    var decoded=try JSONDecoder().decode(HomePreferences.self,from:JSONEncoder().encode(house))
+    precondition(decoded.rooms==house.rooms && decoded.pins==house.pins)
+    decoded.assign("sensor.study",to:decoded.rooms[1].id)
+    precondition(decoded.pins?["sensor.study"]==nil)
+    for angle in [-65.0,0,45] {
+      let layout=HomeMap.Volumes(zones:house.rooms,size:CGSize(width:760,height:440),angle:angle,flat:angle==0,aspect:1.48)
+      for zone in house.rooms {
+        let corners=layout.corners(zone)
+        precondition(HomeMap.Volumes.path(corners).contains(layout.position(zone,CGPoint(x:0.5,y:0.5))))
+        precondition(corners.allSatisfy{ $0.x>=0 && $0.y>=0 && $0.x<=760 && $0.y<=440 })
+      }
+    }
+    let context=CGContext(data:nil,width:400,height:300,bitsPerComponent:8,bytesPerRow:400,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:0)!
+    context.setFillColor(gray:1,alpha:1);context.fill(CGRect(x:0,y:0,width:400,height:300))
+    context.setStrokeColor(gray:0,alpha:1);context.setLineWidth(8);context.stroke(CGRect(x:40,y:180,width:160,height:90))
+    let image=context.makeImage()!
+    let rect=FloorReference.enclosed(image,at:CGPoint(x:0.25,y:0.22))
+    precondition(rect != nil && abs(rect!.midX-0.3)<0.02 && abs(rect!.midY-0.25)<0.02)
+    precondition(FloorReference.enclosed(image,at:CGPoint(x:0.8,y:0.8))==nil)
+    let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+    defer{try? FileManager.default.removeItem(at:dir)}
+    let ref=try FloorReference.save(image,in:dir)
+    let loaded=try FloorReference.raster(ref.url(dir))
+    precondition(loaded.width==400 && ref.load(dir)?.height==300)
+    let file=dir.appendingPathComponent("drawing.pdf")
+    var bounds=CGRect(x:0,y:0,width:400,height:300)
+    let pdf=CGContext(file as CFURL,mediaBox:&bounds,nil)!
+    pdf.beginPDFPage(nil)
+    pdf.draw(image,in:bounds)
+    pdf.endPDFPage()
+    pdf.beginPDFPage(nil)
+    pdf.endPDFPage()
+    pdf.closePDF()
+    let page=try FloorReference.raster(file)
+    let box=FloorReference.enclosed(page,at:CGPoint(x:0.25,y:0.22))
+    precondition(box != nil && abs(box!.midX-0.3)<0.025 && abs(box!.midY-0.25)<0.025)
+    print("Habitat layout, local import, wall detection, pin migration, status, camera request and streaming packet checks passed")
     let by=Dictionary(uniqueKeysWithValues:rows.map{($0.id,$0)})
     precondition(by["event.ring_motion"]!.recentEvent(HousePoint.instant("2025-03-17T10:12:00Z")!))
     precondition(by["binary_sensor.window"]!.issue(now,minutes:20)=="Open")

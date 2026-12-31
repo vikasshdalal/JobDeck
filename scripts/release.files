@@ -94,6 +94,7 @@ docs/WhatsApp.md
 docs/images/briefing.png
 docs/images/flight-deck.png
 docs/images/galaxy.png
+docs/images/habitat.png
 docs/images/history.png
 docs/images/horizon.png
 docs/images/intelligence.png
@@ -150,8 +151,11 @@ macOS/App/FlightSignals.swift
 macOS/App/FlightTimeline.swift
 macOS/App/Foresight.swift
 macOS/App/Hardware.swift
+macOS/App/HomeCamera.swift
 macOS/App/HomeConsole.swift
+macOS/App/HomeHabitat.swift
 macOS/App/HomeOrbit.swift
+macOS/App/HomePlan.swift
 macOS/App/HomeSignals.swift
 macOS/App/HomeSources.swift
 macOS/App/HomeStation.swift

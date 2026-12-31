@@ -19,7 +19,7 @@ struct HomeSources: View {
     ),
     (
       "Ring", "ring",
-      "Sign in and verify in Home Assistant. Select motion or doorbell events if available. No camera video is imported."
+      "Sign in and verify in Home Assistant. Select motion or doorbell events if available. For camera previews, assign an available camera to a room and open it there."
     ),
     (
       "Kasa", "tplink",
@@ -58,15 +58,18 @@ struct HomeSources: View {
       }
     }
     Panel("Home Assistant   /   Connect your devices") {
+      let root = try? HomeBridge.origin(station.connected ? config.server : address)
+      HStack {
+        if !station.connected { Button("Use this Mac") { address = HomeBridge.local } }
+        if let root {
+          Link("Open hub", destination: root)
+          Link(
+            "Devices & services",
+            destination: root.appendingPathComponent("config/integrations/dashboard"))
+        }
+      }
       DisclosureGroup("Set up a hub and link your vendor accounts") {
         VStack(alignment: .leading, spacing: 10) {
-          if let space = ControlRoom.freeSpace(FileManager.default.homeDirectoryForCurrentUser) {
-            Text(
-              "Mac free · " + capacity(Double(space))
-                + " · 32 GiB starter VM plus space for macOS and updates"
-            )
-            .foregroundStyle(space < 34_359_738_368 ? gold : steel)
-          }
           Link(
             "Home Assistant OS for Mac · installation guide",
             destination: URL(string: "https://www.home-assistant.io/installation/macos/")!)
@@ -74,10 +77,20 @@ struct HomeSources: View {
             "Use a dedicated hub or an existing server if space is tight. In Home Assistant choose Settings → Devices & services → Add integration. Account consent stays with the vendor."
           )
           ForEach(Self.integrations, id: \.1) { item in
-            Link(
-              item.0,
-              destination: URL(
-                string: "https://www.home-assistant.io/integrations/" + item.1 + "/")!)
+            HStack {
+              if let root {
+                Link(
+                  "Add " + item.0,
+                  destination: root.appendingPathComponent("config/integrations/dashboard/add")
+                    .appending(queryItems: [URLQueryItem(name: "domain", value: item.1)]))
+              } else {
+                Text(item.0)
+              }
+              Link(
+                "Guide",
+                destination: URL(
+                  string: "https://www.home-assistant.io/integrations/" + item.1 + "/")!)
+            }
             Text(item.2).font(.callout)
           }
           Link(
@@ -100,7 +113,7 @@ struct HomeSources: View {
         }
         SecureField("Home Assistant token · kept for this session only", text: $secret)
         Text(
-          "The server returns its full state list. Jobdeck filters supported readings locally. No media is fetched. Local preferences keep server address and assigned entity IDs. HTTP works only on localhost."
+          "The server returns its full state list. Jobdeck filters supported readings locally. Camera media is requested only when you open a feed or snapshot. Local preferences keep server address and assigned entity IDs. HTTP works only on localhost."
         )
         Toggle("I verified this server and authorize reading its states", isOn: $trusted)
         Button("Connect read-only") {
@@ -113,6 +126,7 @@ struct HomeSources: View {
             station.edit {
               $0.server = ""
               $0.assigned = [:]
+              $0.pins = nil
               $0.appliances = [:]
               $0.meter = ""
             }
@@ -122,7 +136,7 @@ struct HomeSources: View {
           }
         }
       }
-    }.onAppear { address = config.server }.onDisappear {
+    }.onAppear { address = config.server.isEmpty ? HomeBridge.local : config.server }.onDisappear {
       secret = ""
       trusted = false
     }
@@ -132,7 +146,7 @@ struct HomeSources: View {
           "Verify the physical device before allowing one action. Do not enable switches attached to critical equipment. No automatic commands or retries."
         ).foregroundStyle(steel)
         TextField("Find a room device by name, ID or type", text: $query)
-        let rows = station.points.filter {
+        let rows = station.inventory.filter {
           query.isEmpty
             || ($0.id + " " + $0.label + " " + $0.kind).localizedCaseInsensitiveContains(query)
         }
@@ -150,10 +164,10 @@ struct HomeSources: View {
               "Room",
               selection: Binding(
                 get: { config.assigned[p.id] },
-                set: { value in station.edit { $0.assigned[p.id] = value } })
+                set: { value in station.edit { $0.assign(p.id, to: value) } })
             ) {
               Text("Unassigned").tag(UUID?.none)
-              ForEach(config.rooms) { r in Text(r.name).tag(Optional(r.id)) }
+              ForEach(config.rooms) { r in Text("F\(r.floor+1) · " + r.name).tag(Optional(r.id)) }
             }.labelsHidden().frame(width: 145)
           }
           if !HomeCommand.options(p).isEmpty {

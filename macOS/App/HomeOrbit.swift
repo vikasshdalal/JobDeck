@@ -8,6 +8,7 @@ struct HomeMap: View {
   var assignments: [String: UUID]
   var minutes: Int
   var anonymous = false
+  var plans: [Int: FloorReference]?
   @Binding var selected: UUID?
   @State private var angle = -27.0
   @State private var floor = 0
@@ -39,7 +40,9 @@ struct HomeMap: View {
       }
       GeometryReader { g in
         let size = g.size
-        let projected = Volumes(zones: visible, size: size, angle: plan ? 0 : angle, flat: plan)
+        let projected = Volumes(
+          zones: visible, size: size, angle: plan ? 0 : angle, flat: plan,
+          aspect: plans?[visible.first?.floor ?? 0]?.aspect ?? 1.48)
         ZStack {
           Canvas { ctx, _ in
             for i in 0...12 {
@@ -55,14 +58,8 @@ struct HomeMap: View {
             for room in projected.ordered {
               let rows = points.filter { assignments[$0.id] == room.id }
               let color = tint(rows)
-              let x = Double(room.column)
-              let y = Double(room.row)
-              let base = [
-                (x + 0.03, y + 0.03), (x + 0.97, y + 0.03), (x + 0.97, y + 0.97),
-                (x + 0.03, y + 0.97),
-              ]
-              let lo = base.map { projected.at($0.0, $0.1) }
-              let hi = base.map { projected.at($0.0, $0.1, plan ? 0 : 0.22) }
+              let lo = projected.corners(room, base: true)
+              let hi = projected.corners(room)
               func polygon(_ corners: [CGPoint]) -> Path {
                 var p = Path()
                 p.addLines(corners)
@@ -83,7 +80,7 @@ struct HomeMap: View {
               ctx.stroke(top, with: .color(color), lineWidth: room.id == selected ? 2.6 : 1.1)
               for index in 0..<min(6, rows.count) {
                 let r = rows[index]
-                let pt = projected.at(x + 0.16 + Double(index) * 0.135, y + 0.87, plan ? 0 : 0.22)
+                let pt = projected.position(room, CGPoint(x: 0.16 + Double(index) * 0.135, y: 0.87))
                 let box = CGRect(x: pt.x - 2.7, y: pt.y - 2.7, width: 5.4, height: 5.4)
                 ctx.fill(Path(ellipseIn: box), with: .color(tint([r])))
               }
@@ -92,9 +89,8 @@ struct HomeMap: View {
           ForEach(projected.ordered) { room in
             let rows = points.filter { assignments[$0.id] == room.id }
             let review = rows.filter { $0.issue(.now, minutes: minutes) != nil }.count
-            let label = anonymous ? "Zone \((room.row*3)+room.column+1)" : room.name
-            let pt = projected.at(
-              Double(room.column) + 0.5, Double(room.row) + 0.5, plan ? 0 : 0.22)
+            let label = anonymous ? "Zone \((rooms.firstIndex(of:room) ?? 0)+1)" : room.name
+            let pt = projected.position(room, CGPoint(x: 0.5, y: 0.5))
             Button {
               selected = room.id
             } label: {
@@ -153,14 +149,33 @@ struct HomeMap: View {
   }
   struct Volumes {
     let zones: [HomeZone], size: CGSize, angle: Double, flat: Bool
+    var aspect = 1.0
+    func position(_ r: HomeZone, _ pt: CGPoint, base: Bool = false) -> CGPoint {
+      let a = r.area
+      return at(
+        (a.minX + a.width * pt.x) * 3, (a.minY + a.height * pt.y) * 3, flat || base ? 0 : 0.22)
+    }
+    func corners(_ r: HomeZone, base: Bool = false) -> [CGPoint] {
+      [CGPoint.zero, CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)].map {
+        position(r, $0, base: base)
+      }
+    }
+    static func path(_ points: [CGPoint]) -> Path {
+      var path = Path()
+      path.addLines(points)
+      path.closeSubpath()
+      return path
+    }
     var c: Double { cos(angle * .pi / 180) }
     var s: Double { sin(angle * .pi / 180) }
-    var width: Double { 3 * (abs(c) + abs(s)) }
+    var width: Double { 3 * (aspect * abs(c) + abs(s)) }
     var scale: Double {
-      min((size.width - 15) / width, (size.height - 12) / (flat ? 3 : width * 0.58 + 0.22))
+      min(
+        (size.width - 15) / width,
+        (size.height - 12) / (flat ? 3 : 3 * (aspect * abs(s) + abs(c)) * 0.58 + 0.22))
     }
     func at(_ x: Double, _ y: Double, _ z: Double = 0) -> CGPoint {
-      let dx = x - 1.5
+      let dx = (x - 1.5) * aspect
       let dy = y - 1.5
       return CGPoint(
         x: size.width / 2 + scale * (dx * c - dy * s),
@@ -169,7 +184,7 @@ struct HomeMap: View {
     }
     var ordered: [HomeZone] {
       zones.sorted {
-        at(Double($0.column), Double($0.row)).y < at(Double($1.column), Double($1.row)).y
+        position($0, CGPoint(x: 0.5, y: 0.5)).y < position($1, CGPoint(x: 0.5, y: 0.5)).y
       }
     }
   }
@@ -198,6 +213,7 @@ struct OrbitHome: View {
             HomeMap(
               rooms: config.rooms, points: station.fresh(tick.date) ? station.points : [],
               assignments: config.assigned, minutes: config.longOn, anonymous: true,
+              plans: config.plans,
               selected: $selected)
           }
           if !station.fresh(tick.date) {

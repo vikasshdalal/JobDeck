@@ -240,7 +240,7 @@ struct ComponentReview: View {
   @ObservedObject var session: PocketSession
   var body: some View {
     let fresh = (0..<120).contains(Date().timeIntervalSince(hub.lastCheck))
-    Panel("Compatibility  /  Jobdeck 9.0 · build 32") {
+    Panel("Compatibility  /  Jobdeck 9.1 · build 33") {
       ForEach(1...2,id:\.self){ i in
         if let row = hub.account[i],fresh {
           HStack {

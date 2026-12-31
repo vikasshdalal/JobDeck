@@ -1,12 +1,28 @@
-# Orbit Home · Jobdeck 8.1
+# Orbit Home · Jobdeck 9.1
 
 Open **Nexus → Studio → Smart Home** or say “Open Smart Home” in Briefing. The **house** in Orbit shows a compact room view with anonymous labels. Private mode hides that button. Select **Explore sample house** on an unconnected Mac to try the controls with fictional data. Sample devices can never receive commands.
 
-![Sample home with six fictional rooms and a window to review](images/smart-home.png)
+![Sample home with six fictional rooms and a window to review](images/habitat.png)
 
-## Start without a home server
+## Map your home
 
-1. Choose **Overview → Start with six editable rooms**, or add the first room by name, level, row and column. Each of six floors has nine positions. To move or rename a room, enter its new name and position, expand **Edit rooms**, then apply that change to the original room. This is a schematic. No room scan or camera is needed.
+1. Open **Floor plan** and pick one of six floors. Start with a blank grid, choose the six-room starter in an empty home or import a local PNG, JPEG, HEIC or PDF up to 32 MB. Each floor accepts one image. Export additional PDF pages separately.
+2. Click a light area enclosed by dark walls to suggest a rectangular room. Door gaps, open layouts and annotations can defeat detection. Drag between opposite corners to draw or correct a rectangle. Name it and select **Add room**. Repeat for each space. Split irregular spaces into rectangles if you want more detail.
+3. Existing rooms keep their identifiers and assignments. Choose a room in the editor, redraw or rename it and save. **Move to** changes floors. **Clear image** removes the local backdrop and keeps the outlines. Removing a room releases its assignments.
+4. Under **Overview**, switch between the 2D plan, a rotatable 3D projection and all floors. Select a room or its summary card. With a current Home Assistant session, choose **Assign** beside each matching device. Name suggestions require review. **Pin** places the icon relative to the room. Use **Sources** to move a device between rooms.
+5. The top row counts reported states across the hub, including unassigned entities. A dash means no matching reading. Unavailable devices do not count as off, closed or locked. Temperature shows the range across reporting sensors in the same unit. A bare degree symbol indicates an unspecified thermostat unit. Room cards show assigned readings. Open a room for timestamps, warnings, camera previews and individual command review.
+
+The 3D projection extrudes the reviewed rectangles. It does not infer wall heights or dimensions. Imported images are rasterized locally into private JPEG files alongside the controls file. Treat these files and any backups as sensitive. Jobdeck never sends the plan to Home Assistant or an AI provider.
+
+### Cameras
+
+In **Sources** assign a supported camera entity to a room. Select the room, then **Watch 60s** for the Home Assistant MJPEG stream or **Snapshot** for a still. Jobdeck requests one feed at a time from the verified server using the current session. It does not follow media redirects, save footage or put tokens into URLs. Close the preview to stop early. Leaving the app, leaving the room, disconnecting, concealment or a failed refresh clears the preview.
+
+Some integrations offer only snapshots, cached recordings, or no accessible media. A receipt time shows when Jobdeck received the image. It cannot certify when a vendor captured it. Check the vendor app for security decisions. Home Assistant or the camera provider may record access or contact cloud services.
+
+## Other home tools
+
+1. **Sources → Use this Mac** selects the standard local address for an already running hub. **Open hub** and **Add** links open the configured server in a browser. **Guide** opens documentation.
 2. Under **Routines**, add manual checks, select your office and use the meeting preparation view. Connect Calendar in Briefing for timing. When a meeting is imminent, review the end time before enabling Jobdeck focus. Check any configured leave-by time and mark your departure. The away snapshot lasts for the connected session. Returning compares reported states and lists recent changes. It never tracks location.
 3. **Upkeep** tracks warranty dates, filters, batteries and other tasks on the Mac. A zero interval is one-time. Completing a recurring task schedules its next due date from the completion date. Check Overview for due items. This does not create a Calendar entry.
 4. For Apple Home, pair [Jobdeck Pocket](Pocket.md) and enable sharing on the Mac. Under **Sources**, select **Allow one snapshot**. Within five minutes open **Pocket → Home controls → Connect or refresh Home**. Select a home and preview a room. Check the displayed names and values, then confirm with biometrics. Up to ten compatible readings go to the paired Mac. A preview older than one minute must be refreshed. The Mac displays this separate snapshot under Overview for up to five minutes from capture. It is never a continuous feed. Erase it manually or stop sharing. Existing Apple Home controls still run on the phone.
@@ -20,13 +36,13 @@ In Home Assistant complete owner onboarding privately and open **Settings → De
 | Devices | Integration and visible capabilities |
 | --- | --- |
 | Google Home speakers and displays | [Google Cast](https://www.home-assistant.io/integrations/cast/) reports media state for supported players. Pause is available when playing. Cast does not import a Google Home household. [Google Nest](https://www.home-assistant.io/integrations/nest/) has separate setup. |
-| Ring cameras and doorbells | [Ring](https://www.home-assistant.io/integrations/ring/) can expose event or motion entities. Jobdeck reads supported sensor states and timestamps. It skips camera entities, video playback, alarm commands and recording links. |
+| Ring cameras and doorbells | [Ring](https://www.home-assistant.io/integrations/ring/) can expose event or motion entities. Jobdeck reads supported sensor states and timestamps. Camera previews depend on the entity and integration. Alarm commands are excluded. |
 | Kasa switches and plugs | [TP-Link Smart Home](https://www.home-assistant.io/integrations/tplink/) exposes supported lights, switches and meter sensors. Check the exact model and load. A non-metering switch cannot provide usage. |
 | Ecovacs robots | [Ecovacs](https://www.home-assistant.io/integrations/ecovacs/) supports selected models. Jobdeck displays vacuum state, compatible batteries and errors. During cleaning, supported robots may accept pause or return-to-base requests. |
 
 ### Mac connection
 
-1. Set up [HTTPS](https://www.home-assistant.io/integrations/http/) with a certificate trusted by macOS. Use the exact server origin including any port, without a path. An ordinary HTTP address on the LAN, including the default address of a separate VM, is refused. Only a service on the Mac's loopback address can use HTTP.
+1. For a hub on this Mac use the local address shown under Sources when the server runs on loopback port 8123. For a separate server set up [HTTPS](https://www.home-assistant.io/integrations/http/) with a certificate trusted by macOS. Use the exact server origin including any port, without a path. An ordinary HTTP address on the LAN, including the default address of a separate VM, is refused. Only a service on the Mac's loopback address can use HTTP.
 2. Create a dedicated non-administrator account and a long-lived access token in its Home Assistant profile. The token inherits the account's permissions. Keep the token private and revoke it in Home Assistant when finished.
 3. Open **Sources**. Verify the destination, paste the token in the secure field, and authorize the state read. The initial connection only reads. The session token is held in memory. The server address, assigned entity IDs, custom room layout, meter choices, manual checks and upkeep are stored locally in Jobdeck's protected controls file. Disconnect clears session data. **Forget server and device assignments** removes saved server information. Switching servers resets device assignments.
 4. Assign each compatible entity to a room. Jobdeck polls the [REST states API](https://developers.home-assistant.io/docs/api/rest/) about every 30 seconds. The server returns its full state list, which may contain private attributes. Jobdeck filters this in memory and displays supported fields only. No home data is submitted to an AI provider or training dataset. Failed refreshes lock controls and remove live readings. The Mac check time describes communication with the server. A device's last update can be older.

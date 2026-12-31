@@ -97,51 +97,9 @@ struct FloorSlice: View {
   let zones: [HomeZone], points: [HousePoint], config: HomePreferences, angle: Double
   @Binding var selection: UUID?
   var body: some View {
-    GeometryReader { g in
-      let p = HomeMap.Volumes(zones: zones, size: g.size, angle: angle, flat: false)
-      ZStack {
-        ForEach(p.ordered) { room in
-          let devices = points.filter { config.assigned[$0.id] == room.id }
-          let active = devices.filter(\.active).count
-          let color =
-            devices.contains { $0.issue(.now, minutes: config.longOn) != nil }
-            ? gold
-            : devices.isEmpty || devices.contains(where: \.unknown)
-              ? steel : active > 0 ? mintLight : ice
-          let x = Double(room.column)
-          let y = Double(room.row)
-          let corners = [
-            (x + 0.03, y + 0.03), (x + 0.97, y + 0.03), (x + 0.97, y + 0.97), (x + 0.03, y + 0.97),
-          ]
-          Canvas { ctx, _ in
-            let bottom = corners.map { p.at($0.0, $0.1, 0) }
-            let top = corners.map { p.at($0.0, $0.1, 0.24) }
-            for i in 0..<4 {
-              let j = (i + 1) % 4
-              var face = Path()
-              face.addLines([bottom[i], bottom[j], top[j], top[i]])
-              face.closeSubpath()
-              ctx.fill(face, with: .color(color.opacity(0.12)))
-              ctx.stroke(face, with: .color(color.opacity(0.55)), lineWidth: 1)
-            }
-            var lid = Path()
-            lid.addLines(top)
-            lid.closeSubpath()
-            ctx.fill(lid, with: .color(color.opacity(selection == room.id ? 0.45 : 0.18)))
-            ctx.stroke(lid, with: .color(color), lineWidth: 1.3)
-          }.allowsHitTesting(false)
-          Button {
-            selection = room.id
-          } label: {
-            VStack(spacing: 2) {
-              Text(room.name).fontWeight(.semibold).lineLimit(1)
-              Text(devices.isEmpty ? "No data" : "\(active) active").foregroundStyle(color)
-            }.font(.caption).padding(5).frame(width: 104).background(
-              space.opacity(0.85), in: Capsule())
-          }.buttonStyle(.plain).position(p.at(x + 0.5, y + 0.5, 0.24))
-        }
-      }
-    }
+    HabitatPlot(
+      rooms: zones, rows: points, prefs: config, angle: angle, flat: false, selected: selection
+    ) { selection = $0 }
   }
 }
 struct FlightGlobe: View {

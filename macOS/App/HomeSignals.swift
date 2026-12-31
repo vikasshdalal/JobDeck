@@ -6,6 +6,16 @@ struct HomeZone: Codable, Identifiable, Equatable {
   var floor = 0
   var column = 0
   var row = 0
+  var footprint: CGRect?
+  var area: CGRect {
+    if let r = footprint, r.width >= 0.03, r.height >= 0.03,
+      CGRect(x: 0, y: 0, width: 1, height: 1).contains(r)
+    {
+      return r
+    }
+    return CGRect(
+      x: Double(column) / 3 + 0.01, y: Double(row) / 3 + 0.01, width: 0.313, height: 0.313)
+  }
 }
 struct HomeService: Codable, Identifiable {
   var id = UUID()
@@ -25,9 +35,16 @@ struct HomePreferences: Codable {
   var server = ""
   var appliances = [String: Double]()
   var longOn = 120
+  var plans: [Int: FloorReference]?
+  var pins: [String: CGPoint]?
+  mutating func assign(_ entity: String, to room: UUID?) {
+    if assigned[entity] != room { pins?[entity] = nil }
+    assigned[entity] = room
+  }
   mutating func remove(_ id: UUID) {
     rooms.removeAll { $0.id == id }
     assigned = assigned.filter { $0.value != id }
+    pins = pins?.filter { assigned[$0.key] != nil }
     if office == id { office = nil }
   }
   mutating func complete(_ id: UUID, at now: Date) {
@@ -58,7 +75,8 @@ struct HousePoint: Identifiable, Equatable {
   }
   var isSecurity: Bool {
     [
-      "door", "window", "opening", "garage_door", "lock", "motion", "occupancy", "presence",
+      "door", "window", "opening", "garage_door", "cover", "lock", "motion", "occupancy",
+      "presence",
       "moisture", "leak", "smoke", "gas", "tamper", "event", "safety", "carbon_monoxide",
     ].contains(kind)
   }
@@ -87,13 +105,17 @@ struct HousePoint: Identifiable, Equatable {
     kind == "event"
       && Self.instant(state).map { (0...300).contains(now.timeIntervalSince($0)) } == true
   }
+  var opening: Bool { ["door", "window", "garage_door", "opening", "cover"].contains(kind) }
+  var powered: Bool { ["switch", "light", "fan", "outlet"].contains(kind) }
   var reading: String {
     if unknown { return "Unavailable" }
     if kind == "event" {
       return Self.instant(state)?.formatted(date: .abbreviated, time: .shortened) ?? "No event time"
     }
-    if ["door", "window", "opening", "garage_door"].contains(kind) && ["on", "off"].contains(state)
-    {
+    if domain == "binary_sensor" && kind == "lock" && ["on", "off"].contains(state) {
+      return active ? "Unlocked" : "Locked"
+    }
+    if opening && ["on", "off"].contains(state) {
       return active ? "Open" : "Closed"
     }
     if let n = number { return n.formatted(.number.precision(.fractionLength(0...2))) + " " + unit }
@@ -102,7 +124,9 @@ struct HousePoint: Identifiable, Equatable {
   func issue(_ now: Date, minutes: Int) -> String? {
     guard !unknown else { return nil }
     if recentEvent(now) { return "Recent event" }
-    if isSecurity && active && !["motion", "occupancy", "presence", "event"].contains(kind) {
+    if isSecurity && (active || state == "closing" || state == "locking" || state == "unlocking")
+      && !["motion", "occupancy", "presence", "event"].contains(kind)
+    {
       return reading
     }
     if kind == "battery", let x = number, x <= 20 { return "Low battery" }
@@ -115,8 +139,8 @@ struct HousePoint: Identifiable, Equatable {
     return nil
   }
   // Decode only a narrow projection. Media metadata, location, URLs, attributes
-  // containing access tokens and camera entities must never enter the model.
-  static func parse(_ raw: [String: Any]) -> HousePoint? {
+  // containing access tokens never enter the model. Camera metadata is opt-in.
+  static func parse(_ raw: [String: Any], cameras: Bool = false) -> HousePoint? {
     guard let id = raw["entity_id"] as? String, id.utf8.count <= 180,
       id.range(of: #"^[a-z_]+\.[a-z0-9_]+$"#, options: .regularExpression) != nil,
       let value = raw["state"] as? String, value.count < 80
@@ -133,7 +157,7 @@ struct HousePoint: Identifiable, Equatable {
           "pm25", "aqi", "illuminance", "door", "window", "opening", "garage_door", "occupancy",
           "presence", "motion",
           "moisture", "smoke", "safety", "gas", "tamper", "running", "problem", "vibration",
-          "sound", "plug",
+          "sound", "plug", "lock", "leak",
         ].contains(c)
       else { return nil }
       kind = c
@@ -143,7 +167,25 @@ struct HousePoint: Identifiable, Equatable {
           || ["doorbell", "motion", "ding"].contains(where: id.contains)
       else { return nil }
       kind = domain
-    case "switch", "light", "vacuum", "media_player", "lock", "weather": kind = domain
+    case "climate":
+      let name = String(
+        ((attr["friendly_name"] as? String) ?? id).components(separatedBy: .controlCharacters)
+          .joined(separator: " ").prefix(80))
+      let n = attr["current_temperature"] as? Double
+      let available = !["unknown", "unavailable"].contains(value) && n?.isFinite == true
+      let unit = attr["temperature_unit"] as? String ?? "°"
+      return .init(
+        id: id, label: name, kind: "temperature", state: available ? String(n ?? 0) : "unavailable",
+        unit: ["°C", "°F"].contains(unit) ? unit : "°",
+        changed: instant(raw["last_changed"] as? String),
+        confirmed: instant(raw["last_updated"] as? String))
+    case "camera" where cameras: kind = domain
+    case "cover":
+      let c = attr["device_class"] as? String ?? ""
+      kind =
+        ["door", "garage", "gate", "window"].contains(c)
+        ? (c == "window" ? "window" : "door") : "cover"
+    case "switch", "light", "fan", "vacuum", "media_player", "lock", "weather": kind = domain
     default: return nil
     }
     let label = String(
@@ -164,16 +206,17 @@ struct HousePoint: Identifiable, Equatable {
       changed: instant(raw["last_changed"] as? String),
       confirmed: instant(raw["last_updated"] as? String))
   }
-  static func decode(_ data: Data) throws -> [HousePoint] {
+  static func decode(_ data: Data, cameras: Bool = false) throws -> [HousePoint] {
     guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]],
       rows.count <= 50000
     else {
       throw URLError(.cannotParseResponse)
     }
     var ids = Set<String>()
-    return rows.compactMap(parse).filter { ids.insert($0.id).inserted }.sorted {
-      $0.label.localizedStandardCompare($1.label) == .orderedAscending
-    }
+    return rows.compactMap { parse($0, cameras: cameras) }.filter { ids.insert($0.id).inserted }
+      .sorted {
+        $0.label.localizedStandardCompare($1.label) == .orderedAscending
+      }
   }
   static func apple(_ room: RoomPacket) -> [HousePoint] {
     room.items.enumerated().map { i, v in

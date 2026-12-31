@@ -5,7 +5,8 @@ import SwiftUI
 struct HomeBridge {
   let root: URL
   private let token: String
-  init(address: String, secret: String) throws {
+  static let local = "http://127.0.0.1:8123"
+  static func origin(_ address: String) throws -> URL {
     let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let c = URLComponents(string: text), let host = c.host?.lowercased(),
       c.user == nil, c.password == nil, c.query == nil, c.fragment == nil,
@@ -18,6 +19,10 @@ struct HomeBridge {
         "Use your server’s trusted HTTPS address or HTTP on this Mac’s loopback only. No paths, query strings or credentials."
       )
     }
+    return root
+  }
+  init(address: String, secret: String) throws {
+    let root = try Self.origin(address)
     let token = secret.trimmingCharacters(in: .whitespacesAndNewlines)
     guard (16...4096).contains(token.utf8.count), token.utf8.allSatisfy({ (33...126).contains($0) })
     else {
@@ -43,7 +48,9 @@ struct HomeBridge {
       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
     let (bytes, response) = try await session.bytes(for: req)
-    if let code=(response as? HTTPURLResponse)?.statusCode,[401,403].contains(code){ throw URLError(.userAuthenticationRequired) }
+    if let code = (response as? HTTPURLResponse)?.statusCode, [401, 403].contains(code) {
+      throw URLError(.userAuthenticationRequired)
+    }
     guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
       response.expectedContentLength < 12_000_000
     else { throw URLError(.badServerResponse) }
@@ -54,7 +61,20 @@ struct HomeBridge {
     }
     return data
   }
-  func list() async throws -> [HousePoint] { try HousePoint.decode(try await fetch("states")) }
+  func list() async throws -> [HousePoint] {
+    try HousePoint.decode(try await fetch("states"), cameras: true)
+  }
+  func cameraRequest(_ id: String, still: Bool) throws -> URLRequest {
+    guard id.range(of: #"^camera\.[a-z0-9_]+$"#, options: .regularExpression) != nil,
+      id.count <= 180
+    else { throw URLError(.badURL) }
+    let path = still ? "api/camera_proxy/" : "api/camera_proxy_stream/"
+    var req = URLRequest(
+      url: root.appendingPathComponent(path + id), cachePolicy: .reloadIgnoringLocalCacheData,
+      timeoutInterval: 15)
+    req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    return req
+  }
   func read(_ point: HousePoint) async throws -> HousePoint {
     let data = try await fetch("states/" + point.id)
     guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -90,6 +110,19 @@ struct HomeBridge {
   @Published private(set) var awayState = [String: String]()
   @Published private(set) var enabled = Set<String>()
   @Published private(set) var failed = false
+  @Published private(set) var cameras = [HousePoint]()
+  var inventory: [HousePoint] { points + cameras }
+  let video = RoomCamera()
+  func viewCamera(_ id: String, still: Bool) {
+    guard fresh(.now), connected, let bridge,
+      cameras.contains(where: { $0.id == id && !$0.unknown }),
+      preferences.assigned[id] != nil, let request = try? bridge.cameraRequest(id, still: still)
+    else {
+      video.stop()
+      return
+    }
+    video.begin(request, id: id, still: still)
+  }
   private var bridge: HomeBridge?
   private var operation: Task<Void, Never>?
   private var version = UUID()
@@ -158,7 +191,9 @@ struct HomeBridge {
     auth = nil
     operation?.cancel()
     operation = nil
-    model?.flight.presence=""
+    model?.flight.presence = ""
+    video.stop()
+    cameras = []
     bridge = nil
     points = []
     journal = HomeJournal()
@@ -173,6 +208,7 @@ struct HomeBridge {
     status = "Disconnected. Current readings and session token cleared."
   }
   func hide() {
+    video.stop()
     clearRoom()
     enabled = []
     auth?.invalidate()
@@ -184,6 +220,7 @@ struct HomeBridge {
     }
     var p = preferences
     block(&p)
+    if let id = video.entity, p.assigned[id] != preferences.assigned[id] { video.stop() }
     controls.state.dwelling = p
     controls.save()
   }
@@ -194,40 +231,54 @@ struct HomeBridge {
     lastAttempt = Date()
     operation = Task {
       do {
-        let rows = try await client.list()
+        let list = try await client.list()
+        let rows = list.filter { $0.domain != "camera" }
         guard version == id else { return }
         if preferences.server != client.root.absoluteString {
           edit { p in
             p.server = client.root.absoluteString
             p.assigned = [:]
+            p.pins = nil
             p.appliances = [:]
             p.meter = ""
           }
+        }
+        cameras = list.filter { $0.domain == "camera" }
+        if let id = video.entity, !cameras.contains(where: { $0.id == id && !$0.unknown }) {
+          video.stop()
         }
         points = rows
         stamp = Date()
         failed = false
         journal.observe(rows, config: preferences, now: .now)
-        status = "\(rows.count) compatible readings · updates every 30 seconds"
+        status = "\(rows.count) readings · \(cameras.count) cameras · updates every 30 seconds"
       } catch {
         guard version == id else { return }
+        video.stop()
         failed = true
         enabled = []
         status =
-          (error as? URLError)?.code == .userAuthenticationRequired ? "Authorization rejected. Review the token and permissions." : "No current readings. Verify the address, HTTPS trust, network and token. Retry or disconnect."
+          (error as? URLError)?.code == .userAuthenticationRequired
+          ? "Authorization rejected. Review the token and permissions."
+          : "No current readings. Verify the address, HTTPS trust, network and token. Retry or disconnect."
       }
       busy = false
     }
   }
   func permit(_ p: HousePoint, _ on: Bool) {
-    if model?.flight.locked==false && on && fresh(.now) && points.contains(p) && !HomeCommand.options(p).isEmpty {
+    if model?.flight.locked == false && on && fresh(.now) && points.contains(p)
+      && !HomeCommand.options(p).isEmpty
+    {
       enabled.insert(p.id)
     } else {
       enabled.remove(p.id)
     }
   }
   func canSend(_ c: HomeCommand) -> Bool {
-    model?.flight.locked==false && HomeCommand.options(c.point).contains(where:{$0.service==c.service && $0.expected==c.expected}) && fresh(.now) && enabled.contains(c.point.id) && points.contains(c.point)
+    model?.flight.locked == false
+      && HomeCommand.options(c.point).contains(where: {
+        $0.service == c.service && $0.expected == c.expected
+      }) && fresh(.now) && enabled.contains(c.point.id) && points.contains(c.point)
       && (0..<60).contains(Date().timeIntervalSince(c.date))
       && model?.controls.issue.isEmpty == true
       && NSApp.isActive && !CareMonitor.isHidden
@@ -240,8 +291,8 @@ struct HomeBridge {
     let id = version
     let local = LAContext()
     local.localizedFallbackTitle = ""
-    guard local.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,error:nil) else {
-      receipt="Biometrics unavailable. Use manual device controls."
+    guard local.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
+      receipt = "Biometrics unavailable. Use manual device controls."
       return
     }
     auth = local
@@ -259,7 +310,8 @@ struct HomeBridge {
       do {
         guard
           try await local.evaluatePolicy(
-            .deviceOwnerAuthenticationWithBiometrics, localizedReason: "Confirm " + c.title + " for " + c.point.id
+            .deviceOwnerAuthenticationWithBiometrics,
+            localizedReason: "Confirm " + c.title + " for " + c.point.id
           ),
           id == version, canSend(c), try await client.read(c.point) == c.point,
           id == version, canSend(c)

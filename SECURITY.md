@@ -4,7 +4,7 @@
 
 **Chief of Staff** · [Review memory visibility, routine retention and model routing](docs/Chief.md). Goals and approved facts are private local records. Optional API advice requires disabling offline mode, opting in and confirming role names and urgency levels for each request.
 
-**Optional home data** · Review [Smart Home permissions and retention](docs/SmartHome.md). Home Assistant tokens belong only in the secure field for a verified server. A state read receives the full state payload. Do not share logs, real floor plans, device identifiers or home readings in issues. Camera playback, locks and alarm commands are excluded.
+**Optional home data** · Review [Smart Home permissions and retention](docs/SmartHome.md). Home Assistant tokens belong only in the secure field for a verified server. A state read receives the full state payload. Do not share logs, real floor plans, device identifiers or home readings in issues. Imported plan images are stored privately on the Mac. A user-initiated camera request uses the authenticated Home Assistant proxy and displays media in memory for up to one minute. Camera providers may record access. Lock and alarm commands are excluded.
 
 Jobdeck is a local single-user Mac app. A job runs commands with that user’s permissions. Review the command, working directory, start trigger and dependencies before saving or restoring it. Schedules and optional services can run while the window is closed.
 

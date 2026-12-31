@@ -8,10 +8,8 @@ struct HomeConsole: View {
   @State private var section = "Overview"
   @State private var selected: UUID?
   @State private var sample = false
-  @State private var name = ""
+  @State private var detail: HomeZone?
   @State private var floor = 0
-  @State private var tile = 0
-  @State private var toRemove: HomeZone?
   @State private var completed = Set<String>()
   @State private var manual = ""
   @State private var officeFocus = false
@@ -29,6 +27,32 @@ struct HomeConsole: View {
     .init(id: "vacuum.robot", label: "Robot", kind: "vacuum", state: "docked"),
     .init(id: "sensor.garage", label: "Wall meter", kind: "power", state: "240", unit: "W"),
   ]
+  static var example: (HomePreferences, [HousePoint]) {
+    var p = HomePreferences(rooms: demo)
+    let boxes = [
+      CGRect(x: 0.02, y: 0.03, width: 0.27, height: 0.38),
+      CGRect(x: 0.30, y: 0.03, width: 0.41, height: 0.38),
+      CGRect(x: 0.72, y: 0.03, width: 0.26, height: 0.50),
+      CGRect(x: 0.02, y: 0.42, width: 0.46, height: 0.55),
+      CGRect(x: 0.49, y: 0.42, width: 0.22, height: 0.55),
+      CGRect(x: 0.72, y: 0.54, width: 0.26, height: 0.43),
+    ]
+    for i in p.rooms.indices {
+      p.rooms[i].footprint = boxes[i]
+      p.assign(readings[i].id, to: p.rooms[i].id)
+    }
+    let extra: [HousePoint] = [
+      .init(id: "sensor.study", label: "Study", kind: "temperature", state: "21.4", unit: "°C"),
+      .init(id: "sensor.kitchen", label: "Kitchen", kind: "temperature", state: "23", unit: "°C"),
+      .init(id: "lock.entry", label: "Entrance", kind: "lock", state: "locked"),
+      .init(id: "light.lounge", label: "Reading lamp", kind: "light", state: "off"),
+      .init(id: "sensor.utility", label: "Humidity", kind: "humidity", state: "44", unit: "%"),
+      .init(id: "cover.garage", label: "Garage door", kind: "door", state: "closed"),
+    ]
+    for i in extra.indices { p.assign(extra[i].id, to: p.rooms[i].id) }
+    p.pins = Dictionary(uniqueKeysWithValues: extra.map { ($0.id, CGPoint(x: 0.15, y: 0.80)) })
+    return (p, readings + extra)
+  }
   var body: some View {
     TimelineView(.periodic(from: .now, by: 5)) { tick in
       let now = tick.date
@@ -55,11 +79,16 @@ struct HomeConsole: View {
         }
         if !station.receipt.isEmpty { Text(station.receipt).foregroundStyle(gold) }
         Picker("Home tools", selection: $section) {
-          ForEach(["Overview", "Sources", "Routines", "Energy", "Safety", "Upkeep"], id: \.self) {
+          ForEach(
+            ["Overview", "Floor plan", "Sources", "Routines", "Energy", "Safety", "Upkeep"],
+            id: \.self
+          ) {
             Text($0)
           }
         }.pickerStyle(.segmented).labelsHidden()
         switch section {
+        case "Floor plan":
+          HomePlanEditor(station: station, controls: controls, selected: $selected, level: $floor)
         case "Sources":
           HomeSources(station: station, controls: controls, host: model.pulse.phone, now: now)
         case "Routines": routines(all, now)
@@ -69,6 +98,8 @@ struct HomeConsole: View {
         default: overview(live, apple, now)
         }
       }.buttonStyle(ControlStyle(tint: ice))
+    }.sheet(item: $detail) { zone in
+      HabitatRoom(station: station, controls: controls, room: zone)
     }
   }
   @ViewBuilder func overview(_ live: [HousePoint], _ apple: [HousePoint], _ now: Date) -> some View
@@ -91,33 +122,64 @@ struct HomeConsole: View {
     }
     if sample && !station.connected && apple.isEmpty {
       Panel("Sample house   /   Fictional data only") {
-        HomeMap(
-          rooms: Self.demo, points: Self.readings,
-          assignments: Dictionary(
-            uniqueKeysWithValues: zip(Self.readings.map(\.id), Self.demo.map(\.id))), minutes: 120,
-          selected: $selected)
+        let demo = Self.example
+        HabitatBoard(
+          prefs: demo.0, rows: demo.1, active: true,
+          folder: controls.file.deletingLastPathComponent(), level: $floor, selected: $selected
+        ) { _ in }
+        if let zone = demo.0.rooms.first(where: { $0.id == selected }) {
+          Text(zone.name).font(.headline)
+          ForEach(demo.1.filter { demo.0.assigned[$0.id] == zone.id }) { p in
+            Text(p.label + " · " + p.reading)
+          }
+        }
       }
     } else {
       let due = config.services.filter { ($0.done == nil || $0.interval > 0) && $0.due <= now }
         .count
       if due > 0 { Button("\(due) maintenance items due · Review") { section = "Upkeep" } }
-      if !all.isEmpty {
-        Values(items: [
-          ("Readings", String(all.count)), ("Unavailable", String(all.filter(\.unknown).count)),
-          ("Review", String(warnings.count)),
-        ])
-        ForEach(warnings.prefix(5)) { p in
-          Text(p.label + " · " + (p.issue(now, minutes: config.longOn) ?? "")).foregroundStyle(gold)
+      let current = station.fresh(now)
+      let inventory = current ? station.inventory : []
+      let missing = inventory.filter { config.assigned[$0.id] == nil }.count
+      Panel("Habitat   /   Whole house") {
+        HStack {
+          Button(config.rooms.isEmpty ? "Create or import a plan" : "Edit floor plan") {
+            section = "Floor plan"
+          }
+          if missing > 0 { Button("Assign \(missing) devices") { section = "Sources" } }
+          Spacer()
+          Text("\(config.rooms.count) ROOMS").micro().foregroundStyle(steel)
+        }
+        if !controls.issue.isEmpty { Text(controls.issue).foregroundStyle(gold) }
+        if !config.rooms.isEmpty {
+          if !current {
+            Text("Live readings unavailable. Connect or refresh in Sources.").foregroundStyle(gold)
+          }
+          HabitatBoard(
+            prefs: config, rows: inventory, active: current,
+            folder: controls.file.deletingLastPathComponent(), level: $floor, selected: $selected
+          ) { id in detail = config.rooms.first { $0.id == id } }
+        } else {
+          Text("Draw rooms or trace an imported plan, then select a room to add devices.")
+          if current {
+            Values(items: [
+              ("Readings", String(live.count)), ("Cameras", String(station.cameras.count)),
+              ("Review", String(warnings.count)),
+            ])
+          }
         }
       }
-      if !config.rooms.isEmpty {
-        Panel("House   /   Select a room") {
-          HomeMap(
-            rooms: config.rooms, points: live, assignments: config.assigned, minutes: config.longOn,
-            selected: $selected)
-          if !live.isEmpty {
-            let missing = live.filter { config.assigned[$0.id] == nil }.count
-            if missing > 0 { Button("Assign \(missing) readings to rooms") { section = "Sources" } }
+      if !warnings.isEmpty {
+        Panel("Review   /   \(warnings.count) signals") {
+          ForEach(warnings.prefix(8)) { p in
+            let room = config.rooms.first { $0.id == config.assigned[p.id] }
+            HStack {
+              Label(
+                p.label + " · " + (p.issue(now, minutes: config.longOn) ?? ""), systemImage: p.glyph
+              ).foregroundStyle(gold)
+              Spacer()
+              if let room { Button(room.name) { detail = room } }
+            }
           }
         }
       }
@@ -130,7 +192,6 @@ struct HomeConsole: View {
           Button("Erase snapshot") { station.clearRoom() }
         }
       }
-      layout
       Panel("Activity   /   This connection") {
         if station.journal.events.isEmpty {
           Text("No observed transitions yet. Refreshes can miss short events.")
@@ -139,60 +200,6 @@ struct HomeConsole: View {
           Text(LifePlanner.clock(e.time) + " · " + e.title)
         }
       }
-    }
-  }
-  var roomName: String { String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(48)) }
-  var layout: some View {
-    Panel("Layout   /   3 × 3 per floor") {
-      if config.rooms.isEmpty {
-        Button("Start with six editable rooms") { station.edit { $0.rooms = Self.demo } }
-      }
-      TextField("Room name", text: $name)
-      HStack {
-        Stepper("Floor \(floor+1)", value: $floor, in: 0...5)
-        Picker("Position", selection: $tile) {
-          ForEach(0..<9, id: \.self) { i in Text("Row \(i/3+1) · Column \(i%3+1)").tag(i) }
-        }.fixedSize()
-        let conflict = config.rooms.contains {
-          $0.floor == floor && $0.column == tile % 3 && $0.row == tile / 3
-        }
-        Button("Add room") {
-          station.edit {
-            $0.rooms.append(HomeZone(name: roomName, floor: floor, column: tile % 3, row: tile / 3))
-          }
-          name = ""
-        }.disabled(roomName.isEmpty || conflict || config.rooms.contains { $0.name == roomName })
-        if conflict { Text("Occupied").foregroundStyle(gold) }
-      }
-      DisclosureGroup("Edit rooms") {
-        ForEach(config.rooms) { zone in
-          HStack {
-            Text(zone.name)
-            Text("F\(zone.floor+1) · \(zone.row+1),\(zone.column+1)").foregroundStyle(steel)
-            Spacer()
-            Button("Use name and position above") {
-              station.edit { p in
-                guard let i = p.rooms.firstIndex(where: { $0.id == zone.id }) else { return }
-                p.rooms[i] = HomeZone(
-                  id: zone.id, name: roomName, floor: floor, column: tile % 3, row: tile / 3)
-              }
-            }.disabled(
-              roomName.isEmpty
-                || config.rooms.contains {
-                  $0.id != zone.id
-                    && ($0.name == roomName
-                      || ($0.floor == floor && $0.column == tile % 3 && $0.row == tile / 3))
-                })
-            Button("Remove") { toRemove = zone }
-          }
-        }
-      }
-    }.confirmationDialog(
-      "Remove this room and its display assignments?",
-      isPresented: Binding(get: { toRemove != nil }, set: { if !$0 { toRemove = nil } }),
-      presenting: toRemove
-    ) { z in
-      Button("Remove from Jobdeck", role: .destructive) { station.edit { $0.remove(z.id) } }
     }
   }
   @ViewBuilder func routines(_ all: [HousePoint], _ now: Date) -> some View {

@@ -91,6 +91,9 @@ struct WhatsAppWorkspace: View {
       .task {
         await hub.check(minimumAge: 3)
       }
+      .sheet(item: $hub.composer) { target in
+        ConversationComposer(hub: hub, care: care, target: target)
+      }
       .onChange(of: hub.pane) { if hub.pane == .overview { Task { await hub.check() } } }
   }
   func accountName(_ key: Int) -> String {

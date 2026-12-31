@@ -1389,12 +1389,20 @@ func (b *Bridge) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list, token, err := b.messages(v.ID)
-	if err != nil || token != in.ContextToken || len(list) == 0 {
+	if err != nil || token != in.ContextToken || (len(list) == 0 && in.Purpose != "owner_message") {
 		failure(w, 409, "context_changed")
 		return
 	}
 	latest := lastSubstantive(list)
-	if in.Purpose == "checkin" {
+	if in.Purpose == "owner_message" {
+		// Unanswered incoming messages retain the stricter reply-only route.
+		if (len(list) != 0 && (latest == nil || latest.Direction != "outgoing")) ||
+			in.ReplyTo != "owner:"+token || in.AwayRevision != 0 ||
+			!b.consumeOwnerReview(v.ID, in.Nonce, token, in.BodyHash, in.ExpiresAt) {
+			failure(w, 409, "invalid_or_expired_permit")
+			return
+		}
+	} else if in.Purpose == "checkin" {
 		if !checkinAllowed(c, v.ID, list, in.ReplyTo, in.IncomingID, in.LastMessageID, time.Now()) {
 			failure(w, 409, "checkin_not_allowed")
 			return

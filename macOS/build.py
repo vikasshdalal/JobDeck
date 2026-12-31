@@ -56,8 +56,8 @@ def build(tmp):
                         CFBundleTypeRole="Viewer",
                     )
                 ],
-                CFBundleVersion="39",
-                CFBundleShortVersionString="9.4",
+                CFBundleVersion="40",
+                CFBundleShortVersionString="9.5",
                 NSCalendarsFullAccessUsageDescription="Read today and tomorrow for timing. Optional meeting preparation uses titles on this Mac. Jobdeck does not edit your calendar.",
                 NSRemindersFullAccessUsageDescription="Count due reminders and save reminders you explicitly approve.",
                 NSAppleEventsUsageDescription="Read unread counts locally. Read selected Mail excerpts or flagged Mail and Outlook subjects only when requested. Jobdeck does not send mail.",
@@ -87,8 +87,8 @@ def build(tmp):
                 CFBundleDisplayName="Jobdeck Orbit",
                 CFBundleName="Jobdeck Orbit",
                 CFBundlePackageType="BNDL",
-                CFBundleShortVersionString="9.4",
-                CFBundleVersion="39",
+                CFBundleShortVersionString="9.5",
+                CFBundleVersion="40",
                 NSPrincipalClass="JobdeckOrbitSaver",
                 LSMinimumSystemVersion="14.0",
             )
@@ -249,7 +249,7 @@ def build(tmp):
     )
     (image / "Applications").symlink_to("/Applications", target_is_directory=True)
     (image / "Read Me.txt").write_text(
-        "Jobdeck 9.4 for Apple silicon • macOS 14+\n\n"
+        "Jobdeck 9.5 for Apple silicon • macOS 14+\n\n"
         "Drag Jobdeck to Applications, then open it there. Keep the app in that location "
         "so cron jobs can use its built-in runner. The job manager includes Python. Optional WhatsApp services require separate setup with scripts/whatsapp.py. See the Jobdeck README.\n\n"
         "Optional screen saver · open Jobdeck Orbit.saver and select it in Wallpaper settings.\n\n"

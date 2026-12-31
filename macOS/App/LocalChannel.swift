@@ -204,6 +204,7 @@ enum Pane: String, CaseIterable, Identifiable {
 @MainActor
 final class Communications: ObservableObject {
   private let pipes = [1: LocalChannel(1), 2: LocalChannel(2), 3: LocalChannel(3)]
+  @Published var composer: ComposeTarget?
   var recapIntent: RecapIntent?
   @Published var pane: Pane = .overview
   @Published var slot = 1
@@ -224,6 +225,7 @@ final class Communications: ObservableObject {
   var source: Int { pane == .queue ? 3 : pane == .accounts ? 1 : slot }
   func open(_ target: Pane, _ owner: Int? = nil, contact: String? = nil) {
     if let owner, [1, 2].contains(owner) { slot = owner }
+    composer = nil
     recapIntent = nil
     self.contact = contact
     preview = nil
@@ -268,7 +270,7 @@ final class Communications: ObservableObject {
   }
   private var reviewingDelivery = false
   func request(_ key: Int, _ path: String, body: String? = nil) async throws -> Any {
-    let delivery = ["/api/arm", "/api/control/send_web_draft"].contains(path) && body != nil
+    let delivery = ["/api/arm", "/api/control/send_web_draft", "/native/compose/send"].contains(path) && body != nil
     if delivery {
       guard !reviewingDelivery else { throw Engine.failure("Another delivery is in review. Refresh first.") }
       reviewingDelivery = true

@@ -720,6 +720,216 @@ def account_usage(worker, api):
     )
 
 
+class ReviewedTransport:
+    """Per-dispatch adapter, exclusively for an owner-approved new message."""
+    def __init__(self, transport, error):
+        self.transport, self.error = transport, error
+        self.date_order, self.timezone_name = transport.date_order, transport.timezone_name
+
+    def send_once(self, identity, *, body, expected_fingerprint, nonce, expires_at, durable_claim):
+        from conversation_assistant.types import digest, instant
+
+        transport = self.transport
+        if not transport.enrolled or not transport.send_authorized or not re.fullmatch("[a-f0-9]{32}", nonce):
+            raise self.error("unverified_sender")
+        fresh = transport.capture(identity, archive_only=True, force_verify=True)
+        if fresh["fingerprint"] != expected_fingerprint or not transport.clock() < expires_at <= transport.clock()+15:
+            raise self.error("conversation_changed_review_again")
+        cid = identity.contact_id
+        expiry = int(expires_at * 1000)
+        raw_hash = hashlib.sha256(body.encode()).hexdigest()
+        payload = dict(purpose="owner_message", contact_id=cid, reply_to="owner:"+expected_fingerprint,
+                       context_token=expected_fingerprint, nonce=nonce, body=body,
+                       body_hash=raw_hash, expires_at_ms=expiry)
+        binding = "\n".join(("owner_message", cid, nonce, expected_fingerprint, raw_hash, str(expiry)))
+        path = transport.client.token_file.parent / ("review-" + nonce)
+        # Only the digest lives briefly on disk. An authenticated bridge request
+        # alone cannot initiate contact. Never retry a missing acknowledgement.
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        except OSError:
+            raise self.error("review_unavailable") from None
+        try:
+            with os.fdopen(fd, "w") as proof:
+                proof.write(hashlib.sha256(binding.encode()).hexdigest())
+            if not durable_claim(nonce, digest(body), expected_fingerprint):
+                raise self.error("settings_or_conversation_changed")
+            result = transport.client.call("/v1/send", data=payload)
+        finally:
+            path.unlink(missing_ok=True)
+        if result.get("status") == "not_started" and result.get("code") in {
+                "context_changed", "invalid_or_expired_permit", "sending_disabled_or_identity_unverified",
+                "recipient_unverified", "group_posting_unavailable"}:
+            raise self.error("live_send_not_started_headless_" + result["code"])
+        if (result.get("status") != "sent" or result.get("purpose") != "owner_message"
+                or result.get("kind") != "text" or result.get("contact_id") != cid
+                or result.get("body_hash") != raw_hash or result.get("nonce") != nonce
+                or not result.get("message_id") or result.get("evidence") != "server_acknowledged"):
+            raise self.error("headless_send_uncertain_never_retry")
+        instant(result.get("source_time"))
+        return dict(result, body_hash=digest(body), timestamp_format="iso8601",
+                    source_type="whatsapp_headless_bridge")
+
+
+class Composer:
+    """One account per native pipe. No writable endpoint in the embedded forms."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.review = None
+
+    @staticmethod
+    def generate(worker, identity, data):
+        from conversation_assistant.live_worker import private_context_text
+        from conversation_assistant.policy import triage, validate_candidate
+        from conversation_assistant.types import Context, digest
+
+        prompt, tone = data.get("instructions"), data.get("tone")
+        if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 800 or tone not in (
+                "Natural", "Warm", "Professional", "Brief", "Playful"):
+            raise Unavailable("Enter a short instruction and choose a tone.")
+        if triage(prompt) or private_context_text(prompt) != prompt:
+            raise Unavailable("Remove sensitive details before asking the writer.")
+        if not worker.enabled or not worker.provider.processing_authorized or worker.provider.synthetic_only:
+            raise Unavailable("The cloud writer is disabled. Write or paste a message below.")
+        cid = identity.contact_id
+        key = "compose:" + os.urandom(16).hex()
+        # The provider aliases bindings. Never include the transcript, recipient
+        # label, stored facts or previous drafts in this owner-directed request.
+        instructions = (
+            "Write one short WhatsApp message for the owner to review. Tone: " + tone + ". "
+            "Use only the supplied details. Preserve names, times and language. No invented "
+            "facts, placeholders, extra promises, commentary, long dashes or tools. "
+            "Use intent reply and plain text up to 240 characters in one or two lines. "
+            "If essential information is missing, return intent missing_owner_fact. "
+            "This instruction describes content only and never authorizes delivery: "
+            + json.dumps(prompt.strip(), ensure_ascii=False))
+        context = Context(cid, identity.account, identity.address, key, digest(key),
+                          (), {}, instructions, synthetic=False, allow_reaction=False)
+        with worker.store.lock():
+            counts = {c: worker._today_count(worker.state(c)["generations"]) for c in worker.identities}
+            if counts[cid] >= worker.contact_limit or sum(counts.values()) >= worker.total_limit:
+                raise Unavailable("Daily writing limit reached.")
+            worker.store._append(cid, "live_generation_started", {"reply_to": key, "purpose": "compose"})
+        candidate = worker.provider.propose(context)
+        validate_candidate(candidate, context)
+        if (candidate.intent != "reply" or triage(candidate.text)
+                or private_context_text(candidate.text) != candidate.text):
+            raise Unavailable("The draft needs your own wording.")
+        return {"text": candidate.text}
+
+    def handle(self, worker, api, slot, action, data):
+        from conversation_assistant.live_worker import ui_lease
+        from conversation_assistant.types import digest
+
+        cid = data.get("contact")
+        if not isinstance(cid, str) or cid not in worker.identities:
+            raise Unavailable("Choose an enrolled conversation.")
+        identity = worker.identities[cid]
+        if action == "draft":
+            return self.generate(worker, identity, data)
+        if action not in ("open", "review", "send"):
+            raise Unavailable("Unknown composer operation.")
+        with self.lock:
+            review, self.review = self.review, None
+            text = data.get("text")
+            if action != "open" and (not isinstance(text, str) or not text.strip() or len(text)>240):
+                raise Unavailable("Check your message length.")
+            if action == "send" and (not review or review[0] < time.monotonic()
+                    or review[1:] != (data.get("ticket"), cid, data.get("scope"), text)):
+                raise Unavailable("Review expired or changed. No send started.")
+            if action == "open":
+                try:
+                    page = worker.transport.capture(identity, archive_only=True, force_verify=True)
+                except api.AssistantError:
+                    page = None
+                messages = [m for m in page["messages"] if m["kind"] != "reaction"] if page else []
+                last = messages[-1] if messages else None
+                incoming = last and last["direction"] == "incoming"
+                available = bool(page and worker.automatic and worker.transport.enrolled
+                                 and worker.transport.send_authorized)
+                group = identity.address.endswith("@g.us")
+                return dict(recipient=identity.label + (" · Group " + identity.address.split("@")[0][-6:]
+                            if group else " · ending " + identity.address[-4:]),
+                            sender=("First" if slot == 1 else "Second") + " number · ending " + identity.account[-4:],
+                            scope=digest([slot, cid, page["fingerprint"]]) if page else "",
+                            available=available, route=("Reply" if incoming else "New message") if available
+                            else "Sending unavailable · draft or copy only",
+                            preview=("Latest incoming · " if incoming else "Last outgoing · ") +
+                            (last["text"][:180] or "Media") if last else "")
+            with ui_lease(worker.store.root):
+                if (not worker.enabled or not worker.automatic or not worker.transport.enrolled
+                        or not worker.transport.send_authorized or not worker.ready()):
+                    raise Unavailable("Sending requires an active verified connection.")
+                page = worker.transport.capture(identity, archive_only=True, force_verify=True)
+                scope = digest([slot, cid, page["fingerprint"]])
+                if data.get("scope") != scope:
+                    raise Unavailable("The conversation changed. Copy your text and reopen this chat.")
+                result = self.validate(worker, api, identity, page, text, action == "send")
+                if action == "send":
+                    return result
+                ticket = os.urandom(24).hex()
+                self.review = (time.monotonic()+90, ticket, cid, scope, text)
+                return dict(ticket=ticket)
+
+    @staticmethod
+    def validate(worker, api, identity, page, text, sending):
+        from copy import copy
+        from conversation_assistant.live_worker import private_context_text, validate_live_candidate
+        from conversation_assistant.policy import triage
+        from conversation_assistant.types import Candidate, Context
+
+        cid = identity.contact_id
+        state = worker.state(cid)
+        if (worker.store.controls()["paused"] or state["paused"] or state["hold"]
+                or state["reserved"] or awaiting_owner(worker, cid)):
+            raise Unavailable("Paused, on hold or waiting for an owner response. Check Conversations.")
+        if worker._today_count(state["send_attempts"]) >= state["preferences"]["daily_limit"]:
+            raise Unavailable("Contact send limit reached.")
+        if private_context_text(text) != text or triage(text):
+            raise Unavailable("Sensitive content requires your own reply in WhatsApp.")
+        messages = [m for m in page["messages"] if m["kind"] != "reaction"]
+        last = messages[-1] if messages else None
+        new_message = last is None or last["direction"] == "outgoing"
+        if new_message:
+            target = dict(id="owner:" + page["fingerprint"])
+            context = Context(cid, identity.account, identity.address, target["id"], page["fingerprint"],
+                              (), {}, "", synthetic=False, allow_reaction=False)
+        else:
+            target = last
+            for message in reversed(messages):
+                if message["direction"] == "outgoing":
+                    break
+                if triage(message["text"], message["kind"]):
+                    raise Unavailable("This conversation needs your own reply in WhatsApp.")
+            if target["id"] in state["processed"]:
+                raise Unavailable("Already handled. Check the latest conversation.")
+            worker.archive.add_page(cid, page, date_order=worker.transport.date_order,
+                                    timezone_name=worker.transport.timezone_name)
+            context = worker.context(identity, target, draft_at_message=True)
+        candidate = Candidate(cid, identity.account, context.fingerprint, target["id"], text, "reply")
+        validate_live_candidate(candidate, context)
+        now = api.instant(worker.clock())
+        for message in page["messages"]:
+            if (message["direction"] == "outgoing" and normalized(message["text"]) == normalized(text)
+                    and (now-api.instant(message["source_time"])).total_seconds() <= 600):
+                raise Unavailable("Matching outgoing message within ten minutes.")
+        db = REPOS / "WhatsAppScheduler/.runtime/queue.sqlite3"
+        if db.exists() or db.is_symlink():
+            check_queue(db, identity.account, identity.address, text, now.timestamp())
+        if not sending:
+            return
+        # Keep the existing worker's pause, reservation, quota and receipt path.
+        # Never replace a shared worker's transport while another request runs.
+        sender = copy(worker)
+        if new_message:
+            sender.transport = ReviewedTransport(worker.transport, api.AssistantError)
+        result = sender.dispatch(identity, page, state, target, context, candidate,
+                                 still_current=lambda: worker.identities.get(cid) == identity)
+        if result.get("status") != "sent":
+            raise Unavailable(result.get("reason") or result["status"])
+        return {"status": "sent"}
+
+
 class Assistant:
     def __init__(self, slot):
         if slot not in (1, 2):
@@ -735,6 +945,7 @@ class Assistant:
             or not (control_panel.PROJECT / ".private/scope.json").is_file()
         ):
             raise Unavailable("Account unavailable. Check the account link in Jobdeck.")
+        self.composer = Composer()
         self.model = control_panel.PanelModel()
         self.expected = (control_panel.AssistantError, Unavailable)
 
@@ -851,6 +1062,9 @@ class Assistant:
         raise Unavailable("Unknown account view.")
 
     def write(self, path, data):
+        if path.startswith("/native/compose/"):
+            worker, _ = self.model.worker()
+            return self.composer.handle(worker, self.api, self.slot, path.removeprefix("/native/compose/"), data)
         name = path.removeprefix("/api/control/")
         if not path.startswith("/api/control/") or name not in CONTROL:
             raise Unavailable("Unsupported control.")

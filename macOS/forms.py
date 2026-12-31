@@ -25,7 +25,28 @@ def prepare(name, body, queue):
     body = body.replace("location.port === '8768'", "location.hostname === 'primary'")
     body = body.replace("location.port==='8771'", "location.hostname==='second'")
     body = body.replace("navigator.clipboard.writeText(", "window.jobdeckCopy(")
+    if not queue and name == "index.html":
+        anchor = '<div class="search-row"><input id="search"'
+        if body.count(anchor) != 1:
+            raise ValueError("Conversation search bar changed")
+        body = body.replace(anchor, '<div class="search-row"><button type="button" '
+                            'id="ask-composer" class="primary" disabled>Ask assistant</button>'
+                            '<input id="search"')
     if not queue and name == "app.js":
+        anchor = "function renderStatus(){const data=state.data;"
+        if body.count(anchor) != 1:
+            raise ValueError("Conversation controls changed")
+        body = body.replace(anchor, anchor + """
+        $('ask-composer').disabled=!data.contacts.some(c=>c.id===state.contact && c.enrollment!=='pending');
+        """)
+        body += """
+        $('ask-composer').onclick=async()=>{
+          if(!state.contact || $('ask-composer').disabled) return;
+          try {
+            await window.webkit.messageHandlers.jobdeck.postMessage({path:'compose',contact:state.contact});
+          } catch { toast('Reopen the conversation to start a draft.'); }
+        };
+        """
         start = body.index("const blob=new Blob(")
         end = body.index("};let searchTimer", start)
         body = (

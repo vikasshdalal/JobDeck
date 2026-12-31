@@ -12,6 +12,26 @@ This optional integration uses the unofficial whatsmeow linked-device library. A
 
 The native dashboard hosts local conversation and schedule forms in WebKit. Each account uses a separate process, private account directory, token and loopback bridge. The app uses pipes to reach those controls. No legacy HTTP dashboard needs to be started.
 
+## Draft, edit and send in Conversations
+
+Select the sending account and an enrolled chat. **Ask assistant** opens a native sheet for that conversation. Choose Natural, Warm, Professional, Brief or Playful. Your instructions can specify a language, a time or a question to include. The writer receives your description and tone with opaque bindings. It does not receive the displayed message preview, contact name or conversation archive from this feature. Leave private details out of prompts. Writing uses your existing cloud authorization and generation allowance.
+
+- **Draft again** replaces the editor contents using your latest instructions. **Restore draft** undoes your manual edits. **Copy** places the wording on the system clipboard. Closing the sheet discards the unsent text.
+- You can skip the writer and type directly. Sendable text is limited to 240 characters and two lines under the existing message policy. A paused or held chat, stale context, personal question requiring you, unverified sender or recent duplicate can block sending.
+- **Review & send** checks the live conversation. Read the account, destination and exact text. **Back to edit** returns without sending. **Send now** submits once. A review expires after 90 seconds. A new message or changed chat requires reopening the editor.
+- If an incoming message is pending, the normal reply rules apply. An empty history or a last outgoing message uses a separate owner-approved path. Neither option enables automatic replies. A missing acknowledgment is uncertain. Inspect WhatsApp before taking further action.
+
+**Upgrading**
+For a fresh installation, use the steps below. If upgrading the portable 9.4 runtime, install the new Mac app and update the two bridge source files in the installed runtime before rebuilding. The installer refuses to overwrite an existing account. Close Jobdeck and wait for all deliveries to finish. From the repository root, run
+
+```sh
+runtime="$HOME/.local/share/mac-job-dashboard/integrations/WhatsAppConversationAssistant"
+src=Integrations/WhatsAppConversationAssistant/headless
+test -d "$runtime/headless" && cp "$src/main.go" "$src/reviewed.go" "$runtime/headless/" && bash scripts/python.sh scripts/whatsapp.py build
+```
+
+After a successful build, restart only the bridge services already running for your configured accounts. Keep their existing account data, authorization files and pause settings. Older binaries reject new-message permits.
+
 ## Catch up on conversations
 
 1. Choose **WhatsApp → Catch-up**, then select **First number** or **Second number**. The account switch clears the old view. By default you see the last 24 hours. **Today** starts at midnight in the account’s time zone. The 7 and 30 day options use rolling windows.

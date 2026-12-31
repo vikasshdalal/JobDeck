@@ -56,12 +56,15 @@ Integrations/WhatsAppConversationAssistant/conversation_assistant/voice_profiles
 Integrations/WhatsAppConversationAssistant/conversation_assistant/web_drafts.py
 Integrations/WhatsAppConversationAssistant/headless/away.go
 Integrations/WhatsAppConversationAssistant/headless/directory.go
+Integrations/WhatsAppConversationAssistant/headless/fixture_test.go
 Integrations/WhatsAppConversationAssistant/headless/go.mod
 Integrations/WhatsAppConversationAssistant/headless/go.sum
 Integrations/WhatsAppConversationAssistant/headless/groups.go
 Integrations/WhatsAppConversationAssistant/headless/main.go
 Integrations/WhatsAppConversationAssistant/headless/read_receipts.go
 Integrations/WhatsAppConversationAssistant/headless/reply_previews.go
+Integrations/WhatsAppConversationAssistant/headless/reviewed.go
+Integrations/WhatsAppConversationAssistant/headless/reviewed_test.go
 Integrations/WhatsAppConversationAssistant/headless/scheduled.go
 Integrations/WhatsAppConversationAssistant/headless/typing.go
 Integrations/WhatsAppConversationAssistant/scripts/LocalVisual.swift
@@ -141,6 +144,7 @@ macOS/App/CommunicationReview.swift
 macOS/App/Comparison.swift
 macOS/App/ControlRoom.swift
 macOS/App/Conversation.swift
+macOS/App/ConversationComposer.swift
 macOS/App/DayCommand.swift
 macOS/App/DayDial.swift
 macOS/App/DayPanel.swift
@@ -265,6 +269,7 @@ tests/screenshots.swift
 tests/sentinel_history.swift
 tests/test_atlas.py
 tests/test_communication.py
+tests/test_composer.py
 tests/test_desktop.py
 tests/test_developer_mirror.py
 tests/test_efficiency.py

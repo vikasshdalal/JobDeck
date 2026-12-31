@@ -179,6 +179,15 @@ struct LocalForms: NSViewRepresentable {
         replyHandler(nil, "Inactive workspace.")
         return
       }
+      if path == "compose" {
+        guard page.pane == .chats, hub.pane == .chats, page.slot == hub.slot,
+          !CareMonitor.isHidden, NSApp.isActive, hub.composer == nil,
+          let key = input["contact"] as? String, !key.isEmpty, key.count <= 200
+        else { replyHandler(nil, "Choose an active conversation."); return }
+        hub.composer = ComposeTarget(slot: page.slot, contact: key, revision: page.revision)
+        replyHandler(true, nil)
+        return
+      }
       if path == "copy", let value = input["text"] as? String {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)

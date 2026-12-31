@@ -2,6 +2,88 @@ import AVFoundation
 import Speech
 import SwiftUI
 
+enum ReplyPause: Int, CaseIterable {
+  case quick = 600, normal = 900, relaxed = 1500
+
+  static let key = "voice.replyPauseMS"
+  static var current: Self { Self(rawValue: UserDefaults.standard.integer(forKey: key)) ?? .normal }
+}
+
+// Count captured audio, not callbacks. A microphone can deliver any buffer size.
+struct SpeechMeter {
+  static let frameMS = 50
+  private var count = 0
+  private var peak = 0
+  private var energy = 0.0
+
+  mutating func measure(_ pcm: AVAudioPCMBuffer, report: (Double, Double) -> Void) {
+    guard let data = pcm.int16ChannelData?[0] else { return }
+    let frameSize = Int(pcm.format.sampleRate) * Self.frameMS / 1000
+    for i in 0..<Int(pcm.frameLength) {
+      let sample = Int(data[i])
+      peak = max(peak, abs(sample))
+      energy += Double(sample * sample)
+      count += 1
+      if count == frameSize {
+        report(min(1, Double(peak) / 8192), sqrt(energy / Double(count)))
+        count = 0
+        peak = 0
+        energy = 0
+      }
+    }
+  }
+}
+
+// Estimate steady room noise from quiet frames before speech. Freeze the
+// baseline during speech to avoid treating a sustained vowel as silence.
+// Require several strong frames to start and ignore isolated clicks.
+struct SpeechEndpoint {
+  private let pauseMS: Int
+  private var noise: Double?
+  private var background = [Double]()
+  private var strongest = 0.0
+  private var recent = 0
+  private var heardSpeech = false
+  private var quietMS = 0
+  private var unchangedMS = 0
+  private var hasWords = false
+
+  init(_ pause: ReplyPause) { pauseMS = pause.rawValue }
+
+  mutating func newWords() {
+    hasWords = true
+    unchangedMS = 0
+  }
+
+  mutating func ended(rms: Double) -> Bool {
+    let floor = noise ?? min(120, rms)
+    let loud = rms > max(55, floor * 2.5)
+    if !loud && rms > 0 {
+      noise = min(rms, floor * 0.9 + rms * 0.1)
+    }
+    recent = ((recent << 1) | (loud ? 1 : 0)) & 0b11111
+    if recent.nonzeroBitCount >= 3 {
+      heardSpeech = true
+      strongest = max(strongest, rms)
+    }
+    let speaking = loud && (recent & 0b111).nonzeroBitCount >= 2
+    quietMS = speaking ? 0 : quietMS + SpeechMeter.frameMS
+    unchangedMS += SpeechMeter.frameMS
+    if heardSpeech {
+      if quietMS >= pauseMS && !loud { return true }
+      // A fan can start mid-question. Only treat a steady new level as background
+      // after both the words and the audio envelope have settled.
+      background.append(rms)
+      if background.count > pauseMS / SpeechMeter.frameMS { background.removeFirst() }
+      return hasWords && unchangedMS >= pauseMS + 900 &&
+        background.count == pauseMS / SpeechMeter.frameMS &&
+        (background.max() ?? 0) < min(strongest * 0.4, (background.min() ?? 0) * 1.4)
+    }
+    // Very soft speech can still be transcribed without crossing the noise gate.
+    return hasWords && unchangedMS >= pauseMS + 300 && quietMS >= pauseMS
+  }
+}
+
 // Use the input device directly. An AVAudioEngine aggregate may negotiate
 // a channel layout that a mono USB microphone cannot supply.
 final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
@@ -11,10 +93,9 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
   private let session = AVCaptureSession()
   private let queue = DispatchQueue(label: "local.jobdeck.voice")
   private let samples = DispatchQueue(label: "local.jobdeck.voice.samples")
-  private var lastMeter = 0.0
-  private var peak = 0
+  private var levels = SpeechMeter()
   var consume: (AVAudioPCMBuffer) -> Void = { _ in }
-  var meter: (Double) -> Void = { _ in }
+  var meter: (Double, Double) -> Void = { _, _ in }
   var failed: (String) -> Void = { _ in }
 
   func start(_ device: AVCaptureDevice, ready: @escaping () -> Void) {
@@ -65,18 +146,12 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     _ output: AVCaptureOutput, didOutput sample: CMSampleBuffer,
     from connection: AVCaptureConnection
   ) {
-    guard let pcm = Self.decode(sample), let data = pcm.int16ChannelData?[0] else {
+    guard let pcm = Self.decode(sample) else {
       failed("Unsupported microphone format. Choose another input in Sound settings.")
       return
     }
     consume(pcm)
-    for i in 0..<Int(pcm.frameLength) { peak = max(peak, abs(Int(data[i]))) }
-    let now = ProcessInfo.processInfo.systemUptime
-    if now - lastMeter >= 0.1 {
-      meter(min(1, Double(peak) / 8192))
-      lastMeter = now
-      peak = 0
-    }
+    levels.measure(pcm, report: meter)
   }
 }
 
@@ -131,28 +206,28 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
 // between stopping the microphone and draining the recognition stream.
 @MainActor final class SpokenQuestion {
   private(set) var words = ""
-  private var timer: Task<Void, Never>?
+  private var endpoint: SpeechEndpoint
   private var submit: ((String) -> Void)?
-  init(submit: @escaping (String) -> Void) { self.submit = submit }
-  func receive(_ text: String, listening: Bool, finish: @escaping () -> Void) {
+  init(pause: ReplyPause = .current, submit: @escaping (String) -> Void) {
+    endpoint = SpeechEndpoint(pause)
+    self.submit = submit
+  }
+  func receive(_ text: String) {
     let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard submit != nil, !clean.isEmpty, clean != words else { return }
-    words = clean
-    timer?.cancel()
-    guard listening else { return }
-    timer = Task {
-      do { try await Task.sleep(for: .milliseconds(1550)) } catch { return }
-      finish()
+    if clean.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) !=
+      words.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+      endpoint.newWords()
     }
+    words = clean
   }
-  func cancel() {
-    timer?.cancel()
-    timer = nil
-    submit = nil
+  func ended(rms: Double) -> Bool {
+    submit != nil && endpoint.ended(rms: rms)
   }
+  func cancel() { submit = nil }
   func drain() -> (() -> Void)? {
     defer { cancel() }
-    guard let submit, !words.isEmpty else { return nil }
+    guard let submit, words.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
     let text = words
     return { submit(text) }
   }
@@ -163,6 +238,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
   @Published private(set) var recording = false
   @Published private(set) var level = 0.0
   @Published private(set) var status = ""
+  private(set) var finishing = false
   private var microphone: QuestionMicrophone?
   private var recognizer: SFSpeechRecognizer?
   private var task: SFSpeechRecognitionTask?
@@ -172,6 +248,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
   private var phrase: SpokenQuestion?
   private var receivedAudio = false
   private var hasSignal = false
+  private var lastAudio = 0.0
 
   func stop(_ message: String = "") {
     token = UUID()
@@ -186,12 +263,17 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     task = nil
     recognizer = nil
     recording = false
+    finishing = false
     active = false
     level = 0
     status = message
   }
   private func complete(_ error: Error?, id: UUID) {
     guard token == id else { return }
+    guard NSApp.isActive else {
+      stop("Microphone off · Jobdeck lost focus")
+      return
+    }
     if let submit = phrase?.drain() {
       stop(error == nil ? "Microphone off" : "Using the last recognized words")
       submit()
@@ -214,6 +296,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     let id = token
     microphone?.stop()
     microphone = nil
+    finishing = true
     recording = false
     level = 0
     status = "Finishing question…"
@@ -247,10 +330,7 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     let mic = QuestionMicrophone()
     let text: (String) -> Void = { [weak self] words in
       guard let self, self.token == id, !words.isEmpty else { return }
-      self.phrase?.receive(words, listening: self.recording) { [weak self] in
-        guard let self, self.token == id, self.recording else { return }
-        self.finish()
-      }
+      self.phrase?.receive(words)
       update(words)
     }
     let ended: (Error?) -> Void = { [weak self] error in self?.complete(error, id: id) }
@@ -316,14 +396,20 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
     mic.failed = { [weak self] message in
       Task { @MainActor in if let self, self.token == id { self.stop(message) } }
     }
-    mic.meter = { [weak self] value in
+    mic.meter = { [weak self] value, rms in
       Task { @MainActor in
-        guard let self, self.token == id, self.recording else { return }
+        guard let self, self.token == id, self.microphone != nil else { return }
+        let ended = self.phrase?.ended(rms: rms) == true
+        guard self.recording else { return }
+        self.lastAudio = ProcessInfo.processInfo.systemUptime
         self.receivedAudio = true
         self.level = value
         if !self.hasSignal && value > 0.012 {
           self.hasSignal = true
-          self.status = "Listening locally · " + name
+          self.status = "Listening · pause to send · " + name
+        }
+        if ended {
+          if NSApp.isActive { self.finish() } else { self.stop() }
         }
       }
     }
@@ -336,15 +422,22 @@ final class QuestionMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
           return
         }
         self.recording = true
-        self.status = "Listening locally · " + name
-        try? await Task.sleep(for: .seconds(4))
-        guard self.token == id, self.recording else { return }
-        if !self.receivedAudio {
-          self.stop("No audio from \(name). Check Sound → Input and try again.")
-          return
+        self.status = "Listening · pause to send · " + name
+        let start = ProcessInfo.processInfo.systemUptime
+        let dropout = Double(ReplyPause.current.rawValue) / 1000 + 0.5
+        while self.token == id && self.recording {
+          try? await Task.sleep(for: .milliseconds(250))
+          guard self.token == id, self.recording else { return }
+          let now = ProcessInfo.processInfo.systemUptime
+          // Some inputs stop delivering buffers entirely during silence.
+          if now - start >= 18 || (self.receivedAudio && now - self.lastAudio >= dropout
+            && self.phrase?.words.isEmpty == false) { break }
+          if now - start >= 4 && !self.receivedAudio {
+            self.stop("No audio from \(name). Check Sound → Input and try again.")
+            return
+          }
+          if now - start >= 4 && !self.hasSignal { self.status = "Waiting for sound · check mute on " + name }
         }
-        if !self.hasSignal { self.status = "Waiting for sound · check mute on " + name }
-        try? await Task.sleep(for: .seconds(14))
         if self.token == id && self.recording { self.finish() }
       }
     }

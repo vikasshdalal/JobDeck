@@ -551,8 +551,8 @@ struct Ask: View {
           }
         } label: {
           Label(
-            armed ? "Disarm" : voice.recording ? "Stop" : voice.active ? "Cancel" : "Speak",
-            systemImage: voice.active ? "stop.fill" : "mic.fill")
+            armed ? "Disarm" : voice.recording ? "Finish now" : voice.active ? "Cancel" : "Speak",
+            systemImage: voice.recording && !armed ? "checkmark" : voice.active ? "stop.fill" : "mic.fill")
         }.buttonStyle(ControlStyle(tint: voice.active ? danger : ice)).disabled(saving)
       }
       HStack {
@@ -716,7 +716,7 @@ struct Ask: View {
     { _ in
       reply.stop()
       if armed { disarm() }
-      if voice.recording || (voice.active && !input.isEmpty) {
+      if voice.recording || voice.finishing || (voice.active && !input.isEmpty) {
         voice.stop("Microphone off · Jobdeck lost focus")
       }
     }

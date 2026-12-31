@@ -359,7 +359,12 @@ or low storage. Amber signals other job, bridge or monitoring issues.
   navigate to a Jobdeck panel or the corresponding local app. These navigation commands run on submit or completed voice input.
   Other supported actions have a separate review step.
 - Click **Speak** and wait for the input name and level meter, then ask
-  your question. A short pause or **Stop** submits the transcript once.
+  your question. Jobdeck detects a pause in the audio, finishes recognition
+  and submits the final words once. **Finish now** ends the question early.
+  In **Studio → Assistant → Pause before replying**, choose **Quick** (0.6 s),
+  **Natural** (0.9 s, default) or **Relaxed** (1.5 s) for your next question.
+  This also applies to hands-free questions. Quiet speech and steady background
+  noise can take longer. Empty recordings do not send a question.
   **Speak answers** controls automatic read-aloud for spoken questions.
   Typed answers are silent unless you choose **Read aloud**. Private lists
   stay on screen. **Stop audio** interrupts playback. Capture ends after 18

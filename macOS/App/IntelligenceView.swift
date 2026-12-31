@@ -473,7 +473,7 @@ private struct WindowPane: View {
       HStack {
         TextField("What does this warning mean?",text:$question).onSubmit{answer(question)}
         Button("Ask locally"){answer(question)}
-        Button(voice.active ? "Stop":"Speak question"){
+        Button(voice.recording ? "Finish now" : voice.active ? "Cancel" : "Speak question"){
           if voice.active {voice.finish()} else {
             task=Task {await voice.start(update:{question=$0},submit:{question=$0;answer($0)})}
           }

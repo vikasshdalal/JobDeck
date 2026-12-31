@@ -102,6 +102,7 @@ struct BriefingCursor {
 }
 
 struct DialogueSettings: View {
+  @AppStorage(ReplyPause.key) var pause = ReplyPause.normal
   @AppStorage("voice.locale") var locale = "en-US"
   @AppStorage("voice.continuous") var continuous = false
   @AppStorage("voice.interrupt") var interrupt = false
@@ -113,6 +114,11 @@ struct DialogueSettings: View {
       Text("English · India / Hinglish").tag("en-IN")
       Text("हिन्दी / Hinglish").tag("hi-IN")
     }
+    Picker("Pause before replying", selection: $pause) {
+      Text("Quick · 0.6 s").tag(ReplyPause.quick)
+      Text("Natural · 0.9 s").tag(ReplyPause.normal)
+      Text("Relaxed · 1.5 s").tag(ReplyPause.relaxed)
+    }.pickerStyle(.segmented)
     Toggle("Allow follow-ups for 25 seconds after each hands-free answer", isOn: $continuous)
     Toggle("Listen for the wake phrase during hands-free playback", isOn: $interrupt)
     Text(

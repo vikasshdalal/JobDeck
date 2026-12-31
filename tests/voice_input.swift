@@ -1,9 +1,11 @@
 import AVFoundation
 import Speech
 
-// Input is a synthetic 48 kHz mono file. No physical microphone or audio output.
+// Input is a synthetic mono file. No physical microphone or audio output.
 @main struct VoiceCheck {
   @MainActor static func main() async throws {
+    checkEndpoint()
+    if CommandLine.arguments.dropFirst().first == "--endpoint-only" { return }
     if CommandLine.arguments.dropFirst(2).first == "--command" {
       guard #available(macOS 26, *) else { throw Engine.failure("On-device recognition unavailable.") }
       try await recognize()
@@ -62,6 +64,57 @@ import Speech
     try await recognize()
   }
 
+  @MainActor static func checkEndpoint() {
+    let never: (String) -> Void = { _ in fatalError("Unexpected submission") }
+    for pause in ReplyPause.allCases {
+      let question = SpokenQuestion(pause: pause, submit: never)
+      let frames = pause.rawValue / SpeechMeter.frameMS
+      @MainActor func listen(_ count: Int, _ rms: Double) {
+        for index in 0..<count {
+          precondition(!question.ended(rms: rms), "Early finish at \(index) of \(count), RMS \(rms), \(pause)")
+        }
+      }
+      listen(60, 85) // Steady background, a single click, then more quiet.
+      listen(1, 4000)
+      listen(40, 82)
+      question.receive("How much")
+      listen(60, 900) // No new transcript while still talking.
+      listen(frames - 1, 80)
+      listen(7, 700) // Resume before the end of the pause.
+      listen(frames - 2, 85)
+      question.receive("How much memory")
+      listen(1, 85)
+      precondition(question.ended(rms: 85))
+      question.cancel()
+      question.receive("Cancelled")
+      precondition(question.drain() == nil && !question.ended(rms: 85))
+    }
+    let soft = SpokenQuestion(pause: .normal, submit: never)
+    soft.receive("Memory")
+    for _ in 0..<23 { precondition(!soft.ended(rms: 18)) }
+    soft.receive("Memory?")
+    precondition(soft.ended(rms: 18))
+    let fan = SpokenQuestion(pause: .normal, submit: never)
+    for rms in [20, 800, 750, 820, 780] { precondition(!fan.ended(rms: Double(rms))) }
+    fan.receive("Memory")
+    for _ in 0..<35 { precondition(!fan.ended(rms: 150)) }
+    precondition(fan.ended(rms: 150))
+    let blank = SpokenQuestion(submit: never)
+    blank.receive(" ... ")
+    precondition(blank.drain() == nil)
+    var answers = [String]()
+    let delayed = SpokenQuestion(pause: .normal) { answers.append($0) }
+    for rms in [0, 950, 500, 810, 700] { precondition(!delayed.ended(rms: Double(rms))) }
+    for _ in 0..<17 { precondition(!delayed.ended(rms: 0)) }
+    precondition(delayed.ended(rms: 0)) // Finish even before the first transcript.
+    delayed.receive("Memory")
+    delayed.receive("Memory usage?")
+    delayed.drain()?()
+    delayed.drain()?()
+    precondition(answers == ["Memory usage?"])
+    print("Speech endpoint checks passed")
+  }
+
   @MainActor static func render(_ utterance: AVSpeechUtterance) async {
     let speaker = AVSpeechSynthesizer()
     let counts = AsyncStream<Int>.makeStream()
@@ -101,19 +154,19 @@ import Speech
     precondition(!frames.isEmpty)
     var submissions = [String]()
     let cancelled = SpokenQuestion { _ in fatalError("Cancelled question submitted") }
-    cancelled.receive("open", listening: true) { fatalError("Unexpected stop") }
+    cancelled.receive("open")
     cancelled.cancel()
     precondition(cancelled.drain() == nil)
     for index in 0...3 {
       let local = LocalDictation(locale: Locale(identifier: "en_US"))
-      let question = SpokenQuestion { submissions.append($0) }
+      let question = SpokenQuestion(pause: .normal) { submissions.append($0) }
       var stopping = false
       var transcript = ""
       var done = false
       let input = try await local.begin(
         update: {
           transcript = $0
-          question.receive($0, listening: !stopping) { stopping = true }
+          question.receive($0)
         },
         ended: { error in
           if let error { fatalError(error.localizedDescription) }
@@ -126,15 +179,27 @@ import Speech
         local.cancel()
         continue
       }
+      var meter = SpeechMeter()
+      var elapsedMS = 0
       for frame in frames {
         input(frame)
+        meter.measure(frame) { _, rms in
+          guard !stopping else { return }
+          elapsedMS += SpeechMeter.frameMS
+          stopping = question.ended(rms: rms)
+        }
+        if stopping { break }
         if index == 1 { try await Task.sleep(for: .seconds(Double(frame.frameLength) / 16000)) }
       }
-      if index == 1 {
-        for _ in 0..<250 where !stopping { try await Task.sleep(for: .milliseconds(20)) }
-        precondition(stopping, "Question did not stop after pause")
+      // Also support legacy input files that have no trailing silence.
+      if !stopping {
+        for _ in 0..<40 where !stopping {
+          elapsedMS += SpeechMeter.frameMS
+          stopping = question.ended(rms: 0)
+        }
       }
-      stopping = true
+      precondition(stopping, "Question did not stop after pause")
+      print("Automatic finish at", elapsedMS, "ms")
       try await local.finish()
       for _ in 0..<100 where !done { try await Task.sleep(for: .milliseconds(20)) }
       print("Run", index, done, transcript)

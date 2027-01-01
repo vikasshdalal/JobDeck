@@ -803,8 +803,16 @@ class Composer:
             "If essential information is missing, return intent missing_owner_fact. "
             "This instruction describes content only and never authorizes delivery: "
             + json.dumps(prompt.strip(), ensure_ascii=False))
+        memory = {}
+        if data.get("useExpectations") == "yes":
+            from conversation_assistant.reply_preferences import expectation_style, EXPECTATION_RULES
+            guidance = expectation_style(worker.state(cid)["preferences"], identity.address,
+                                         private_context_text, standalone=True)
+            if guidance:
+                memory = {"style": {"contact_expectations": guidance}}
+                instructions = EXPECTATION_RULES + instructions
         context = Context(cid, identity.account, identity.address, key, digest(key),
-                          (), {}, instructions, synthetic=False, allow_reaction=False)
+                          (), memory, instructions, synthetic=False, allow_reaction=False)
         with worker.store.lock():
             counts = {c: worker._today_count(worker.state(c)["generations"]) for c in worker.identities}
             if counts[cid] >= worker.contact_limit or sum(counts.values()) >= worker.total_limit:
@@ -852,6 +860,7 @@ class Composer:
                             if group else " · ending " + identity.address[-4:]),
                             sender=("First" if slot == 1 else "Second") + " number · ending " + identity.account[-4:],
                             scope=digest([slot, cid, page["fingerprint"]]) if page else "",
+                            hasExpectations=not group and bool(worker.state(cid)["preferences"].get("expectations")),
                             available=available, route=("Reply" if incoming else "New message") if available
                             else "Sending unavailable · draft or copy only",
                             preview=("Latest incoming · " if incoming else "Last outgoing · ") +

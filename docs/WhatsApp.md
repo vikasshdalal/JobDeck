@@ -12,9 +12,31 @@ This optional integration uses the unofficial whatsmeow linked-device library. A
 
 The native dashboard hosts local conversation and schedule forms in WebKit. Each account uses a separate process, private account directory, token and loopback bridge. The app uses pipes to reach those controls. No legacy HTTP dashboard needs to be started.
 
+## Describe what someone values
+
+1. Choose the account and direct conversation. Open **Reply settings → What this person values**. Personal guidance is hidden for group chats.
+2. Select useful priorities. A choice such as **Listening first** asks the writer to hear the person out before offering solutions. Add up to 500 characters in each of the “feel heard” and “avoid” fields. Describe how to respond, without identifying details or secrets.
+3. Choose **Follow the conversation**, **Keep it platonic**, **Mirror light flirting only when clearly mutual** or **Leave flirty and intimate requests to me**. A saved impression is never evidence of age, interest or consent. The last option also routes recognized flirting cues to the owner. Explicit intimate topics require review. The local keyword checks can miss indirect wording and other languages.
+4. Select **Save settings**. The next generated reply or contextual draft uses that chat’s current preferences. Assistant identity mode stays non-flirty. **Ask assistant** uses the saved guidance by default when available. Turn off its switch to omit it for a particular draft. Standalone drafts cannot establish reciprocity from chat history.
+5. To stop using the profile, choose **Clear preferences** in this section and save. This leaves tone, personal voice, limits, delays and style learning alone. Previous revisions remain in the local journal. The setting does not change global instructions, automatically enroll a contact or enable sending.
+
+**Example**
+Under what helps, write “If they’re upset, acknowledge the feeling and ask what would help. Keep it brief.” Under what to avoid, write “No sarcasm, unsolicited advice or pet names.” Saved notes are shared as style guidance with the configured writer, separate from personal facts. They are excluded from the local learner.
+
+**Portable 9.5 upgrade**
+For a fresh setup, use the installation steps below. To update an existing portable 9.5 setup, quit Jobdeck and stop the running assistants when no sends are pending. Install the updated Mac app and update the following Python modules in the installed runtime. Keep your existing private directories.
+
+```sh
+runtime="$HOME/.local/share/mac-job-dashboard/integrations/WhatsAppConversationAssistant/conversation_assistant"
+src=Integrations/WhatsAppConversationAssistant/conversation_assistant
+test -d "$runtime" && cp "$src/reply_preferences.py" "$src/live_worker.py" "$runtime/"
+```
+
+Reopen Jobdeck and restart only the assistants you previously ran. Check the account pauses before resuming automated replies. This update does not change the bridge binary.
+
 ## Draft, edit and send in Conversations
 
-Select the sending account and an enrolled chat. **Ask assistant** opens a native sheet for that conversation. Choose Natural, Warm, Professional, Brief or Playful. Your instructions can specify a language, a time or a question to include. The writer receives your description and tone with opaque bindings. It does not receive the displayed message preview, contact name or conversation archive from this feature. Leave private details out of prompts. Writing uses your existing cloud authorization and generation allowance.
+Select the sending account and an enrolled chat. **Ask assistant** opens a native sheet for that conversation. Choose Natural, Warm, Professional, Brief or Playful. Your instructions can specify a language, a time or a question to include. The writer receives your description, tone and any enabled contact guidance with opaque bindings. It does not receive the displayed message preview, contact name or conversation archive from this feature. Leave private details out of prompts. Writing uses your existing cloud authorization and generation allowance.
 
 - **Draft again** replaces the editor contents using your latest instructions. **Restore draft** undoes your manual edits. **Copy** places the wording on the system clipboard. Closing the sheet discards the unsent text.
 - You can skip the writer and type directly. Sendable text is limited to 240 characters and two lines under the existing message policy. A paused or held chat, stale context, personal question requiring you, unverified sender or recent duplicate can block sending.

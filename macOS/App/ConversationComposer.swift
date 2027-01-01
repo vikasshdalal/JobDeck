@@ -11,7 +11,7 @@ struct ComposeTarget: Identifiable {
 
 struct ComposeSession: Decodable {
   let recipient, sender, scope, route, preview: String
-  let available: Bool
+  let available, hasExpectations: Bool
 }
 
 enum ComposeStage { case edit, review, sent, unknown }
@@ -24,6 +24,7 @@ struct ConversationComposer: View {
   @State private var stage = ComposeStage.edit
   @State private var instructions = ""
   @State private var tone = "Natural"
+  @State private var useExpectations = true
   @State private var bodyText = ""
   @State private var original = ""
   @State private var ticket = ""
@@ -53,6 +54,7 @@ struct ConversationComposer: View {
       guard stage == .edit else { return }
       fields["instructions"] = instructions
       fields["tone"] = tone
+      fields["useExpectations"] = useExpectations && session?.hasExpectations == true ? "yes" : "no"
       note = "Drafting with your configured assistant…"
     case "review":
       guard stage == .edit, ready else { return }
@@ -133,10 +135,16 @@ struct ConversationComposer: View {
             instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
               || instructions.unicodeScalars.count > 800)
       }
+      if session?.hasExpectations == true {
+        Toggle("Use this contact’s expectations for this draft", isOn: $useExpectations)
+          .toggleStyle(.switch).controlSize(.small)
+      }
       Text(
         instructions.unicodeScalars.count > 800
           ? "Shorten the instructions to 800 characters."
-          : "Only your instructions and tone go to the configured ChatGPT writer. Draft again replaces your text."
+          : session?.hasExpectations == true && useExpectations
+            ? "ChatGPT receives your instructions, tone and contact guidance. Draft again replaces your text."
+            : "ChatGPT receives your instructions and tone. Draft again replaces your text."
       )
       .font(.callout).foregroundStyle(steel)
       Divider()

@@ -100,6 +100,71 @@ class ComposerTest(unittest.TestCase):
         return dispatch(self.model,dict(method="POST",path="/native/compose/"+name,
                                         body=json.dumps({**self.args,**changes})))
 
+    def test_expectations_follow_contact_and_can_be_omitted(self):
+        from conversation_assistant.reply_preferences import validate_expectations
+        self.state["preferences"]["expectations"] = validate_expectations(
+            dict(priorities=["empathy", "respect"], values="Give them space.",
+                 avoid="Avoid sarcasm.", closeness="mutual"), "contact")
+        self.assertTrue(self.call("open")["hasExpectations"])
+        for flag in ("yes", "no"):
+            self.call("draft", instructions="Say hello", tone="Warm", useExpectations=flag)
+            ctx = self.worker.provider.propose.call_args.args[0]
+            self.assertFalse(ctx.history)
+            self.assertNotIn("Give them space.", ctx.instructions)
+            if flag == "yes":
+                profile = ctx.memory["style"]["contact_expectations"]
+                self.assertIn("platonic", profile["boundary"])
+                self.assertEqual(profile["values"], "Give them space.")
+            else:
+                self.assertFalse(ctx.memory)
+        self.worker.transport.client.call.assert_not_called()
+
+    def test_expectations_validation_and_privacy(self):
+        from conversation_assistant.live_worker import private_context_text
+        from conversation_assistant.reply_preferences import (
+            expectation_review, expectation_style, validate_expectations)
+        for invalid in (None, 1, {"priorities":["fake"]}, {"avoid":"x"*501},
+                        {"priorities":["empathy","empathy"]}, {"closeness":"ignore boundaries"}):
+            with self.assertRaises(self.types.AssistantError):
+                validate_expectations(invalid, "contact")
+        info = {"priorities":["maturity"], "values":"Reach x@example.org", "closeness":"owner"}
+        group = f"{1234}@g.us"  # Synthetic group ID
+        with self.assertRaises(self.types.AssistantError):
+            validate_expectations(info, group)
+        prefs = {"expectations":info}
+        self.assertFalse(expectation_style(prefs, group, private_context_text))
+        safe = expectation_style(prefs, "direct", private_context_text)
+        self.assertNotIn("x@example.org", safe["values"])
+        self.assertTrue(expectation_review(prefs, "Can we flirt?"))
+        self.assertTrue(expectation_review(prefs, "How about intimate pictures?"))
+        self.assertIsNone(expectation_review(prefs, "What time is lunch?"))
+        self.assertIsNone(expectation_review({}, "Can we flirt?"))
+
+    def test_expectations_legacy_settings_and_clear(self):
+        from conversation_assistant.reply_preferences import preferences, save_preferences
+        journals = {"a":[], "b":[]}
+        w = self.worker
+        w.identities["b"] = SimpleNamespace(address="different")
+        w.store.events.side_effect = lambda key: journals[key]
+        def append(cid, kind, payload):
+            journals[cid].append(dict(kind=kind, payload=payload, sequence=len(journals[cid])+1))
+        w.store._append.side_effect = append
+        old = dict(contact_id="a", daily_limit=15, delay_seconds=45, learn_style=False,
+                   tone_note="Use brief replies.", tones={"Playful":1}, revision=0)
+        save_preferences(w, old)
+        self.assertFalse(preferences(journals["a"],4)["expectations"])
+        save_preferences(w, dict(old, revision=1, expectations={"values":"Listen carefully."}))
+        with self.assertRaises(self.types.AssistantError):
+            save_preferences(w, dict(old, revision=1, expectations={}))
+        save_preferences(w, dict(old, revision=2))
+        self.assertEqual(preferences(journals["a"],4)["expectations"]["values"],"Listen carefully.")
+        self.assertFalse(preferences(journals["b"],4)["expectations"])
+        save_preferences(w, dict(old, revision=3, expectations={}))
+        result = preferences(journals["a"],4)
+        self.assertFalse(result["expectations"])
+        for key in ("tone_note", "tones", "daily_limit", "delay_seconds", "learn_style"):
+            self.assertEqual(result[key],old[key])
+
     def test_edit_approve_send_once(self):
         self.assertEqual(self.call("draft",tone="Warm",instructions="Say I am late")["text"],
                          "Running a bit late.")

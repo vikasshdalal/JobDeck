@@ -14,7 +14,7 @@ import secrets
 from zoneinfo import ZoneInfo
 
 from . import assistant_intro, checkins, away, voice_profiles, sassy
-from .reply_preferences import preferences
+from .reply_preferences import preferences, expectation_style, expectation_review, EXPECTATION_RULES
 from .style_learning import manual_style, VOICE_INSTRUCTIONS
 from .live_archive import LiveArchive
 from .headless_transport import GuardedHeadlessTransport, reply_visual, VISUAL_KINDS
@@ -550,6 +550,11 @@ class LiveWorker:
                 "owner_style_note": private_context_text(profile["tone_note"]),
             }
             instructions += "\nFollow the owner-selected tone for this contact over general style defaults. Intensities run from 1 (subtle) to 3 (strong). Keep the response grounded in the message; a tone choice is never permission to invent facts or assume interest.\n"
+        guidance = expectation_style(profile, identity.address, private_context_text,
+                                     assistant_mode=assistant_mode)
+        if guidance:
+            memory["style"] = {**memory.get("style", {}), "contact_expectations": guidance}
+            instructions += EXPECTATION_RULES
         if turn_ids:
             instructions += """
 Reply once to the incoming messages marked current_turn, in order. Read a burst as
@@ -908,6 +913,8 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                 )
                 return {"status": "needs_owner", "reason": item_reason}
             reason = reason or item_reason
+        if not reason and not is_group_address(identity.address):
+            reason = expectation_review(state["preferences"], turn_text)
         if reason:
             if reason == "opt_out":
                 self.store.append(

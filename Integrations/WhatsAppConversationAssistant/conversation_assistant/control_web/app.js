@@ -337,10 +337,47 @@ $('voice-form').onsubmit=async event=>{
   }catch(error){if(voiceEditor===editor)$('voice-status').textContent=error.message;}
   finally{$('voice-save').disabled=false;}
 };
+const contactPriorities=[
+  ['empathy','Emotional intelligence'],['respect','Respect'],['maturity','Maturity'],
+  ['listen','Listening first'],['reassure','Reassurance'],['direct','Direct answers'],
+  ['humor','Light humour'],['warmth','Warmth']
+];
+function readExpectations(){
+  return {
+    priorities:Array.from($('expect-grid').querySelectorAll('input')).filter(node=>node.checked).map(node=>node.value),
+    values:$('expect-values').value.trim(),avoid:$('expect-avoid').value.trim(),closeness:$('expect-closeness').value
+  };
+}
+function expectationSummary(){
+  const e=readExpectations();
+  const active=e.values||e.avoid||e.priorities.length||e.closeness!=='context';
+  $('expect-badge').textContent=active?' · Personalized':' · Optional';
+  $('expect-count').textContent=e.priorities.length+' priorities selected';
+  $('expect-clear').disabled=!active;
+}
+function showExpectations(info={}){
+  $('expect-grid').replaceChildren();
+  for(const [key,title] of contactPriorities){
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.type='checkbox';input.value=key;input.checked=(info.priorities||[]).includes(key);
+    input.onchange=expectationSummary;
+    label.append(input,text('span','',title));$('expect-grid').append(label);
+  }
+  $('expect-values').value=info.values||'';
+  $('expect-avoid').value=info.avoid||'';
+  $('expect-closeness').value=info.closeness||'context';
+  expectationSummary();
+}
+$('expect-values').oninput=$('expect-avoid').oninput=$('expect-closeness').onchange=expectationSummary;
+$('expect-clear').onclick=()=>showExpectations();
 $('reply-settings').onclick=()=>{
   const current=state.data.contacts.find(c=>c.id===state.contact);
   if(!current?.preferences)return;
   preferencesContact={id:current.id,revision:current.preferences.revision};
+  preferencesContact.direct=current.kind!=='group';
+  $('expect-panel').hidden=!preferencesContact.direct;
+  $('expect-panel').open=false;
+  showExpectations(preferencesContact.direct ? current.preferences.expectations : {});
   fillVoiceProfiles(current.preferences.voice_profile_id||'default');
   $('preferences-title').textContent=current.label+' · Reply settings';
   $('tones').replaceChildren();
@@ -363,6 +400,7 @@ $('preferences-form').onsubmit=async event=>{
   if(!selected)return;
   try {
     await api('/api/control/reply_preferences',{contact_id:selected.id,revision:selected.revision,
+      ...(selected.direct?{expectations:readExpectations()}:{}),
       voice_profile_id:$('voice-profile').value,
       daily_limit:Number($('daily-limit').value),delay_seconds:Number($('reply-delay').value),learn_style:$('learn-style').checked,tone_note:$('tone-note').value,tones:Object.fromEntries(Array.from($('tones').querySelectorAll('select'),s=>[s.dataset.tone,Number(s.value)]).filter(([,v])=>v>0))});
     if(selected===preferencesContact)$('preferences-dialog').close();

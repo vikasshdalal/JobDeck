@@ -35,6 +35,25 @@
 <dialog id="preferences-dialog"><form id="preferences-form"><div class="dialog-heading"><h2 id="preferences-title">Reply settings</h2><button type="button" class="close" data-close="preferences-dialog" aria-label="Close reply settings">×</button></div>
 <p class="small muted">For a chat you run in both apps, turn off live replies in Studio before resuming web replies.</p>
 <label for="voice-profile">Personal voice</label><select id="voice-profile"></select><p class="small muted" id="voice-profile-hint"></p><div class="draft-actions"><button type="button" id="edit-voice-profile">Edit voice profile</button><button type="button" id="new-voice-profile">New voice profile</button></div>
+<details id="expect-panel" class="expect-panel">
+<summary>What this person values <span id="expect-badge"></span></summary>
+<p class="small muted">Choose what matters in this conversation. These are your impressions. Their latest words and boundaries come first.</p>
+<div class="expect-grid" id="expect-grid"></div>
+<label for="expect-values">What helps them feel heard?</label>
+<textarea rows="3" id="expect-values" maxlength="500" autocomplete="off" placeholder="When they’re stressed, acknowledge how they feel before suggesting solutions. Keep it honest and calm."></textarea>
+<label for="expect-avoid">What should the assistant avoid?</label>
+<textarea rows="2" id="expect-avoid" maxlength="500" autocomplete="off" placeholder="Avoid sarcasm during disagreements, pet names and unsolicited advice."></textarea>
+<label for="expect-closeness">Flirting and intimacy</label>
+<select id="expect-closeness">
+<option value="context">Follow the conversation</option>
+<option value="platonic">Keep it platonic</option>
+<option value="mutual">Mirror light flirting only when clearly mutual</option>
+<option value="owner">Leave flirty and intimate requests to me</option>
+</select>
+<p class="small muted">Intimate chat needs your review. A preference never establishes consent. Assistant identity mode stays non-flirty.</p>
+<div class="expect-actions"><span id="expect-count" class="small muted"></span><button id="expect-clear" class="quiet" type="button">Clear preferences</button></div>
+<p class="small muted">Saved in this chat’s local settings journal. Your configured writer receives the selected guidance for replies and drafts. Leave out names and secrets. Clearing stops future use after you save.</p>
+</details>
 <details id="tone-details"><summary>Contact tone</summary><p class="small muted">Choose an intensity from 1 (subtle) to 3 (strong).</p><div id="tones" class="tone-grid"></div></details><label for="tone-note">Extra guidance for this contact</label><textarea id="tone-note" rows="2" maxlength="800" placeholder="Add to your selected voice for this conversation"></textarea><label>Daily automatic send limit<input id="daily-limit" type="number" min="1" max="1000" required></label><p id="daily-usage" class="small muted"></p>
 <label>Wait after the latest incoming text (seconds)<input id="reply-delay" type="number" min="0" max="3600" required></label>
 <label><input id="learn-style" type="checkbox"> Use recent outgoing texts as writing examples</label>

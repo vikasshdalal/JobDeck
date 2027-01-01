@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 9.5 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 9.6 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -27,11 +27,17 @@ The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Appl
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
 
+## Contact expectations in 9.6
+
+Open **WhatsApp → Conversations**, select a direct chat and choose **Reply settings → What this person values**. Pick priorities such as emotional intelligence, respect or maturity. Describe what helps the person feel heard and what to avoid. Choose how to handle flirting and save. These optional settings stay separate for each contact and account.
+
+For example, “Acknowledge their frustration first. Ask if they want advice. Avoid jokes during disagreements.” The guidance applies to generated replies and drafts. In **Ask assistant**, you can switch it off for a single draft. The configured writer receives the guidance when used. Keep private facts out of these notes.
+
 ## Draft a WhatsApp message in 9.5
 
 Open **WhatsApp → Conversations**, select a contact or group and choose **Ask assistant**. Describe what to say, choose a tone and select **Draft message**. For example, “Let them know I’m running ten minutes late and ask whether that still works.” Edit the text, ask for another version or write it yourself. Choose **Review & send**, verify both numbers or the group and the exact wording, then click **Send now**.
 
-Drafting sends your instructions and tone to the configured ChatGPT writer. It does not attach chat history. A new message needs the updated local bridge. Existing pause, hold, identity and quota checks still apply.
+Drafting sends your instructions, tone and any enabled contact guidance to the configured ChatGPT writer. It does not attach chat history. A new message needs the updated local bridge. Existing pause, hold, identity and quota checks still apply.
 
 ## WhatsApp Catch-up in 9.4
 

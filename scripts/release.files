@@ -46,6 +46,7 @@ Integrations/WhatsAppConversationAssistant/conversation_assistant/owner_facts.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/policy.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/relink.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/reply_preferences.py
+Integrations/WhatsAppConversationAssistant/conversation_assistant/rhythm.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/sassy.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/store.py
 Integrations/WhatsAppConversationAssistant/conversation_assistant/studio_import.py
@@ -65,6 +66,8 @@ Integrations/WhatsAppConversationAssistant/headless/read_receipts.go
 Integrations/WhatsAppConversationAssistant/headless/reply_previews.go
 Integrations/WhatsAppConversationAssistant/headless/reviewed.go
 Integrations/WhatsAppConversationAssistant/headless/reviewed_test.go
+Integrations/WhatsAppConversationAssistant/headless/rhythm.go
+Integrations/WhatsAppConversationAssistant/headless/rhythm_test.go
 Integrations/WhatsAppConversationAssistant/headless/scheduled.go
 Integrations/WhatsAppConversationAssistant/headless/typing.go
 Integrations/WhatsAppConversationAssistant/scripts/LocalVisual.swift
@@ -286,6 +289,7 @@ tests/test_operations.py
 tests/test_overview_usage.py
 tests/test_portable.py
 tests/test_release8.py
+tests/test_rhythm.py
 tests/test_sentinel.py
 tests/test_startup.py
 tests/test_strategy.py

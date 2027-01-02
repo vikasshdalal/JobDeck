@@ -383,6 +383,11 @@ class GuardedHeadlessTransport:
 
             if checkin or body not in REACTION_EMOJIS:
                 raise AssistantError("invalid_reaction_permit")
+        if checkin and checkin.get("routine"):
+            from . import rhythm
+            if reaction or away_revision is not None:
+                raise AssistantError("invalid_routine_permit")
+            return rhythm.deliver(self, identity, snapshot, checkin, body, nonce, expires_at, durable_claim)
         if checkin:
             from .checkins import target_key, verified_continuity
 

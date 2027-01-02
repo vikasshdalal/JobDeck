@@ -12,6 +12,41 @@ This optional integration uses the unofficial whatsmeow linked-device library. A
 
 The native dashboard hosts local conversation and schedule forms in WebKit. Each account uses a separate process, private account directory, token and loopback bridge. The app uses pipes to reach those controls. No legacy HTTP dashboard needs to be started.
 
+## Daily greetings and follow-ups
+
+1. In **WhatsApp → Conversations**, choose the account and a direct chat with automatic replies enabled. Open **Reply settings → Daily greetings & follow-ups**. Groups are excluded.
+2. Choose **Their time zone**, **Wake time** and **Bedtime**. An overnight shift works too. The awake period must last at least one hour. Leave the Mac awake, the account connected and the assistant running.
+3. Turn on any combination of the three options and select **Save settings**. This authorizes automatic messages for just this chat. All three start off. Changing the schedule replaces any older check-in timer for this person. To stop, uncheck all three and save. Ordinary replies and separate scheduled messages keep their existing settings.
+
+| Option | When it can send |
+| --- | --- |
+| Good morning | Within 20 minutes of wake time |
+| Good night | In the last 15 minutes before bedtime |
+| Conversation starter | After at least six hours since the last activity, including reactions, and six hours after changing the schedule. It skips the final 45 minutes before bed and the first hour after waking if a morning greeting is on. |
+
+For example, with a 07:00 wake time and 23:00 bedtime, the greeting windows are 07:00–07:19 and 22:45–22:59 in the selected time zone. Sleep hours are quiet for these three options. Missed greetings are skipped. The writer uses this chat's context to revisit a light topic or pick up a shared interest. Repetitive drafts and unsuitable topics can result in silence.
+
+The assistant waits for a recent two-way text exchange with an incoming message in the last 48 hours, an outgoing answer and at least five minutes of quiet. It skips active away periods, sensitive exchanges, nearby scheduled sends, unverified history and paused or held chats. Daily limits still apply. There can be at most two automatic check-ins without another incoming message. A conversation starter never follows an unanswered check-in. The configured writer may receive recent conversation context under the existing reply settings.
+
+### Upgrade an existing portable installation
+
+For a new setup follow the installation instructions below. For an existing installation, wait for deliveries to finish, stop running assistants and bridges, then quit Jobdeck. Keep your account directories and pause settings. Install the updated Mac app. From the new repository root, update the runtime source and rebuild both bridges.
+
+```sh
+(
+  set -eu
+  runtime="$HOME/.local/share/mac-job-dashboard/integrations/WhatsAppConversationAssistant"
+  src=Integrations/WhatsAppConversationAssistant
+  test -d "$runtime/headless" && test -d "$runtime/conversation_assistant/control_web" || exit 1
+  cp "$src"/conversation_assistant/*.py "$runtime/conversation_assistant/"
+  cp "$src"/conversation_assistant/control_web/{index.html,app.js} "$runtime/conversation_assistant/control_web/"
+  cp "$src"/headless/{*.go,go.mod,go.sum} "$runtime/headless/"
+  bash scripts/python.sh scripts/whatsapp.py build
+)
+```
+
+After the build succeeds, open Jobdeck. Restart only the previously running bridges, then their assistants. Verify account pauses before enabling a schedule. Older bridges reject these scheduled messages.
+
 ## Describe what someone values
 
 1. Choose the account and direct conversation. Open **Reply settings → What this person values**. Personal guidance is hidden for group chats.
@@ -23,17 +58,6 @@ The native dashboard hosts local conversation and schedule forms in WebKit. Each
 **Example**
 Under what helps, write “If they’re upset, acknowledge the feeling and ask what would help. Keep it brief.” Under what to avoid, write “No sarcasm, unsolicited advice or pet names.” Saved notes are shared as style guidance with the configured writer, separate from personal facts. They are excluded from the local learner.
 
-**Portable 9.5 upgrade**
-For a fresh setup, use the installation steps below. To update an existing portable 9.5 setup, quit Jobdeck and stop the running assistants when no sends are pending. Install the updated Mac app and update the following Python modules in the installed runtime. Keep your existing private directories.
-
-```sh
-runtime="$HOME/.local/share/mac-job-dashboard/integrations/WhatsAppConversationAssistant/conversation_assistant"
-src=Integrations/WhatsAppConversationAssistant/conversation_assistant
-test -d "$runtime" && cp "$src/reply_preferences.py" "$src/live_worker.py" "$runtime/"
-```
-
-Reopen Jobdeck and restart only the assistants you previously ran. Check the account pauses before resuming automated replies. This update does not change the bridge binary.
-
 ## Draft, edit and send in Conversations
 
 Select the sending account and an enrolled chat. **Ask assistant** opens a native sheet for that conversation. Choose Natural, Warm, Professional, Brief or Playful. Your instructions can specify a language, a time or a question to include. The writer receives your description, tone and any enabled contact guidance with opaque bindings. It does not receive the displayed message preview, contact name or conversation archive from this feature. Leave private details out of prompts. Writing uses your existing cloud authorization and generation allowance.
@@ -42,17 +66,6 @@ Select the sending account and an enrolled chat. **Ask assistant** opens a nativ
 - You can skip the writer and type directly. Sendable text is limited to 240 characters and two lines under the existing message policy. A paused or held chat, stale context, personal question requiring you, unverified sender or recent duplicate can block sending.
 - **Review & send** checks the live conversation. Read the account, destination and exact text. **Back to edit** returns without sending. **Send now** submits once. A review expires after 90 seconds. A new message or changed chat requires reopening the editor.
 - If an incoming message is pending, the normal reply rules apply. An empty history or a last outgoing message uses a separate owner-approved path. Neither option enables automatic replies. A missing acknowledgment is uncertain. Inspect WhatsApp before taking further action.
-
-**Upgrading**
-For a fresh installation, use the steps below. If upgrading the portable 9.4 runtime, install the new Mac app and update the two bridge source files in the installed runtime before rebuilding. The installer refuses to overwrite an existing account. Close Jobdeck and wait for all deliveries to finish. From the repository root, run
-
-```sh
-runtime="$HOME/.local/share/mac-job-dashboard/integrations/WhatsAppConversationAssistant"
-src=Integrations/WhatsAppConversationAssistant/headless
-test -d "$runtime/headless" && cp "$src/main.go" "$src/reviewed.go" "$runtime/headless/" && bash scripts/python.sh scripts/whatsapp.py build
-```
-
-After a successful build, restart only the bridge services already running for your configured accounts. Keep their existing account data, authorization files and pause settings. Older binaries reject new-message permits.
 
 ## Catch up on conversations
 

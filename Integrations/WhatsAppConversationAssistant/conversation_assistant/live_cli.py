@@ -142,7 +142,10 @@ def cycle_wake(result, settings):
             "live_send_not_started_headless_context_changed",
         }:
             return 2
-    return next_checkin_wake(settings)
+    wake = next_checkin_wake(settings)
+    if any(row.get("routine_active") for row in result.get("contacts", {}).values()):
+        return min(120, wake) if wake is not None else 120
+    return wake
 
 
 def wait_for_next_cycle(

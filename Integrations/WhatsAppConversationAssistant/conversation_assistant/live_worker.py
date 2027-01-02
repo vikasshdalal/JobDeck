@@ -13,6 +13,7 @@ import re
 import secrets
 from zoneinfo import ZoneInfo
 
+from . import rhythm
 from . import assistant_intro, checkins, away, voice_profiles, sassy
 from .reply_preferences import preferences, expectation_style, expectation_review, EXPECTATION_RULES
 from .style_learning import manual_style, VOICE_INSTRUCTIONS
@@ -1084,6 +1085,8 @@ requests use visual_review with empty text. Keep authorship and safety rules.
         )
 
     def _checkin(self, identity, snapshot, state, *, allow_model, allow_sends):
+        if "rhythm" in state["preferences"]:
+            return rhythm.plan(self, identity, snapshot, state, allow_model, allow_sends)
         policy = self.checkins
         cid = identity.contact_id
         now = self.clock()
@@ -1458,7 +1461,7 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                     "Only the explicitly authorized single gentle check-in is allowed.",
                 )
                 + "\n"
-                + checkins.INSTRUCTIONS
+                + rhythm.instructions(checkin)
             )
             if setting["assistant_mode"]:
                 instructions += "\nWrite this check-in as the account owner’s assistant. Keep it practical and avoid personal or affectionate overtures."
@@ -1519,6 +1522,8 @@ requests use visual_review with empty text. Keep authorship and safety rules.
             )
             previews.clear()
             candidate = self.provider.propose(context)
+            if rhythm.scheduled(checkin) and not rhythm.fresh(candidate, context, checkin):
+                return {"status": "routine_skipped_this_window"}
             candidate = local_vision.select(candidate, context, observations)
             validate_live_candidate(candidate, context)
             if followup_rule:
@@ -1562,8 +1567,12 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                 "reply",
             )
         except owner_facts.MissingOwnerFact:
+            if rhythm.scheduled(checkin):
+                return {"status": "routine_skipped_this_window"}
             return self._owner_needed(cid, target, checkin=checkin)
         except (AuthorshipReview, VisualReview) as review:
+            if rhythm.scheduled(checkin):
+                return {"status": "routine_skipped_this_window"}
             self.store.append(
                 cid,
                 "live_incoming_owner_review",
@@ -1571,6 +1580,8 @@ requests use visual_review with empty text. Keep authorship and safety rules.
             )
             return {"status": "needs_owner", "reason": str(review)}
         except AssistantError as error:
+            if rhythm.scheduled(checkin):
+                return {"status": "routine_skipped_this_window"}
             self.store.append(
                 cid,
                 "live_generation_backoff",
@@ -1681,7 +1692,7 @@ requests use visual_review with empty text. Keep authorship and safety rules.
             return {"status": "needs_owner", "reason": "missing_owner_fact"}
         if not self.ready() or self.store.controls()["paused"]:
             return {"status": "paused_or_transport_unavailable_before_send"}
-        if checkin and (
+        if checkin and not rhythm.scheduled(checkin) and (
             not self.checkin_ready() or checkins.quiet(self.checkins, self.clock())
         ):
             return {"status": "checkin_disabled_or_quiet_before_send"}
@@ -1735,12 +1746,15 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                     or target["id"] in fresh["processed"]
                 ):
                     return False
-                if checkin and (
+                if checkin and not rhythm.scheduled(checkin) and (
                     not self.checkin_ready()
                     or checkins.quiet(self.checkins, self.clock())
                 ):
                     return False
-                if checkin:
+                if rhythm.scheduled(checkin):
+                    if not rhythm.current(self, identity, fresh, checkin):
+                        return False
+                elif checkin:
                     observation = fresh["checkin_observation"]
                     if (
                         not observation

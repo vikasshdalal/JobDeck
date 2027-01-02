@@ -84,10 +84,12 @@ def save_preferences(worker, data):
             raise AssistantError("tone_note_must_be_under_800_characters")
         expectations = validate_expectations(
             data.get("expectations", previous["expectations"]), getattr(worker.identities[cid], "address", ""))
+        from . import rhythm
         worker.store._append(
             cid,
             "web_reply_preferences",
             {
+                **rhythm.settings(worker, cid, data, previous),
                 "daily_limit": limit,
                 "delay_seconds": delay,
                 "learn_style": learn,

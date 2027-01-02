@@ -15,6 +15,11 @@ function checkinWindow(detail){
 }
 function checkinSummary(contact,data){
   if(state.statusUnavailable)return 'Nudge timing unavailable. Refresh to check the current schedule.';
+  const routine=contact.preferences?.rhythm;
+  if(routine){
+    const labels=[routine.morning?'Morning':null,routine.night?'Good night':null,routine.idle?'6h follow-up':null].filter(Boolean);
+    return labels.length?((data.paused||contact.paused?'Paused · ':'')+labels.join(' · ')+' | Awake '+routine.wake+' – '+routine.sleep+' · '+routine.zone):'Daily greetings and follow-ups off';
+  }
   const detail=contact.checkin;
   const paused=data.paused||contact.paused;
   if(contact.last_reason==='space_requested'){
@@ -301,6 +306,41 @@ $('import-form').onsubmit=async event=>{
   }catch(error){if(importContact===contact)$('import-status').textContent=error.message;}
   finally{$('import-submit').disabled=false;}
 };
+const routineFlags=['morning','night','idle'];
+function readRhythm(){
+  const result={zone:$('rhythm-zone').value,wake:$('rhythm-wake').value,sleep:$('rhythm-sleep').value};
+  for(const key of routineFlags)result[key]=$('rhythm-'+key).checked;
+  return result;
+}
+function rhythmPreview(){
+  const rule=readRhythm(), count=routineFlags.filter(k=>rule[k]).length;
+  $('rhythm-badge').textContent=count?' · '+count+' on':' · Off';
+  $('rhythm-preview').textContent=count ?
+    'Awake '+rule.wake+' – '+rule.sleep+' · '+rule.zone+'. These settings replace older nudges. Save to apply.' :
+    'All three options are off. Changing this schedule replaces older nudges. Regular replies are unchanged.';
+}
+function showRhythm(current){
+  const panel=$('rhythm-panel');
+  panel.hidden=current.kind==='group';
+  panel.open=false;
+  if(panel.hidden)return;
+  const rule=current.preferences.rhythm||{};
+  const zone=rule.zone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+  const zones=typeof Intl.supportedValuesOf==='function'?Intl.supportedValuesOf('timeZone'):[];
+  const list=$('rhythm-zone');
+  list.replaceChildren();
+  for(const z of new Set([zone,'UTC','America/Toronto','Asia/Kolkata',...zones])){
+    const option=document.createElement('option');
+    option.value=z;option.textContent=z.replaceAll('_',' ');list.append(option);
+  }
+  list.value=zone;
+  $('rhythm-wake').value=rule.wake||'07:00';
+  $('rhythm-sleep').value=rule.sleep||'23:00';
+  for(const k of routineFlags)$('rhythm-'+k).checked=!!rule[k];
+  panel.onchange=()=>{preferencesContact.hadRhythm=true;rhythmPreview();};
+  rhythmPreview();
+}
+
 let preferencesContact=null;
 let voiceEditor=null;
 function voiceCatalog(){return state.data?.voice_profiles||{revision:0,default_profile_id:null,profiles:[]};}
@@ -374,6 +414,8 @@ $('reply-settings').onclick=()=>{
   const current=state.data.contacts.find(c=>c.id===state.contact);
   if(!current?.preferences)return;
   preferencesContact={id:current.id,revision:current.preferences.revision};
+  showRhythm(current);
+  preferencesContact.hadRhythm=!!current.preferences.rhythm;
   preferencesContact.direct=current.kind!=='group';
   $('expect-panel').hidden=!preferencesContact.direct;
   $('expect-panel').open=false;
@@ -399,7 +441,10 @@ $('preferences-form').onsubmit=async event=>{
   const selected=preferencesContact;
   if(!selected)return;
   try {
+    const routine=selected.direct?readRhythm():null;
+    const custom=routine && (selected.hadRhythm || routineFlags.some(k=>routine[k]));
     await api('/api/control/reply_preferences',{contact_id:selected.id,revision:selected.revision,
+      ...(custom?{rhythm:routine}:{}),
       ...(selected.direct?{expectations:readExpectations()}:{}),
       voice_profile_id:$('voice-profile').value,
       daily_limit:Number($('daily-limit').value),delay_seconds:Number($('reply-delay').value),learn_style:$('learn-style').checked,tone_note:$('tone-note').value,tones:Object.fromEntries(Array.from($('tones').querySelectorAll('select'),s=>[s.dataset.tone,Number(s.value)]).filter(([,v])=>v>0))});

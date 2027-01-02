@@ -1325,6 +1325,7 @@ func (b *Bridge) send(w http.ResponseWriter, r *http.Request) {
 	b.sendMu.Lock()
 	defer b.sendMu.Unlock()
 	var in struct {
+		RoutineWindow     string          `json:"routine_window"`
 		AwayRevision      int             `json:"away_revision"`
 		Purpose           string          `json:"purpose"`
 		IncomingID        string          `json:"incoming_id"`
@@ -1399,6 +1400,12 @@ func (b *Bridge) send(w http.ResponseWriter, r *http.Request) {
 		if (len(list) != 0 && (latest == nil || latest.Direction != "outgoing")) ||
 			in.ReplyTo != "owner:"+token || in.AwayRevision != 0 ||
 			!b.consumeOwnerReview(v.ID, in.Nonce, token, in.BodyHash, in.ExpiresAt) {
+			failure(w, 409, "invalid_or_expired_permit")
+			return
+		}
+	} else if in.Purpose == "routine" {
+		if v.GroupJID != "" || in.AwayRevision != 0 || !routineDue(list, in.ReplyTo, in.RoutineWindow, in.IncomingID, in.LastMessageID, time.Now()) ||
+			!b.captureGenerationMatches(c, in.CaptureGeneration) || !b.consumeRoutine(v.ID, in.Nonce, token, in.ReplyTo, in.BodyHash, in.RoutineWindow, in.ExpiresAt, in.CaptureGeneration) {
 			failure(w, 409, "invalid_or_expired_permit")
 			return
 		}
@@ -1512,6 +1519,9 @@ func (b *Bridge) send(w http.ResponseWriter, r *http.Request) {
 	if in.AwayRevision != 0 {
 		a, active := b.window(finalConfig, time.Now())
 		finalAllowed = finalAllowed && active && a.Revision == in.AwayRevision
+	}
+	if in.Purpose == "routine" {
+		finalAllowed = finalAllowed && b.captureGenerationMatches(finalConfig, in.CaptureGeneration) && routineDue(freshList, in.ReplyTo, in.RoutineWindow, in.IncomingID, in.LastMessageID, time.Now())
 	}
 	if !finalAllowed || !bindingExists || finalCaptureErr != nil || finalToken != in.ContextToken {
 		_, _ = b.db.Exec(`UPDATE outbox SET status='not_started' WHERE nonce=?`, in.Nonce)

@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 9.6 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 9.7 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -26,6 +26,12 @@ open dist/Jobdeck.dmg
 The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Applications**, eject the image and open the app from Applications. Keep it there so cron jobs can find the bundled runner. The local build is ad hoc signed and has no Apple notarization. The script leaves existing installations alone. [Detailed instructions and troubleshooting](docs/Setup.md) cover prerequisites, optional modules, updates and removal.
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
+
+## Deep Clean in 9.7
+
+Open **⌘K → Deep Clean** to see where space is going. Scan supported folders, compare exact duplicate downloads and review old installers, archived logs and caches. Personal folders and device backups are available for inspection only. Nothing is selected automatically.
+
+[Scan and restore files](docs/Controls.md#deep-clean) · [Preview Deep Clean with sample data](docs/images/deep-clean.png)
 
 ## Contact expectations in 9.6
 
@@ -169,7 +175,7 @@ Read the [guide to all 19 features, optional permissions and limitations](docs/L
 
 Open **⌘K → Policies** to review access. The [6.5 setup and feature guide](docs/Controls.md) covers all six new Nexus pages.
 
-- **Deep Clean** scans supported caches and shows large downloads. Review individual paths before moving files to Trash. Restore a batch before emptying Trash.
+- **Deep Clean** maps storage, compares duplicate downloads locally on request and lets you review eligible files before moving them to Trash. You can restore the last batch while the files remain in Trash.
 - **Foresight** ranks next-hour advice and links approved memories. **Shadow AI** compares local routing with fixed labels and optionally the OpenAI API using fictional questions.
 - **Mac insights** brings together process growth, battery and internet history, developer checks, workspace restoration and Jobdeck diagnostics.
 - **Privacy desk** covers exposure history, device status, folder and publication reviews, suspicious messages and emergency pause. **Policies** includes access receipts, supported undo actions, verified updates and rollback.

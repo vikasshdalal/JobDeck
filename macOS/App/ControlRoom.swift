@@ -3,6 +3,7 @@ import SwiftUI
 
 enum Authority: String, Codable, CaseIterable {
   case files = "Inspect selected folders"
+  case clutter = "Move and restore reviewed installers, duplicate downloads and archived logs"
   case trash = "Move and restore reviewed cache files"
   case workspace = "Launch approved workspace apps and position windows"
   case cloud = "Allow one-shot synthetic OpenAI comparisons"
@@ -152,6 +153,8 @@ struct ControlStore {
   var demoStart=Date.distantPast
   @Published var survey = StorageSurvey()
   @Published var scanning = false
+  @Published var scanProgress: StorageProgress?
+  private var scanID = UUID()
   @Published var moving = false
   @Published var diskStatus = ""
   @Published var issue = ""
@@ -265,6 +268,7 @@ struct ControlStore {
     if !allowed(.files) {
       inspectionToken = UUID()
       scanTask?.cancel()
+      scanProgress = nil
       survey = StorageSurvey()
       inspection = nil
     }
@@ -276,56 +280,71 @@ struct ControlStore {
     let values = try? FileManager.default.attributesOfFileSystem(forPath:base.path)
     return (values?[.systemFreeSize] as? NSNumber)?.int64Value
   }
-  func scan() {
+  func scan(_ options: CleanOptions = CleanOptions()) {
     guard allowed(.files), !moving, !scanning, !busy else {
       diskStatus = "Enable folder inspections in Policies first."
       return
     }
     scanning = true
-    diskStatus = "Scanning local cache metadata…"
-    let base = home
-    let task = Task.detached(priority: .utility) { DeepClean.scan(home: base) }
+    diskStatus = "Scanning local storage…"
+    scanProgress = nil
+    scanID = UUID()
+    let base = home, token = scanID
+    let callback: @Sendable (StorageProgress) -> Void = { [weak self] progress in
+      Task { @MainActor [weak self] in
+        guard let self, self.scanID == token, self.scanning, self.allowed(.files) else { return }
+        self.scanProgress = progress
+      }
+    }
+    let task = Task.detached(priority: .utility) {
+      DeepClean.scan(home: base, options: options, progress: callback)
+    }
     scanTask = task
     Task {
       let result = await task.value
       scanning = false
       scanTask = nil
+      scanProgress = nil
       if allowed(.files) && !task.isCancelled {
         survey = result
-        let reading = SpaceReading(groups:result.groupTotals, free:Self.freeSpace(base),partial:result.partial)
+        let reading = SpaceReading(groups:result.groupTotals.filter { !$0.key.hasPrefix("Other caches / ") }, free:Self.freeSpace(base),partial:result.partial)
         state.spaceLog = Array(((state.spaceLog ?? []) + [reading]).suffix(30))
         observe(.clean,.completed)
       }
       diskStatus =
         task.isCancelled
-        ? "Scan stopped · results incomplete"
+        ? "Scan stopped · no new results applied"
         : "\(result.items.count) candidates found · nothing moved"
       note("Storage scan · \(result.examined) file entries")
     }
   }
+  func permitsMove(_ row: DiskCandidate) -> Bool {
+    row.disposable && allowed(row.cache ? .trash : .clutter)
+  }
+  var canRestoreLast: Bool {
+    guard let count = state.batches.last else { return false }
+    return state.bin.suffix(count).allSatisfy { permitsMove($0.original) }
+  }
   func move(_ rows: [DiskCandidate]) {
-    guard allowed(.trash), allowed(.files), !moving, !scanning, (1...200).contains(rows.count),
+    guard allowed(.files), !moving, !scanning, (1...200).contains(rows.count),
       state.bin.count + rows.count <= 1000,
-      rows.allSatisfy({ survey.items.contains($0) && $0.disposable })
+      Set(rows.map(\.id)).count == rows.count,
+      rows.allSatisfy({ survey.items.contains($0) && permitsMove($0) })
     else {
       diskStatus = "Review permissions or clear old recovery records in Policies."
       return
     }
-    let open = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
     moving = true
-    let base = home
+    let base = home, keepers = survey.keepers
     Task {
       let beforeMove = Self.freeSpace(home)
       var done = [BinReceipt]()
       for row in rows {
-        guard allowed(.trash), allowed(.files) else { break }
-        if (row.group == "Chrome" && open.contains("com.google.Chrome"))
-          || (row.group == "Xcode" && open.contains("com.apple.dt.Xcode"))
-        {
-          continue
-        }
+        guard allowed(.files), permitsMove(row) else { break }
+        if let app = DeepClean.browsers[row.group],
+           !NSRunningApplication.runningApplications(withBundleIdentifier: app).isEmpty { continue }
         if let receipt = await Task.detached(
-          priority: .utility, operation: { try? DeepClean.trash(row, home: base) }
+          priority: .utility, operation: { try? DeepClean.trash(row, home: base, keeper: keepers[row.id]) }
         ).value {
           done.append(receipt)
         }
@@ -343,14 +362,14 @@ struct ControlStore {
     }
   }
   func restore() {
-    guard allowed(.trash), !moving, !scanning, let count = state.batches.last else { return }
+    guard canRestoreLast, !moving, !scanning, let count = state.batches.last else { return }
     let batch = Array(state.bin.suffix(count))
     moving = true
     let base = home
     Task {
       var failed = [BinReceipt]()
       for item in batch {
-        let ok = allowed(.trash)
+        let ok = permitsMove(item.original)
         let result = await Task.detached(priority: .utility) { () -> Bool in
           guard ok else { return false }
           do {
@@ -387,6 +406,7 @@ struct ControlStore {
     set(.offline, true)
     set(.cloud, false)
     set(.trash, false)
+    set(.clutter, false)
     set(.workspace, false)
     set(.files, false)
     set(.probes, false)

@@ -100,6 +100,7 @@ docs/images/architecture-home.svg
 docs/images/architecture-logical.svg
 docs/images/architecture-runtime.svg
 docs/images/briefing.png
+docs/images/deep-clean.png
 docs/images/flight-deck.png
 docs/images/galaxy.png
 docs/images/habitat.png
@@ -220,6 +221,8 @@ macOS/App/SentinelReviews.swift
 macOS/App/ShadowLab.swift
 macOS/App/ShieldView.swift
 macOS/App/SkillReview.swift
+macOS/App/StorageConsole.swift
+macOS/App/StorageInventory.swift
 macOS/App/Studio.swift
 macOS/App/TaskPlanner.swift
 macOS/App/Telemetry.swift

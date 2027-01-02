@@ -933,6 +933,59 @@ struct CheckHistory {
       print("Storage guards, changed files, links, conflict refusal and fixture recovery passed.")
     }
     do {
+      let fm = FileManager.default
+      let home = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+      try fm.createDirectory(at: home, withIntermediateDirectories: true)
+      defer { try? fm.removeItem(at: home) }
+      func fixture(_ path: String, byte: UInt8 = 7, days: Int = 50, mb: Int = 2) throws -> URL {
+        let url = home.appendingPathComponent(path)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: byte, count: mb * 1_048_576).write(to: url)
+        try fm.setAttributes([.modificationDate:Date(timeIntervalSinceNow: -Double(days) * 86400)], ofItemAtPath:url.path)
+        return url
+      }
+      let first = try fixture("Downloads/original.dmg",days:80)
+      let copy = try fixture("Downloads/subfolder/copy.dmg")
+      let other = try fixture("Downloads/other.bin",byte:8)
+      let log = try fixture("Library/Logs/example.log.2.gz")
+      _ = try fixture("Library/Logs/active.log")
+      _ = try fixture("Downloads/recent.pkg",byte:9,days:2)
+      let cache = try fixture("Library/Caches/Microsoft Edge/Default/Cache/Cache_Data/1234567890abcdef_0")
+      let personal = try fixture("Documents/old.mov",days:120,mb:11)
+      let link = home.appendingPathComponent("Downloads/redirect.dmg")
+      try fm.createSymbolicLink(at:link,withDestinationURL:personal)
+      _ = try fixture("Downloads/active.crdownload")
+      _ = try fixture("Library/Caches/ExampleApp/model.data")
+      let normal = DeepClean.scan(home:home)
+      precondition(normal.compared == 0 && normal.keepers.isEmpty)
+      precondition(Set(normal.items.map(\.path)) == Set([first.path,copy.path,log.path,cache.path]))
+      let deep = DeepClean.scan(home:home,options:CleanOptions(personal:true,appCaches:true,duplicates:true))
+      precondition(deep.groupTotals["Other caches / ExampleApp"] != nil)
+      precondition(deep.groupTotals["Other caches / Microsoft Edge"] == nil)
+      precondition(deep.keepers.count == 1 && deep.keepers[copy.path]?.path == first.path)
+      precondition(!deep.items.contains { [first.path,other.path,link.path].contains($0.path) })
+      precondition(deep.items.first { $0.path == personal.path }?.disposable == false)
+      let extra = deep.items.first { $0.group == DeepClean.copies }!
+      let keeper = deep.keepers[extra.id]!
+      precondition(DeepClean.verified(extra,home:home,keeper:keeper))
+      let cleanControls = ControlRoom()
+      cleanControls.state.rules = [.files, .trash]
+      precondition(!cleanControls.permitsMove(extra))
+      cleanControls.set(.clutter, true)
+      precondition(cleanControls.permitsMove(extra))
+      precondition(!cleanControls.permitsMove(extra.classified("Large files")))
+      precondition(!DeepClean.verified(extra,home:home))
+      precondition(!DeepClean.verified(extra,home:home,keeper:extra))
+      precondition(!DeepClean.allowed(personal,group:DeepClean.copies,home:home))
+      precondition(!DeepClean.allowed(home.appendingPathComponent("Downloads/../Documents/file.dmg"),group:DeepClean.installers,home:home))
+      try Data(repeating:42,count:2_097_152).write(to:first)
+      precondition(!DeepClean.verified(extra,home:home,keeper:keeper))
+      let changed = DeepClean.stamp(first,group:"Downloads")!
+      precondition(!DeepClean.verified(extra,home:home,keeper:changed))
+      precondition(fm.fileExists(atPath:copy.path))
+      print("Storage scopes, duplicate protection, archived logs and review-only files passed.")
+    }
+    do {
       let suite = ShadowRoutes.cases.map { $0.0 }
       precondition(suite.count == 42)
       let good = ShadowRoutes.score(suite, primary: suite)

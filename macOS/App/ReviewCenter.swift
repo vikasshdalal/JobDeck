@@ -49,6 +49,7 @@ struct SpaceReading: Codable {
   let groups: [String:Int64]
   let free: Int64?
   let partial: Bool
+  var accessGaps: Int? = nil
 }
 @MainActor extension ControlRoom {
   func rate(slot:Int, outcome:UseTrial.Outcome, undo:Bool) {
@@ -240,7 +241,7 @@ struct ComponentReview: View {
   @ObservedObject var session: PocketSession
   var body: some View {
     let fresh = (0..<120).contains(Date().timeIntervalSince(hub.lastCheck))
-    Panel("Compatibility  /  Jobdeck 9.7 · build 43") {
+    Panel("Compatibility  /  Jobdeck 9.8 · build 44") {
       ForEach(1...2,id:\.self){ i in
         if let row = hub.account[i],fresh {
           HStack {
@@ -271,7 +272,8 @@ struct StorageReview: View {
     Panel("Space changes  /  restore evidence") {
       Text(pulse.book.freePrediction).foregroundStyle(ice)
       if let latest {
-        Text("Last scan · " + latest.date.formatted() + (latest.partial ? " · partial" : " · supported roots")).foregroundStyle(steel)
+        let coverage = latest.accessGaps.map { $0 > 0 ? " · \($0) access or read issues" : "" } ?? ""
+        Text("Last scan · " + latest.date.formatted() + (coverage.isEmpty && latest.partial ? " · incomplete" : coverage)).foregroundStyle(steel)
         if let previous, !latest.partial && !previous.partial {
           if let a = latest.free, let b = previous.free {
             Text("Free space since previous scan · " + capacity(Double(a-b)))

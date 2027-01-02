@@ -1,6 +1,6 @@
 # Jobdeck for Mac
 
-**Developed by Vikassh Dalal** · Version 9.7 · Apple silicon · macOS 14+
+**Developed by Vikassh Dalal** · Version 9.8 · Apple silicon · macOS 14+
 
 Jobdeck brings scheduled work, Mac health, security reviews and optional WhatsApp tools into one native dashboard. Find out why a job stopped, check your next free hour or leave a live system display on a second screen. The Mac job manager runs locally with its own Python runtime. No dashboard server or account is required.
 
@@ -27,9 +27,9 @@ The build obtains a managed Python 3.11 if necessary. Drag **Jobdeck** to **Appl
 
 **Try it first** — Click a job to inspect its schedule and logs. Press **⌘K** and ask “How much memory do I have?” in **Briefing**. Press **⇧⌘D** to open Orbit. These steps work without linking accounts, enabling automation or downloading model weights.
 
-## Deep Clean in 9.7
+## Deep Clean in 9.8
 
-Open **⌘K → Deep Clean** to see where space is going. Scan supported folders, compare exact duplicate downloads and review old installers, archived logs and caches. Personal folders and device backups are available for inspection only. Nothing is selected automatically.
+Open **⌘K → Deep Clean → Full Mac → Scan storage** to map accessible startup disk storage. Scan coverage explains access gaps. Check **Cleanup** for candidates, select files and choose **Move to Trash…** directly in the results. **Personal** files require individual review and a separate permission. Use **Selected folders** for a shorter scan.
 
 [Scan and restore files](docs/Controls.md#deep-clean) · [Preview Deep Clean with sample data](docs/images/deep-clean.png)
 

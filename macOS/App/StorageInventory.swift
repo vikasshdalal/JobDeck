@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 
 struct CleanOptions: Equatable {
+  var fullMac = false
   var personal = false
   var developer = false
   var appCaches = false
@@ -14,13 +15,13 @@ struct CleanOptions: Equatable {
 struct StorageProgress {
   let phase: String
   let inspected: Int
-  let fraction: Double
+  let fraction: Double?
 }
 
 extension DeepClean {
   // Read only matching-size local Downloads on explicit request. Never follow
   // a replaced leaf. Refuse changed objects before and after the streaming read.
-  static func fingerprint(_ row: DiskCandidate, until deadline: Double = .infinity) -> SHA256
+  static func fingerprint(_ row: DiskCandidate) -> SHA256
     .Digest?
   {
     guard direct(row.url), stamp(row.url, group: row.group) == row else { return nil }
@@ -36,7 +37,7 @@ extension DeepClean {
     var hash = SHA256()
     var left = row.size
     while left > 0 {
-      guard !Task.isCancelled, ProcessInfo.processInfo.systemUptime < deadline,
+      guard !Task.isCancelled,
         let data = try? file.read(upToCount: Int(min(MiB, left))), !data.isEmpty
       else { return nil }
       hash.update(data: data)
@@ -47,206 +48,291 @@ extension DeepClean {
   }
 
   static func scan(
-    home: URL, now: Date = Date(), options: CleanOptions = CleanOptions(),
-    progress: @Sendable (StorageProgress) -> Void = { _ in }
+    home: URL, now: Date = Date(), options: CleanOptions = CleanOptions(), volume: URL? = nil,
+    progress: @escaping @Sendable (StorageProgress) -> Void = { _ in }
   ) -> StorageSurvey {
+    Inventory(home: home, now: now, options: options, progress: progress).run(volume ?? home)
+  }
+
+  // A single descriptor-relative pass. Each subtree contributes to exactly one
+  // map bucket. Mapping a folder never grants permission to move its contents.
+  private final class Inventory {
+    let home: URL, now: Date, options: CleanOptions
+    let progress: @Sendable (StorageProgress) -> Void
     var out = StorageSurvey()
-    out.options = options
-    let fm = FileManager.default
-    let deadline = ProcessInfo.processInfo.systemUptime + 90
-    var base = stat()
-    guard direct(home), lstat(home.path, &base) == 0, base.st_mode & S_IFMT == S_IFDIR else {
-      out.partial = true
-      out.notes.append("Home folder unavailable")
-      return out
-    }
-    var roots: [(part: String, group: String)] =
-      [
-        ("Downloads", "Downloads"), ("Library/Logs", logs),
-        ("Library/Caches/uv/archive-v0", "Package archives"),
-      ] + cacheRoots
-    if options.personal {
-      roots += ["Desktop", "Documents", "Movies"].map { ($0, "Personal") }
-    }
-    if options.appCaches { roots.append(("Library/Caches", "App footprints")) }
-    if options.developer {
-      roots += [
-        ("Library/Developer/Xcode/Archives", "Project archives"),
-        ("Library/Developer/Xcode/iOS DeviceSupport", "Device support"),
-        ("Library/Developer/CoreSimulator/Devices", "Simulators"),
-        ("Library/Application Support/MobileSync/Backup", "Device backups"),
-      ]
-    }
     var rows = [String: DiskCandidate]()
     var downloads = [Int64: [DiskCandidate]]()
-    let keys: [URLResourceKey] = [
-      .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isAliasFileKey, .isUbiquitousItemKey,
-    ]
-    let keySet = Set(keys)
-    let steps = Double(roots.count + (options.duplicates ? 1 : 0))
-    for (index, entry) in roots.enumerated() {
-      let (part, group) = entry
-      let root = home.appendingPathComponent(part)
-      if Task.isCancelled || ProcessInfo.processInfo.systemUptime >= deadline {
-        out.partial = true
-        out.notes.append("Stopped before finishing all folders")
-        break
+    var roots = [String: String]()
+    var links = Set<UInt64>()
+    var device: dev_t = 0
+    var entries = 0
+    var lastUpdate: Double = 0
+    var volume = ""
+    init(
+      home: URL, now: Date, options: CleanOptions,
+      progress: @escaping @Sendable (StorageProgress) -> Void
+    ) {
+      self.home = home
+      self.now = now
+      self.options = options
+      self.progress = progress
+      out.options = options
+      roots = [
+        "Downloads": "Downloads", "Library/Logs": logs,
+        "Library/Caches/uv/archive-v0": "Package archives",
+      ]
+      for (part, group) in cacheRoots { roots[part] = group }
+      if options.personal || options.fullMac {
+        for part in personalRoots.dropFirst() { roots[part] = "Personal" }
       }
-      progress(
-        StorageProgress(phase: part, inspected: out.examined, fraction: Double(index) / steps))
-      var rootInfo = stat()
-      if lstat(root.path, &rootInfo) != 0 {
-        if errno != ENOENT {
-          out.partial = true
-          out.notes.append(part + " · inaccessible")
+      if options.appCaches || options.fullMac { roots["Library/Caches"] = "App footprints" }
+      if options.developer || options.fullMac {
+        for part in [
+          "Library/Developer/Xcode/Archives", "Library/Developer/Xcode/iOS DeviceSupport",
+          "Library/Developer/CoreSimulator/Devices",
+          "Library/Application Support/MobileSync/Backup",
+        ] {
+          roots[part] = "Protected"
         }
-        continue
       }
-      guard direct(root), rootInfo.st_mode & S_IFMT == S_IFDIR, rootInfo.st_dev == base.st_dev
-      else {
+    }
+    func run(_ root: URL) -> StorageSurvey {
+      out.scanned = true
+      var base = stat()
+      guard direct(home), lstat(home.path, &base) == 0, base.st_mode & S_IFMT == S_IFDIR else {
         out.partial = true
-        out.notes.append(part + " · redirected or on another volume")
-        continue
+        out.notes.append("Home folder unavailable")
+        return out
       }
-      var count = 0
-      var failures = 0
-      var truncated = false
-      let footprint = group == "App footprints"
-      let summaryOnly =
-        footprint
-        || ["Project archives", "Device support", "Simulators", "Device backups"].contains(group)
-      let excluded = Set(
-        roots.map(\.part).filter { $0.hasPrefix("Library/Caches/") }.map {
-          home.appendingPathComponent($0).path
-        })
-      guard
-        let list = fm.enumerator(
-          at: root, includingPropertiesForKeys: keys,
-          options: summaryOnly
-            ? [.skipsHiddenFiles] : [.skipsHiddenFiles, .skipsPackageDescendants],
-          errorHandler: { _, _ in
-            failures += 1
-            return failures < 50
-          })
+      device = base.st_dev
+      volume = root.path
+      if options.fullMac {
+        start(volume, "Startup disk", volume == home.path ? "" : "Protected")
+      } else {
+        for part in roots.keys.sorted()
+        where !roots.keys.contains(where: { part.hasPrefix($0 + "/") }) {
+          if Task.isCancelled { break }
+          start(home.appendingPathComponent(part).path, part, roots[part]!)
+        }
+      }
+      if options.duplicates && !Task.isCancelled { compare() }
+      out.items = rows.values.sorted {
+        $0.allocated == $1.allocated ? $0.path < $1.path : $0.allocated > $1.allocated
+      }
+      out.partial = out.partial || Task.isCancelled
+      out.notes.append(
+        "\(entries.formatted()) entries visited · \(out.changed) disappeared during scan")
+      out.notes.append(
+        "Skipped links, other volumes, offline items and excluded locations · \(out.skipped.formatted())"
+      )
+      if out.blocked + out.errors > 0 {
+        out.notes.append("Examples of inaccessible paths (up to 16)")
+        out.notes += out.examples
+      }
+      return out
+    }
+    func start(_ path: String, _ bucket: String, _ group: String) {
+      var info = stat()
+      guard lstat(path, &info) == 0 else {
+        if errno != ENOENT || options.fullMac { out.failure(path, errno) }
+        if options.fullMac { out.partial = true }
+        return
+      }
+      guard direct(URL(fileURLWithPath: path, isDirectory: true)), info.st_mode & S_IFMT == S_IFDIR,
+        info.st_dev == device
       else {
-        out.notes.append(part + " · access denied")
-        out.partial = true
-        continue
+        out.notes.append(bucket + " · redirected or on another volume")
+        out.skipped += 1
+        if options.fullMac { out.partial = true }
+        return
       }
-      out.places[part] = root
-      if !footprint { out.groupTotals[part] = 0 }
-      for case let item as URL in list {
-        // Foundation enumerates /var under /private/var on macOS.
-        let url =
-          home.path.hasPrefix("/var/") && item.path.hasPrefix("/private/var/")
-          ? URL(fileURLWithPath: String(item.path.dropFirst(8))) : item
-        if Task.isCancelled || count >= 60000 || ProcessInfo.processInfo.systemUptime >= deadline {
-          truncated = true
+      let before = entries
+      progress(StorageProgress(phase: bucket, inspected: out.examined, fraction: nil))
+      out.places[bucket] = URL(fileURLWithPath: path, isDirectory: true)
+      descend(AT_FDCWD, path, path, bucket, group)
+      out.notes.append("\(bucket) · \((entries-before).formatted()) entries")
+    }
+
+    func descend(_ parent: Int32, _ name: String, _ path: String, _ bucket: String, _ group: String)
+    {
+      let fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+      guard fd >= 0 else {
+        out.failure(path, errno)
+        return
+      }
+      var check = stat()
+      guard fstat(fd, &check) == 0, check.st_dev == device,
+        check.st_flags & UInt32(SF_DATALESS) == 0
+      else {
+        close(fd)
+        out.skipped += 1
+        return
+      }
+      guard let dir = fdopendir(fd) else {
+        let code = errno
+        close(fd)
+        out.failure(path, code)
+        return
+      }
+      defer { closedir(dir) }
+      let prefix = path == "/" ? "/" : path + "/"
+      while !Task.isCancelled {
+        errno = 0
+        guard let entry = readdir(dir) else {
+          if errno != 0 { out.failure(path, errno) }
           break
         }
-        count += 1
-        if count % 2000 == 0 {
-          progress(
-            StorageProgress(
-              phase: part, inspected: out.examined,
-              fraction: (Double(index) + Double(count) / 60000) / steps))
+        let length = Int(entry.pointee.d_namlen)
+        let item = withUnsafeBytes(of: &entry.pointee.d_name) {
+          String(decoding: $0.prefix(length), as: UTF8.self)
         }
-        guard let flags = try? url.resourceValues(forKeys: keySet),
-          flags.isSymbolicLink == false, flags.isAliasFile != true, flags.isUbiquitousItem != true,
-          summaryOnly || flags.isPackage != true
-        else {
-          list.skipDescendants()
+        if item == "." || item == ".." { continue }
+        entries += 1
+        if entries % 2048 == 0 {
+          let tick = ProcessInfo.processInfo.systemUptime
+          if tick - lastUpdate > 0.2 {
+            lastUpdate = tick
+            progress(StorageProgress(phase: bucket, inspected: out.examined, fraction: nil))
+          }
+        }
+        var meta = stat()
+        guard fstatat(fd, item, &meta, AT_SYMLINK_NOFOLLOW) == 0 else {
+          out.failure(prefix + item, errno)
+          continue
+        }
+        guard meta.st_dev == device, meta.st_flags & UInt32(SF_DATALESS) == 0 else {
           out.skipped += 1
           continue
         }
-        if flags.isDirectory == true {
-          if footprint && excluded.contains(url.path) {
-            list.skipDescendants()
-            continue
-          }
-          var dir = stat()
-          if lstat(url.path, &dir) != 0 || dir.st_dev != base.st_dev
-            || dir.st_mode & S_IFMT != S_IFDIR
-            || dir.st_flags & UInt32(SF_DATALESS) != 0
-          {
-            list.skipDescendants()
+        switch meta.st_mode & S_IFMT {
+        case S_IFDIR:
+          folder(fd, item, path, prefix + item, bucket, group)
+        case S_IFREG:
+          if meta.st_nlink > 1 && !links.insert(meta.st_ino).inserted {
             out.skipped += 1
-          }
-          continue
-        }
-        out.examined += 1
-        guard let row = stamp(url, group: group), row.device == base.st_dev else {
-          out.skipped += 1
-          continue
-        }
-        let relative = row.path.dropFirst(root.path.count + 1)
-        if footprint, relative.contains("/"), let name = relative.split(separator: "/").first {
-          let key = "Other caches / " + name
-          out.places[key] = root.appendingPathComponent(String(name))
-          out.groupTotals[key, default: 0] += row.allocated
-          continue
-        }
-        out.groupTotals[part, default: 0] += row.allocated
-        if summaryOnly { continue }
-        if row.disposable {
-          if qualifies(row, home: home, now: now) { rows[row.path] = row }
-          continue
-        }
-        if group == "Downloads" {
-          if options.duplicates && row.allocated >= MiB
-            && allowed(row.url, group: copies, home: home)
-          {
-            downloads[row.size, default: []].append(row)
-          }
-          let installer = row.classified(installers)
-          if qualifies(installer, home: home, now: now) {
-            rows[row.path] = installer
             continue
           }
-        }
-        if row.allocated >= Int64(options.largeMiB) * MiB {
-          rows[row.path] = row.classified("Large files")
-        } else if row.allocated >= 10 * MiB
-          && now.timeIntervalSince(row.modified) >= Double(options.oldDays) * 86400
-        {
-          rows[row.path] = row.classified("Old files")
+          out.examined += 1
+          let allocated = meta.st_blocks * 512
+          out.groupTotals[bucket, default: 0] += allocated
+          if out.places[bucket] == nil {
+            out.places[bucket] = URL(fileURLWithPath: path, isDirectory: true)
+          }
+          guard allocated >= 256 * 1024, meta.st_uid == getuid(), meta.st_nlink == 1,
+            !item.hasPrefix("."), group != "Protected", group != "App footprints"
+          else { continue }
+          let old = now.timeIntervalSince1970 - Double(meta.st_mtimespec.tv_sec)
+          let large = allocated >= Int64(options.largeMiB) * MiB
+          let aged = allocated >= 10 * MiB && old >= Double(options.oldDays) * 86400
+          let download = group == "Downloads"
+          if !large && !aged && !(download && options.duplicates && allocated >= MiB)
+            && (group.isEmpty || group == "Personal" || old < 30 * 86400)
+          {
+            continue
+          }
+          autoreleasepool {
+            inspect(prefix + item, group, large, aged, meta.st_ino)
+          }
+        default: out.skipped += 1
         }
       }
-      out.skipped += failures
-      if failures > 0 || truncated { out.partial = true }
-      out.notes.append(
-        "\(part) · \(count) entries" + (truncated || failures > 0 ? " · incomplete" : ""))
     }
-    if options.duplicates && !Task.isCancelled {
-      progress(
-        StorageProgress(
-          phase: "Comparing matching downloads", inspected: out.examined,
-          fraction: Double(roots.count) / steps))
-      let budget = 8192 * MiB
-      var omitted = 0
+    private static let packages: Set<String> = [
+      "app", "bundle", "photoslibrary", "framework", "pkg", "xcodeproj", "xcarchive", "fcpbundle",
+      "plugin", "saver", "vmwarevm", "pvm",
+    ]
+    func folder(
+      _ fd: Int32, _ item: String, _ parent: String, _ path: String, _ bucket: String,
+      _ group: String
+    ) {
+      // /System/Volumes/Data mirrors the writable paths already visible via firmlinks.
+      if ["/System/Volumes", "/Volumes", "/Network", "/dev", "/net", "/home"].contains(path)
+        || (parent == "/Users" && path != home.path && item != "Shared")
+      {
+        out.skipped += 1
+        return
+      }
+      var key = bucket
+      var next = group
+      if path == home.path {
+        key = "Home"
+        next = ""
+      } else if parent == volume {
+        key = path
+        next = "Protected"
+      }
+      if parent == home.path || parent == home.path + "/Library" {
+        key = String(path.dropFirst(home.path.count + 1))
+        next = item.hasPrefix(".") || item == "Library" || parent != home.path ? "Protected" : ""
+      }
+      if parent == home.path + "/Library/Caches" { key = "Other caches / " + item }
+      if path.hasPrefix(home.path + "/"),
+        let type = roots[String(path.dropFirst(home.path.count + 1))]
+      {
+        key = String(path.dropFirst(home.path.count + 1))
+        next = type
+      }
+      if item.hasPrefix(".")
+        || (item.contains(".")
+          && Self.packages.contains(String(item.split(separator: ".").last ?? "").lowercased()))
+      {
+        next = "Protected"
+      }
+      if key != bucket && out.places[key] == nil {
+        out.places[key] = URL(fileURLWithPath: path, isDirectory: true)
+      }
+      descend(fd, item, path, key, next)
+    }
+    func inspect(_ path: String, _ group: String, _ large: Bool, _ aged: Bool, _ inode: UInt64) {
+      let url = URL(fileURLWithPath: path, isDirectory: false)
+      guard let row = stamp(url, group: group), row.inode == inode, row.device == device else {
+        return
+      }
+      if row.disposable {
+        if qualifies(row, home: home, now: now), localFile(url, home: home) { rows[path] = row }
+        return
+      }
+      guard large || aged || group == "Downloads", localFile(url, home: home) else { return }
+      if group == "Downloads" {
+        if options.duplicates && row.allocated >= MiB && allowed(url, group: copies, home: home) {
+          downloads[row.size, default: []].append(row)
+        }
+        let installer = row.classified(installers)
+        if qualifies(installer, home: home, now: now) {
+          rows[path] = installer
+          return
+        }
+      }
+      if large || aged {
+        let personal = options.fullMac && allowed(url, group: personalFile, home: home)
+        rows[path] = row.classified(personal ? personalFile : (large ? "Large files" : "Old files"))
+      }
+    }
+    func compare() {
+      var remaining = downloads.values.reduce(0) { $0 + ($1.count > 1 ? $1.count : 0) }
+      let total = max(1, remaining)
       for size in downloads.keys.sorted(by: >) {
         guard let candidates = downloads[size], candidates.count > 1 else { continue }
-        if Task.isCancelled || ProcessInfo.processInfo.systemUptime >= deadline {
-          out.partial = true
-          out.notes.append("Duplicate check stopped before completion")
-          break
-        }
         var first = [SHA256.Digest: DiskCandidate]()
         for row in candidates.sorted(by: {
           $0.seconds == $1.seconds ? $0.path < $1.path : $0.seconds < $1.seconds
         }) {
-          if Task.isCancelled { break }
-          guard size <= budget - out.compared else {
-            omitted += 1
+          if Task.isCancelled { return }
+          let tick = ProcessInfo.processInfo.systemUptime
+          if remaining == total || tick - lastUpdate > 0.2 {
+            lastUpdate = tick
+            progress(
+              StorageProgress(
+                phase: "Comparing downloads · \(remaining) left", inspected: out.examined,
+                fraction: 1 - Double(remaining) / Double(total)))
+          }
+          remaining -= 1
+          guard let digest = fingerprint(row) else {
+            out.unreadCopies += 1
             continue
           }
           out.compared += size
-          guard let digest = fingerprint(row, until: deadline) else {
-            omitted += 1
-            continue
-          }
           if let keeper = first[digest] {
-            // The kept copy must never also be selected as an old installer.
             rows[keeper.path] = nil
             out.keepers[row.path] = keeper
             rows[row.path] = row.classified(copies)
@@ -255,18 +341,7 @@ extension DeepClean {
           }
         }
       }
-      if omitted > 0 { out.partial = true }
-      out.notes.append("Duplicate check · \(omitted) skipped due to read limits or file changes")
+      out.notes.append("Duplicate check · \(out.unreadCopies) changed or unreadable files skipped")
     }
-    out.items = rows.values.sorted {
-      $0.allocated == $1.allocated ? $0.path < $1.path : $0.allocated > $1.allocated
-    }
-    if out.items.count > 5000 {
-      out.partial = true
-      out.notes.append("Showing the largest 5,000 results")
-      out.items = Array(out.items.prefix(5000))
-    }
-    out.scanned = true
-    return out
   }
 }

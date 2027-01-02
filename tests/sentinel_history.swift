@@ -983,7 +983,33 @@ struct CheckHistory {
       let changed = DeepClean.stamp(first,group:"Downloads")!
       precondition(!DeepClean.verified(extra,home:home,keeper:changed))
       precondition(fm.fileExists(atPath:copy.path))
-      print("Storage scopes, duplicate protection, archived logs and review-only files passed.")
+      let nested = try fixture("Documents/project/archive.zip", days:120,mb:11)
+      let protected = try fixture("Library/Application Support/MobileSync/Backup/keep.mov",days:120,mb:11)
+      let outside = try fixture("Other/video.mp4",days:120,mb:11)
+      let firefox = try fixture("Library/Caches/Firefox/Profiles/default/cache2/entries/" + String(repeating:"A",count:40))
+      let module = try fixture("Library/Developer/Xcode/DerivedData/ModuleCache.noindex/sub/file.pcm")
+      let full = DeepClean.scan(home:home,options:CleanOptions(fullMac:true))
+      precondition(full.scanned && !full.partial && full.errors == 0 && full.blocked == 0)
+      precondition(full.groupTotals["Other"] != nil && full.groupTotals["Library/Application Support/MobileSync/Backup"] != nil)
+      precondition(!full.items.contains { $0.path == protected.path || $0.path == link.path })
+      precondition(full.items.first { $0.path == nested.path }?.selectable == false)
+      precondition(full.items.first { $0.path == outside.path }?.selectable == false)
+      precondition(full.items.first { $0.path == firefox.path }?.cache == true)
+      precondition(full.items.first { $0.path == module.path }?.cache == true)
+      let standalone = full.items.first { $0.path == personal.path }!
+      precondition(standalone.manual && !standalone.disposable && !cleanControls.permitsMove(standalone))
+      cleanControls.set(.personalTrash,true)
+      precondition(cleanControls.permitsMove(standalone) && DeepClean.verified(standalone,home:home))
+      precondition(!DeepClean.allowed(nested,group:DeepClean.personalFile,home:home))
+      precondition(!DeepClean.allowed(protected,group:DeepClean.personalFile,home:home))
+      var refreshed = full
+      refreshed.removeMoved([BinReceipt(original:standalone,moved:standalone)])
+      precondition(refreshed.items.count == full.items.count-1 && !refreshed.items.contains(standalone))
+      refreshed.failure("restricted",EACCES)
+      precondition(refreshed.blocked == 1 && refreshed.status.contains("denied"))
+      try Data("changed".utf8).write(to:personal)
+      precondition(!DeepClean.verified(standalone,home:home))
+      print("Storage scopes, full inventory, individual move gates, duplicate protection and protected files passed.")
     }
     do {
       let suite = ShadowRoutes.cases.map { $0.0 }

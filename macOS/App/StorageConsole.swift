@@ -27,16 +27,19 @@ private struct DiskDial: View {
 
 private struct StorageMap: View {
   let survey: StorageSurvey
-  @State private var expanded = false
+  @State private var limit = 5
   var body: some View {
     let keys = survey.groupTotals.keys.sorted {
       survey.groupTotals[$0, default: 0] > survey.groupTotals[$1, default: 0]
     }
     let peak = max(1, survey.groupTotals[keys.first ?? "", default: 0])
     Panel("Storage map  /  Scanned folders") {
-      Text("Allocated space in supported files. Open a folder to inspect it in Finder.")
-        .font(.callout).foregroundStyle(steel)
-      ForEach(keys.prefix(expanded ? min(50, keys.count) : 5), id: \.self) { key in
+      Text(
+        capacity(Double(survey.groupTotals.values.reduce(0, +)))
+          + " mapped at scan time · Bars compare each folder with the largest. Separately listed subfolders are counted once."
+      )
+      .font(.callout).foregroundStyle(steel)
+      ForEach(keys.prefix(limit), id: \.self) { key in
         let bytes = survey.groupTotals[key, default: 0]
         HStack(spacing: 14) {
           VStack(alignment: .leading, spacing: 6) {
@@ -54,15 +57,18 @@ private struct StorageMap: View {
           }
           Text(capacity(Double(bytes))).monospacedDigit().frame(width: 90, alignment: .trailing)
           Button {
-            if let url = survey.places[key] { NSWorkspace.shared.open(url) }
+            if let url = survey.places[key] {
+              NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
           } label: {
             Image(systemName: "folder")
-          }.help("Open folder in Finder").accessibilityLabel("Open " + key)
+          }.help("Reveal folder in Finder").accessibilityLabel("Open " + key)
         }
       }
       if keys.count > 5 {
-        Button(expanded ? "Show largest five" : "Show top \(min(50,keys.count)) folders") {
-          expanded.toggle()
+        HStack {
+          if keys.count > limit { Button("Show more folders") { limit += 25 } }
+          if limit > 5 { Button("Show largest five") { limit = 5 } }
         }
       }
     }
@@ -71,18 +77,18 @@ private struct StorageMap: View {
 
 private enum StorageFilter: String, CaseIterable {
   case all = "All"
-  case caches = "Caches"
-  case extra = "Installers & logs"
+  case cleanup = "Cleanup"
+  case personal = "Personal"
   case copies = "Duplicates"
   case review = "Review only"
   case selected = "Selected"
   func includes(_ row: DiskCandidate, selected: Set<String>) -> Bool {
     switch self {
     case .all: return true
-    case .caches: return row.cache
-    case .extra: return [DeepClean.installers, DeepClean.logs].contains(row.group)
+    case .cleanup: return row.disposable
+    case .personal: return row.manual
     case .copies: return row.group == DeepClean.copies
-    case .review: return !row.disposable
+    case .review: return !row.selectable
     case .selected: return selected.contains(row.id)
     }
   }
@@ -91,7 +97,7 @@ private enum StorageFilter: String, CaseIterable {
 struct CleanRoom: View {
   @ObservedObject var center: ControlRoom
   @ObservedObject var pulse: Pulse
-  @State private var options = CleanOptions()
+  @State private var options = CleanOptions(fullMac: true)
   @State private var selection = Set<String>()
   @State private var filter = StorageFilter.all
   @State private var group = "All categories"
@@ -104,7 +110,7 @@ struct CleanRoom: View {
   private var survey: StorageSurvey { center.survey }
   private var locked: Bool { center.scanning || center.moving }
   private var selected: [DiskCandidate] {
-    survey.items.filter { selection.contains($0.id) && $0.disposable }
+    survey.items.filter { selection.contains($0.id) && $0.selectable }
   }
   private var visible: [DiskCandidate] {
     let results = survey.items.filter { row in
@@ -134,14 +140,16 @@ struct CleanRoom: View {
       .foregroundStyle(steel)
       Toggle("Compare duplicate downloads locally", isOn: $options.duplicates)
       Text(
-        "Reads same-size files of at least 1 MiB in Downloads. Up to 8 GiB per scan. No uploads."
+        "Reads same-size local downloads of 1 MiB or more. Large comparisons can take time. No uploads."
       )
       .font(.caption).foregroundStyle(steel)
-      Toggle("Include Desktop, Documents and Movies for review only", isOn: $options.personal)
-      Toggle("Map other app caches for review in Finder", isOn: $options.appCaches)
-      Toggle(
-        "Map Xcode archives, simulators, device support and iPhone backups",
-        isOn: $options.developer)
+      if !options.fullMac {
+        Toggle("Include Desktop, Documents and Movies for review only", isOn: $options.personal)
+        Toggle("Map other app caches for review in Finder", isOn: $options.appCaches)
+        Toggle(
+          "Map Xcode archives, simulators, device support and iPhone backups",
+          isOn: $options.developer)
+      }
       HStack {
         Picker("Large files", selection: $options.largeMiB) {
           ForEach([50, 100, 500, 1024], id: \.self) { Text("\($0) MiB+").tag($0) }
@@ -164,26 +172,41 @@ struct CleanRoom: View {
           Text((pulse.reading.free.map(capacity) ?? "—") + " available")
             .font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit()
           Text(pulse.book.freePrediction).foregroundStyle(steel)
-          if survey.scanned {
+          if survey.scanned && !center.scanning {
             Text(
               "\(survey.examined.formatted()) files inspected · "
-                + (survey.partial ? "Partial results" : "Selected folders scanned")
+                + survey.status
             )
-            .foregroundStyle(survey.partial ? gold : mintLight)
+            .foregroundStyle(
+              survey.partial || survey.errors + survey.blocked > 0 ? gold : mintLight)
           } else {
-            Text("Scan first. Nothing is selected automatically.").foregroundStyle(ice)
+            Text(
+              center.scanning
+                ? "Scanning… Nothing will be moved."
+                : "Scan first. Nothing is selected automatically."
+            ).foregroundStyle(ice)
           }
         }
         Spacer()
       }
-      if survey.scanned {
+      if survey.scanned && !center.scanning {
         Values(items: [
           ("Candidates", capacity(Double(survey.eligible))),
           ("Review only", capacity(Double(survey.reviewBytes))),
-          ("Extra copies", String(survey.keepers.count)), ("Files", String(survey.items.count)),
+          ("Personal", bytes(survey.items.filter(\.manual))), ("Files", String(survey.items.count)),
           ("Selected", bytes(selected)),
         ])
       }
+      Picker("Scan scope", selection: $options.fullMac) {
+        Text("Full Mac").tag(true)
+        Text("Selected folders").tag(false)
+      }.pickerStyle(.segmented).disabled(locked)
+      Text(
+        options.fullMac
+          ? "Maps accessible startup disk files, including apps and system storage. Other accounts, linked folders, offline items and external disks are excluded. macOS may ask for access."
+          : "Scans Downloads, logs and supported caches. Expand Scan options for more folders."
+      )
+      .font(.caption).foregroundStyle(steel)
       DisclosureGroup("Scan options", isExpanded: $showOptions) { scanOptions.padding(.top, 8) }
       if options.duplicates {
         Label("Duplicate comparison on · local file reads", systemImage: "doc.on.doc")
@@ -194,7 +217,11 @@ struct CleanRoom: View {
       }
       if center.scanning {
         if let progress = center.scanProgress {
-          ProgressView(value: progress.fraction).tint(ice)
+          if let fraction = progress.fraction {
+            ProgressView(value: fraction).tint(ice)
+          } else {
+            ProgressView().controlSize(.small)
+          }
           Text("\(progress.phase) · \(progress.inspected) files inspected").font(.caption)
             .foregroundStyle(steel)
         } else {
@@ -220,7 +247,8 @@ struct CleanRoom: View {
         }
       }
       if !center.allowed(.files) {
-        Text("Enable Inspect selected folders in Policies to scan.").foregroundStyle(gold)
+        Button("Enable Inspect selected folders") { center.set(.files, true) }
+          .disabled(!center.issue.isEmpty)
       }
       if !center.diskStatus.isEmpty { Text(center.diskStatus).foregroundStyle(ice) }
       if survey.scanned && !survey.items.isEmpty {
@@ -228,7 +256,23 @@ struct CleanRoom: View {
           "Estimates use allocated space. Moving files to Trash does not free that space until Trash is emptied."
         ).font(.caption).foregroundStyle(steel)
       }
-      if !survey.notes.isEmpty {
+      if survey.blocked > 0 && !center.scanning {
+        Text(
+          "macOS restricted access. Expand Scan coverage for examples. To include more folders, allow Jobdeck in System Settings → Privacy & Security → Full Disk Access, relaunch and scan again. Some paths remain protected."
+        )
+        .font(.caption).foregroundStyle(gold)
+        Button("Open Full Disk Access settings") {
+          if let url = URL(
+            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+          {
+            NSWorkspace.shared.open(url)
+          }
+        }
+      }
+      if survey.unreadCopies > 0 {
+        Text("\(survey.unreadCopies) downloads could not be compared.").foregroundStyle(gold)
+      }
+      if !survey.notes.isEmpty && !center.scanning {
         DisclosureGroup("Scan coverage · \(survey.skipped) skipped") { Lines(survey.notes) }
       }
     }
@@ -247,12 +291,12 @@ struct CleanRoom: View {
             }
           })
       ).labelsHidden().toggleStyle(.checkbox)
-        .disabled(!row.disposable || (selection.count >= 200 && !selection.contains(row.id)))
+        .disabled(!row.selectable || (selection.count >= 200 && !selection.contains(row.id)))
       VStack(alignment: .leading, spacing: 4) {
         Text(row.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
         Text(
           row.group + "  ·  " + row.modified.formatted(date: .abbreviated, time: .omitted)
-            + (row.disposable ? "" : "  ·  Finder only")
+            + (row.selectable ? "" : "  ·  Finder only")
         )
         .font(.caption).foregroundStyle(row.cache ? ice : (row.disposable ? gold : steel))
         Text(row.url.deletingLastPathComponent().path).font(.caption).foregroundStyle(steel)
@@ -264,6 +308,18 @@ struct CleanRoom: View {
       }.help(row.path)
       Spacer()
       Text(row.label).monospacedDigit()
+      if row.selectable {
+        Button {
+          selection = [row.id]
+          confirm = true
+        } label: {
+          Image(systemName: "trash")
+        }
+        .help("Review this file for Trash").accessibilityLabel(
+          "Review for Trash " + row.url.lastPathComponent
+        )
+        .disabled(!selection.isEmpty && selection != [row.id])
+      }
       Button("Reveal") { reveal(row) }
     }.padding(.vertical, 3)
   }
@@ -302,16 +358,18 @@ struct CleanRoom: View {
         }.disabled(!rows.prefix(limit).contains(where: \.cache))
         Button("Clear") { selection = [] }.disabled(selection.isEmpty)
         Spacer()
-        Button("Review \(chosen.count) · " + bytes(chosen)) { confirm = true }
+        Button("Move to Trash…  \(chosen.count) · " + bytes(chosen)) { confirm = true }
           .buttonStyle(ControlStyle(primary: true))
-          .disabled(chosen.isEmpty || !chosen.allSatisfy(center.permitsMove))
+          .disabled(chosen.isEmpty || !center.allowed(.files))
       }
-      if chosen.contains(where: { !center.permitsMove($0) }) {
-        Text("Enable the matching move permission in Policies for your selection.").foregroundStyle(
-          gold)
+
+      if filter == .cleanup {
+        Text(
+          "Close affected apps before removing caches. Review installers, logs and extra copies individually."
+        ).font(.caption).foregroundStyle(ice)
       }
       Text(
-        "Select installers, archived logs and duplicate copies individually. Up to 200 files per batch. Close affected apps and finish builds first."
+        "Select up to 200 files. Only caches support bulk selection. Personal files may be unique. Close affected apps and finish builds before moving anything."
       )
       .font(.caption).foregroundStyle(steel)
       if rows.isEmpty { Text("No matching files in this scan.").foregroundStyle(steel) }
@@ -329,6 +387,23 @@ struct CleanRoom: View {
       Text(
         bytes(chosen)
           + " selected across all filters. Space is released only after you empty Trash in Finder.")
+      if chosen.contains(where: \.manual) {
+        Text(
+          "Your selection includes personal files. Age and size do not mean they are safe to discard. Verify each file and keep a backup."
+        ).foregroundStyle(gold)
+      }
+      if chosen.contains(where: { !center.permitsMove($0) }) {
+        Text("Enable the required permissions below. They stay on in Policies until disabled.")
+          .font(.caption)
+        ForEach(
+          Authority.allCases.filter { policy in
+            !center.allowed(policy) && chosen.contains { $0.movePermission == policy }
+          }, id: \.self
+        ) { policy in
+          Button("Enable · " + policy.rawValue) { center.set(policy, true) }
+            .disabled(!center.issue.isEmpty)
+        }
+      }
       List(chosen) { row in
         VStack(alignment: .leading, spacing: 4) {
           Text(row.group + " · " + row.label).foregroundStyle(.secondary)
@@ -345,12 +420,16 @@ struct CleanRoom: View {
           center.move(chosen)
           selection = []
           confirm = false
-        }.disabled(locked || chosen.isEmpty || !chosen.allSatisfy(center.permitsMove))
+        }.disabled(
+          locked || chosen.isEmpty || !center.allowed(.files)
+            || !chosen.allSatisfy(center.permitsMove))
       }
     }.padding(24).frame(width: 660, height: 460)
   }
   var body: some View {
-    overview.onChange(of: survey.id) { resetFilters() }.sheet(isPresented: $confirm) {
+    overview.onAppear {
+      if survey.scanned { options = survey.options }
+    }.onChange(of: survey.id) { resetFilters() }.sheet(isPresented: $confirm) {
       confirmation
     }
     if !center.state.bin.isEmpty {
@@ -370,8 +449,13 @@ struct CleanRoom: View {
         }
       }
     }
-    if !survey.groupTotals.isEmpty { StorageMap(survey: survey) }
-    if !survey.items.isEmpty { results }
+    if !survey.groupTotals.isEmpty && !center.scanning { StorageMap(survey: survey) }
+    if !survey.items.isEmpty && !center.scanning {
+      results
+    } else if survey.scanned && !locked {
+      Text("No matching files remain. Adjust Scan options or rescan to refresh the results.")
+        .foregroundStyle(steel)
+    }
     DisclosureGroup("Storage history and recovery checks", isExpanded: $showHistory) {
       if showHistory { StorageReview(controls: center, pulse: pulse) }
     }

@@ -4,6 +4,7 @@ import SwiftUI
 enum Authority: String, Codable, CaseIterable {
   case files = "Inspect selected folders"
   case clutter = "Move and restore reviewed installers, duplicate downloads and archived logs"
+  case personalTrash = "Move and restore individually reviewed personal files"
   case trash = "Move and restore reviewed cache files"
   case workspace = "Launch approved workspace apps and position windows"
   case cloud = "Allow one-shot synthetic OpenAI comparisons"
@@ -18,6 +19,9 @@ enum Authority: String, Codable, CaseIterable {
   case pocket = "Permit explicitly started Pocket sharing"
   case probes = "Allow optional DNS timing alongside internet tests"
   case offline = "Keep shadow routing offline"
+}
+extension DiskCandidate {
+  var movePermission: Authority { manual ? .personalTrash : (cache ? .trash : .clutter) }
 }
 struct AccessNote: Codable, Identifiable {
   var id = UUID(), date = Date()
@@ -297,7 +301,7 @@ struct ControlStore {
       }
     }
     let task = Task.detached(priority: .utility) {
-      DeepClean.scan(home: base, options: options, progress: callback)
+      DeepClean.scan(home: base, options: options, volume: URL(fileURLWithPath: "/", isDirectory: true), progress: callback)
     }
     scanTask = task
     Task {
@@ -307,29 +311,35 @@ struct ControlStore {
       scanProgress = nil
       if allowed(.files) && !task.isCancelled {
         survey = result
-        let reading = SpaceReading(groups:result.groupTotals.filter { !$0.key.hasPrefix("Other caches / ") }, free:Self.freeSpace(base),partial:result.partial)
+        // Keep private folder names out of storage history.
+        let groups = result.groupTotals.filter {
+          result.options.fullMac ? ["Home","Downloads","Desktop","Documents","Movies","Library/Caches","Library/Logs","Library/Developer/Xcode/DerivedData","/Applications","/System","/Library","/private"].contains($0.key) : !$0.key.hasPrefix("Other caches / ")
+        }
+        let gaps = result.blocked + result.errors
+        let reading = SpaceReading(groups:groups,free:Self.freeSpace(base),partial:result.partial || gaps > 0,accessGaps:gaps)
         state.spaceLog = Array(((state.spaceLog ?? []) + [reading]).suffix(30))
         observe(.clean,.completed)
       }
       diskStatus =
         task.isCancelled
         ? "Scan stopped · no new results applied"
-        : "\(result.items.count) candidates found · nothing moved"
+        : "\(result.items.filter(\.disposable).count) cleanup candidates · nothing moved"
       note("Storage scan · \(result.examined) file entries")
     }
   }
   func permitsMove(_ row: DiskCandidate) -> Bool {
-    row.disposable && allowed(row.cache ? .trash : .clutter)
+    row.selectable && allowed(row.movePermission)
   }
   var canRestoreLast: Bool {
     guard let count = state.batches.last else { return false }
     return state.bin.suffix(count).allSatisfy { permitsMove($0.original) }
   }
   func move(_ rows: [DiskCandidate]) {
+    let candidates = Dictionary(uniqueKeysWithValues: survey.items.map { ($0.id, $0) })
     guard allowed(.files), !moving, !scanning, (1...200).contains(rows.count),
       state.bin.count + rows.count <= 1000,
       Set(rows.map(\.id)).count == rows.count,
-      rows.allSatisfy({ survey.items.contains($0) && permitsMove($0) })
+      rows.allSatisfy({ candidates[$0.id] == $0 && permitsMove($0) })
     else {
       diskStatus = "Review permissions or clear old recovery records in Policies."
       return
@@ -354,9 +364,9 @@ struct ControlStore {
         state.bin += done
         state.batches.append(done.count)
       }
-      survey = StorageSurvey()
+      survey.removeMoved(done)
       diskStatus =
-        "\(done.count) confirmed in Trash · \(rows.count-done.count) skipped or unconfirmed. Check Finder before retrying."
+        "\(done.count) confirmed in Trash · \(rows.count-done.count) skipped or unconfirmed. Rescan to refresh the map."
       note(diskStatus)
       moving = false
     }
@@ -407,6 +417,7 @@ struct ControlStore {
     set(.cloud, false)
     set(.trash, false)
     set(.clutter, false)
+    set(.personalTrash, false)
     set(.workspace, false)
     set(.files, false)
     set(.probes, false)

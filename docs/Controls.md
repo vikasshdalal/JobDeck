@@ -6,20 +6,24 @@ Open **⌘K** and choose a page in the Nexus sidebar. You can also type “open 
 
 ## Deep Clean
 
-1. In **Policies**, enable **Inspect selected folders**. Open **⌘K → Deep Clean → Scan options**. Start with the default scan of Downloads, user logs and supported cache and build folders. macOS may ask for access.
-2. Choose **Scan storage**. Compare the largest folders in **Storage map**, then filter, search or sort the results. **Reveal** opens the file in Finder. Review-only files cannot be moved by Jobdeck.
-3. Close affected apps and finish builds or package installs. In **Policies**, enable **Move and restore reviewed cache files** for caches or **Move and restore reviewed installers, duplicate downloads and archived logs** for the other categories. These permissions are independent.
-4. Nothing starts selected. Select visible caches in bulk or inspect individual files. Select each installer, log and duplicate separately. Use **Review** to verify the paths and copies being kept, then confirm **Move reviewed files to Trash**. Each batch is limited to 200 files.
-5. Check your apps and files before emptying Trash. **Restore last batch** needs the matching permissions and skips changed files, missing parent folders and occupied destinations. Clearing history removes recovery records. If a move or restore fails, check Finder → Trash → Put Back before trying again.
+1. Open **⌘K → Deep Clean**. Enable **Inspect selected folders** if prompted. Choose **Full Mac** for an inventory of the accessible startup disk or **Selected folders** for a shorter scan of Downloads, logs and supported caches. Adjust size, age or optional duplicate comparison in **Scan options**, then choose **Scan storage**.
+2. Check **Scan coverage** for exclusions, read errors and examples of denied paths. **Storage map** shows allocated space at scan time. Separately listed subfolders are counted once. The map includes protected storage that is unavailable for cleanup.
+3. Choose **Cleanup** to see candidates. Use **Reveal** to check a file in Finder. Close affected apps and finish builds and installs first. Click the Trash icon for one item or check several items and choose **Move to Trash…**. No items start selected. Only visible caches support bulk selection. Each batch is limited to 200 files.
+4. Review the paths, sizes and any copies being kept. The confirmation sheet lets you enable the required permissions without leaving the results. Permissions for caches, other cleanup candidates and personal files are independent and stay on until disabled in **Policies**. Confirm **Move reviewed files to Trash**. Rescan to refresh the map.
+5. **Restore last batch** needs the matching permissions and skips changed files, missing parent folders and occupied destinations. Clearing history removes recovery records. If a move or restore fails, check Finder → Trash → Put Back before trying again.
 
-### What the scan covers
+### Which files can I move?
 
-- **Candidates** include supported Homebrew downloads, pip bodies and wheels, Xcode intermediates, Chrome, Edge and Brave caches, rotated logs and downloaded DMG, PKG, XIP and ISO files. These must be at least 30 days old since modification and occupy at least 256 KiB. Cache files may need downloading again.
-- **Compare duplicate downloads locally** is optional. Jobdeck reads same-size local downloads occupying at least 1 MiB and compares SHA-256 hashes on this Mac. Copies can be recent. It protects a matching copy from selection and rechecks both files before moving a duplicate. The scan reads up to 8 GiB for comparison. No file contents are uploaded.
-- **Review only** includes large files and older files of at least 10 MiB. Adjust the size and age filters in Scan options. Optionally include Desktop, Documents and Movies. Map other app caches, Xcode archives, simulators, device support and local device backups for inspection in Finder.
-- **Coverage** is limited to supported local files. The scanner skips hidden files, links and offline placeholders. It uses a 90-second budget, up to 60,000 entries per root and 5,000 listed results. Check coverage for partial results or denied access. Jobdeck rechecks metadata before each move and skips supported browser or Xcode caches when it detects the app is open. It cannot detect every command-line process.
+- **Cleanup** includes eligible Homebrew downloads, pip bodies and wheels, Xcode build and module caches, Chrome, Edge, Brave and Firefox caches, rotated logs and downloaded DMG, PKG, XIP and ISO files. These must be at least 30 days old since modification and occupy at least 256 KiB. Cache files may need downloading or rebuilding. Review each installer and log.
+- **Duplicates** are optional. Jobdeck reads same-size local downloads occupying at least 1 MiB and compares SHA-256 hashes on this Mac. Copies can be recent. The scan protects a matching copy from selection and rechecks both files before moving a duplicate. No file contents are uploaded.
+- **Personal** is available in Full Mac. Supported large or old media, images, PDFs, installers and archives directly in Downloads, Desktop, Documents or Movies can be selected individually. They may be unique. Review and back up anything important. These files are excluded from the cleanup estimate.
+- **Review only** shows other matching files for inspection in Finder. System files, apps, libraries, project archives, backups and unknown caches do not become removable just because they occupy space.
 
-Estimates use allocated blocks. Clones, compression and snapshots can affect savings. Moving files to Trash on the same disk does not free their space. Only empty Trash in Finder after checking everything in it. Jobdeck never empties it automatically.
+### Coverage and access
+
+Full Mac counts accessible local files, including hidden storage, on the startup volume. It skips other users’ home directories, other mounts, links and offline placeholders. It has no fixed time, entry, comparison byte or result cutoff. Use **Stop** to cancel. A stopped scan leaves the previous results in place. If macOS denies access, you can optionally grant Jobdeck **Full Disk Access** in **System Settings → Privacy & Security**, relaunch and rescan. Some paths may stay protected.
+
+Jobdeck rechecks files before moving them and skips supported browser and Xcode caches when the app is detected running. It cannot detect every command-line process. Allocated bytes are estimates. Clones, compression and snapshots can affect savings. Moving files to Trash on the same disk does not free their space. Review everything in Trash before emptying it in Finder. Jobdeck never empties Trash automatically.
 
 ## Foresight, Shadow AI and Briefing
 

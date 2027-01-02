@@ -67,6 +67,7 @@ extension DeepClean {
     var device: dev_t = 0
     var entries = 0
     var lastUpdate: Double = 0
+    var rootFraction: Double?
     var volume = ""
     init(
       home: URL, now: Date, options: CleanOptions,
@@ -109,8 +110,11 @@ extension DeepClean {
       if options.fullMac {
         start(volume, "Startup disk", volume == home.path ? "" : "Protected")
       } else {
-        for part in roots.keys.sorted()
-        where !roots.keys.contains(where: { part.hasPrefix($0 + "/") }) {
+        let selected = roots.keys.sorted().filter { part in
+          !roots.keys.contains(where: { part.hasPrefix($0 + "/") })
+        }
+        for (index, part) in selected.enumerated() {
+          rootFraction = Double(index) / Double(selected.count)
           if Task.isCancelled { break }
           start(home.appendingPathComponent(part).path, part, roots[part]!)
         }
@@ -147,7 +151,7 @@ extension DeepClean {
         return
       }
       let before = entries
-      progress(StorageProgress(phase: bucket, inspected: out.examined, fraction: nil))
+      progress(StorageProgress(phase: bucket, inspected: out.examined, fraction: rootFraction))
       out.places[bucket] = URL(fileURLWithPath: path, isDirectory: true)
       descend(AT_FDCWD, path, path, bucket, group)
       out.notes.append("\(bucket) · \((entries-before).formatted()) entries")
@@ -192,7 +196,8 @@ extension DeepClean {
           let tick = ProcessInfo.processInfo.systemUptime
           if tick - lastUpdate > 0.2 {
             lastUpdate = tick
-            progress(StorageProgress(phase: bucket, inspected: out.examined, fraction: nil))
+            progress(
+              StorageProgress(phase: bucket, inspected: out.examined, fraction: rootFraction))
           }
         }
         var meta = stat()
@@ -289,7 +294,10 @@ extension DeepClean {
         return
       }
       if row.disposable {
-        if qualifies(row, home: home, now: now), localFile(url, home: home) { rows[path] = row }
+        if qualifies(row, home: home, now: now), localFile(url, home: home) {
+          rows[path] = row
+          if rebuildable(row, home: home) { out.recommended.insert(path) }
+        }
         return
       }
       guard large || aged || group == "Downloads", localFile(url, home: home) else { return }

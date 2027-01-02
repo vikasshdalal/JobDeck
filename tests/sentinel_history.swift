@@ -748,7 +748,69 @@ struct CheckHistory {
     precondition(rule.matches([],config:config,now:date,meeting:false))
     print("Pilot voice, exact targets, grants, scene conditions, power trends, discovery, isolation and launch audio passed.")
   }
+  @MainActor static func cleanChecks() async throws {
+    let fm = FileManager.default
+    let base = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    let home = base.appendingPathComponent("Home")
+    let folder = home.appendingPathComponent("Library/Caches/pip/http-v2/a/b")
+    try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+    defer {try? fm.removeItem(at:base)}
+    let src = base.appendingPathComponent("fixture")
+    try Data(repeating:77,count:270000).write(to:src)
+    try fm.setAttributes([.modificationDate:Date(timeIntervalSinceNow:-86400*50)],ofItemAtPath:src.path)
+    for index in 0..<1025 {
+      try fm.copyItem(at:src,to:folder.appendingPathComponent(String(format:"%056x.body",index)))
+    }
+    let unknown = folder.appendingPathComponent("unknown.body")
+    try fm.copyItem(at:src,to:unknown)
+    let installer = home.appendingPathComponent("Downloads/keep.dmg")
+    try fm.createDirectory(at:installer.deletingLastPathComponent(),withIntermediateDirectories:true)
+    try fm.copyItem(at:src,to:installer)
+    let room = ControlRoom()
+    room.fixtureHome = home
+    room.survey = DeepClean.scan(home:home)
+    let scan = room.survey.id
+    let selected = room.survey.items.filter {room.survey.recommended.contains($0.id)}
+    precondition(selected.count == 1025)
+    room.clean(selected,permanently:true,scanID:scan)
+    precondition(!room.moving)
+    room.set(.files,true)
+    room.clean(selected,permanently:true,scanID:UUID())
+    precondition(!room.moving)
+    room.clean(room.survey.items,permanently:true,scanID:scan)
+    precondition(!room.moving)
+    room.clean(selected,permanently:true,scanID:scan)
+    room.stopCleanup()
+    while room.moving {await Task.yield()}
+    precondition(room.cleanupReport?.count == 0)
+    try Data("changed".utf8).write(to:selected[0].url)
+    let alias = folder.appendingPathComponent("other-link")
+    try fm.linkItem(at:selected[1].url,to:alias)
+    let lock = open(selected[2].path,O_RDONLY)
+    precondition(lock >= 0 && flock(lock,LOCK_EX|LOCK_NB) == 0)
+    defer {close(lock)}
+    room.clean(selected,permanently:true,scanID:scan)
+    while room.moving {try await Task.sleep(for:.milliseconds(5))}
+    precondition(room.cleanupReport?.count == 1022 && room.survey.items.count == 5)
+    precondition(room.cleanupReport?.skipped.values.reduce(0,+) == 3)
+    precondition(room.state.bin.isEmpty && room.state.batches.isEmpty)
+    for path in [unknown,installer,selected[0].url,selected[1].url,selected[2].url] {
+      precondition(fm.fileExists(atPath:path.path))
+    }
+    let prefs = base.appendingPathComponent("controls/v1.json")
+    var store = ControlStore()
+    var state = try store.load(prefs)
+    state.bin = selected.map{ BinReceipt(original:$0,moved:$0) }
+    state.batches = [1025]
+    try store.write(state,to:prefs)
+    var reloaded = ControlStore()
+    let loaded = try reloaded.load(prefs)
+    precondition(loaded.batches == [1025] && loaded.bin.count == 1025)
+    print("Storage end-to-end checks passed for 1,025 caches, cancellation, stale selections, lock and link refusal, and recovery reload.")
+  }
+
   @MainActor static func main() async throws {
+    try await cleanChecks()
     do {
       precondition(RecapIntent.parse("WhatsApp quota summary") == nil)
       precondition(RecapIntent.parse("Summarize my day") == nil)

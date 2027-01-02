@@ -31,6 +31,7 @@ struct StorageSurvey {
   let id = UUID()
   var items = [DiskCandidate]()
   var keepers = [String: DiskCandidate]()
+  var recommended = Set<String>()
   var compared: Int64 = 0
   var scanned = false
   var options = CleanOptions()
@@ -59,7 +60,10 @@ struct StorageSurvey {
     if examples.count < 16 { examples.append(path + " · " + String(cString: strerror(code))) }
   }
   mutating func removeMoved(_ receipts: [BinReceipt]) {
-    let removed = Set(receipts.map { $0.original.id })
+    removeCompleted(Set(receipts.map { $0.original.id }))
+  }
+  mutating func removeCompleted(_ removed: Set<String>) {
+    recommended.subtract(removed)
     items.removeAll { removed.contains($0.id) }
     for key in removed { keepers[key] = nil }
   }
@@ -74,9 +78,13 @@ enum DeepClean {
     ("Library/Caches/BraveSoftware/Brave-Browser/Default/Cache/Cache_Data", "Brave"),
     ("Library/Developer/Xcode/DerivedData", "Xcode"),
     ("Library/Caches/Firefox/Profiles", "Firefox"),
+    ("Library/Application Support/Code/Cache/Cache_Data", "VS Code"),
+    ("Library/Application Support/Slack/Cache/Cache_Data", "Slack"),
+    ("Library/Application Support/discord/Cache/Cache_Data", "Discord"),
   ]
   static let browsers = [
-    "Firefox": "org.mozilla.firefox", "Chrome": "com.google.Chrome",
+    "VS Code": "com.microsoft.VSCode", "Slack": "com.tinyspeck.slackmacgap",
+    "Discord": "com.hnc.Discord", "Firefox": "org.mozilla.firefox", "Chrome": "com.google.Chrome",
     "Edge": "com.microsoft.edgemac",
     "Brave": "com.brave.Browser", "Xcode": "com.apple.dt.Xcode",
   ]
@@ -131,7 +139,7 @@ enum DeepClean {
       if path.contains("/ModuleCache.noindex/") && ext == "pcm" { return true }
       return path.contains("/Build/Intermediates.noindex/")
         && ["o", "pcm", "swiftmodule", "bc"].contains(ext)
-    case "Chrome", "Edge", "Brave":
+    case "Chrome", "Edge", "Brave", "VS Code", "Slack", "Discord":
       return url.lastPathComponent.range(of: "^[0-9a-f]{16}_[01]$", options: .regularExpression)
         != nil
     default: return false
@@ -199,17 +207,78 @@ enum DeepClean {
     }
     return true
   }
+  // Verified cache patterns are deliberately narrower than Trash eligibility.
+  static func rebuildable(_ row: DiskCandidate, home: URL) -> Bool {
+    guard row.cache, allowed(row.url, group: row.group, home: home) else { return false }
+    let name = row.url.lastPathComponent
+    switch row.group {
+    case "Homebrew":
+      return name.range(of: #"^[a-f0-9]{64}--.+"#, options: .regularExpression) != nil
+    case "pip":
+      return name.range(of: #"^[a-f0-9]{56}\.body$"#, options: .regularExpression) != nil
+    case "Python wheels":
+      return name.range(of: #"^.+-[\w.]+-[\w.]+-[\w.]+\.whl$"#, options: .regularExpression) != nil
+    case "Xcode", "Chrome", "Brave", "Edge", "Firefox", "VS Code", "Slack", "Discord":
+      return true
+    default: return false
+    }
+  }
+
+  enum CleanFailure: Error {
+    case changed, inUse, unconfirmed, denied
+    var message: String {
+      switch self {
+      case .changed: return "Changed, missing or no longer eligible. Rescan."
+      case .inUse: return "In use. Close the app or finish the build and retry."
+      case .unconfirmed: return "Check Finder Trash. The move could not be verified."
+      case .denied: return "Check folder permissions and rescan."
+      }
+    }
+  }
+
+  // This entry point accepts only rebuildable cache files. No recursion, wildcards,
+  // general-purpose deletion or emptying the user's Trash.
+  static func eraseCache(_ row: DiskCandidate, home: URL) throws {
+    guard rebuildable(row, home: home), verified(row, home: home) else {
+      throw CleanFailure.changed
+    }
+    let parent = row.url.deletingLastPathComponent().path
+    let leaf = row.url.lastPathComponent
+    // Foundation may spell the macOS temporary root as /var even after resolving
+    // symlinks. Keep O_NOFOLLOW_ANY for all components of the physical path.
+    let physical = parent.hasPrefix("/var/") ? "/private" + parent : parent
+    let dir = open(physical, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+    guard dir >= 0 else { throw CleanFailure.denied }
+    defer { close(dir) }
+    let fd = openat(dir, leaf, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    guard fd >= 0 else { throw CleanFailure.changed }
+    defer { close(fd) }
+    guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw CleanFailure.inUse }
+    var info = stat()
+    var named = stat()
+    guard !Task.isCancelled, fstat(fd, &info) == 0, info.st_ino == row.inode,
+      info.st_dev == row.device,
+      fstatat(dir, leaf, &named, AT_SYMLINK_NOFOLLOW) == 0,
+      named.st_ino == row.inode, named.st_dev == row.device, named.st_nlink == 1,
+      named.st_mode & S_IFMT == S_IFREG, named.st_uid == getuid(), named.st_size == row.size,
+      named.st_ctimespec.tv_sec == row.change, named.st_ctimespec.tv_nsec == row.revision,
+      named.st_mtimespec.tv_sec == row.seconds, named.st_mtimespec.tv_nsec == row.nanos
+    else { throw CleanFailure.changed }
+    guard unlinkat(dir, leaf, 0) == 0 else { throw CleanFailure.denied }
+  }
+
   static func trash(_ row: DiskCandidate, home: URL, keeper: DiskCandidate? = nil) throws
     -> BinReceipt
   {
     guard verified(row, home: home, keeper: keeper) else {
-      throw CocoaError(.fileReadUnknown)
+      throw CleanFailure.changed
     }
+    guard !Task.isCancelled else { throw CancellationError() }
     var result: NSURL?
     try FileManager.default.trashItem(at: row.url, resultingItemURL: &result)
     guard let dest = result as URL?, let moved = stamp(dest, group: row.group),
       moved.inode == row.inode, moved.device == row.device
-    else { throw CocoaError(.fileWriteUnknown) }
+    else { throw CleanFailure.unconfirmed }
     return BinReceipt(original: row, moved: moved)
   }
   static func restore(_ receipt: BinReceipt, home: URL) throws {
@@ -223,5 +292,41 @@ enum DeepClean {
       stamp(source.url, group: row.group) == source,
       renamex_np(source.path, row.path, UInt32(RENAME_EXCL)) == 0
     else { throw CocoaError(.fileWriteUnknown) }
+  }
+}
+
+enum CleanOutcome {
+  case completed(BinReceipt?)
+  case skipped(String)
+}
+struct CleanupReport {
+  let permanent: Bool
+  var count = 0
+  var bytes: Int64 = 0
+  var delta: Int64?
+  var skipped = [String: Int]()
+  var summary: String {
+    let amount = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    let action = permanent ? "cache files deleted" : "files moved to Trash"
+    return "\(count) \(action) · \(amount) · \(skipped.values.reduce(0,+)) skipped"
+  }
+}
+extension DeepClean {
+  static func perform(_ row: DiskCandidate, home: URL, permanent: Bool, keeper: DiskCandidate?)
+    -> CleanOutcome
+  {
+    guard !Task.isCancelled else { return .skipped("Stopped") }
+    do {
+      if permanent {
+        try eraseCache(row, home: home)
+        return .completed(nil)
+      }
+      return .completed(try trash(row, home: home, keeper: keeper))
+    } catch let problem as CleanFailure {
+      return .skipped(problem.message)
+    } catch {
+      return .skipped(
+        "Finder could not move the file. Check permissions (error \((error as NSError).code)).")
+    }
   }
 }

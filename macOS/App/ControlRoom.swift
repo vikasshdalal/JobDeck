@@ -94,7 +94,7 @@ struct ControlStore {
     try check(file, .typeRegular, 0o600)
     let bytes = try Data(contentsOf: file)
     let decoded = try JSONDecoder().decode(ControlState.self, from: bytes)
-    guard decoded.batches.allSatisfy({ (1...200).contains($0) }), decoded.batches.count <= 1000,
+    guard decoded.batches.allSatisfy({ $0 > 0 && $0 <= decoded.bin.count }),
       decoded.batches.reduce(0, +) == decoded.bin.count,
       decoded.samples.allSatisfy({ $0.use.values.allSatisfy { $0.count == 2 } }),
       let old = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
@@ -160,6 +160,14 @@ struct ControlStore {
   @Published var scanProgress: StorageProgress?
   private var scanID = UUID()
   @Published var moving = false
+  @Published var cleanProgress = 0.0
+  @Published var cleanupReport: CleanupReport?
+  @Published var stoppingCleanup = false
+  private var currentFile: Task<CleanOutcome, Never>?
+  func stopCleanup() {
+    stoppingCleanup = true
+    currentFile?.cancel()
+  }
   @Published var diskStatus = ""
   @Published var issue = ""
   @Published var emergency = ""
@@ -204,7 +212,12 @@ struct ControlStore {
   private var started = false
   let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
     ".local/share/mac-job-dashboard/controls/v1.json")
+  #if JOBDECK_TEST
+  var fixtureHome:URL?
+  var home:URL { fixtureHome ?? FileManager.default.homeDirectoryForCurrentUser }
+  #else
   var home: URL { FileManager.default.homeDirectoryForCurrentUser }
+  #endif
   func allowed(_ key: Authority) -> Bool {
     issue.isEmpty && state.rules.contains(key) && !(key == .cloud && state.rules.contains(.offline))
   }
@@ -272,6 +285,8 @@ struct ControlStore {
     if !allowed(.files) {
       inspectionToken = UUID()
       scanTask?.cancel()
+      if moving { stopCleanup() }
+      cleanupReport = nil
       scanProgress = nil
       survey = StorageSurvey()
       inspection = nil
@@ -310,6 +325,7 @@ struct ControlStore {
       scanTask = nil
       scanProgress = nil
       if allowed(.files) && !task.isCancelled {
+        cleanupReport = nil
         survey = result
         // Keep private folder names out of storage history.
         let groups = result.groupTotals.filter {
@@ -323,7 +339,7 @@ struct ControlStore {
       diskStatus =
         task.isCancelled
         ? "Scan stopped · no new results applied"
-        : "\(result.items.filter(\.disposable).count) cleanup candidates · nothing moved"
+        : ""
       note("Storage scan · \(result.examined) file entries")
     }
   }
@@ -334,51 +350,99 @@ struct ControlStore {
     guard let count = state.batches.last else { return false }
     return state.bin.suffix(count).allSatisfy { permitsMove($0.original) }
   }
-  func move(_ rows: [DiskCandidate]) {
-    let candidates = Dictionary(uniqueKeysWithValues: survey.items.map { ($0.id, $0) })
-    guard allowed(.files), !moving, !scanning, (1...200).contains(rows.count),
-      state.bin.count + rows.count <= 1000,
+  static func activeCaches() -> Set<String> {
+    Set(DeepClean.browsers.compactMap { key,id in
+      NSRunningApplication.runningApplications(withBundleIdentifier:id).isEmpty ? nil : key
+    })
+  }
+  func clean(_ rows:[DiskCandidate], permanently:Bool, scanID:UUID) {
+    let candidates = Dictionary(uniqueKeysWithValues:survey.items.map { ($0.id,$0) })
+    guard allowed(.files), !moving, !scanning, !rows.isEmpty, survey.id == scanID,
       Set(rows.map(\.id)).count == rows.count,
-      rows.allSatisfy({ candidates[$0.id] == $0 && permitsMove($0) })
+      rows.allSatisfy({ candidates[$0.id] == $0 && (permanently ? survey.recommended.contains($0.id) && $0.cache : permitsMove($0)) })
     else {
-      diskStatus = "Review permissions or clear old recovery records in Policies."
+      diskStatus = "Selection or permissions changed. Review the files and try again."
       return
     }
     moving = true
+    stoppingCleanup = false
+    cleanProgress = 0
+    diskStatus = ""
+    cleanupReport = nil
     let base = home, keepers = survey.keepers
     Task {
-      let beforeMove = Self.freeSpace(home)
-      var done = [BinReceipt]()
-      for row in rows {
-        guard allowed(.files), permitsMove(row) else { break }
-        if let app = DeepClean.browsers[row.group],
-           !NSRunningApplication.runningApplications(withBundleIdentifier: app).isEmpty { continue }
-        if let receipt = await Task.detached(
-          priority: .utility, operation: { try? DeepClean.trash(row, home: base, keeper: keepers[row.id]) }
-        ).value {
-          done.append(receipt)
+      let before = Self.freeSpace(base)
+      var report = CleanupReport(permanent:permanently)
+      var completed = Set<String>()
+      var pending = [BinReceipt]()
+      var last = Date.distantPast
+      var committed = false
+      for (index,row) in rows.enumerated() {
+        guard !stoppingCleanup, allowed(.files), permanently || permitsMove(row) else {
+          report.skipped["Stopped or permission withdrawn",default:0] += rows.count-index
+          break
+        }
+        if let id = DeepClean.browsers[row.group],
+          !NSRunningApplication.runningApplications(withBundleIdentifier:id).isEmpty {
+          report.skipped["Quit \(row.group) and retry.",default:0] += 1
+        } else {
+          let file = Task.detached(priority:.utility) {
+            DeepClean.perform(row,home:base,permanent:permanently,keeper:keepers[row.id])
+          }
+          currentFile = file
+          let outcome = await file.value
+          currentFile = nil
+          switch outcome {
+          case .skipped(let reason):
+            report.skipped[reason,default:0] += 1
+          case .completed(let receipt):
+            if let receipt {pending.append(receipt)}
+            completed.insert(row.id)
+            report.bytes += row.allocated
+          }
+        }
+        // Checkpoint recovery in batches without making the user split a selection.
+        if pending.count >= 100 || (index == rows.count - 1 && !pending.isEmpty) {
+          checkpoint(pending,continuing:committed)
+          pending.removeAll(keepingCapacity:true)
+          committed = true
+        }
+        if Date().timeIntervalSince(last) > 0.15 {
+          cleanProgress = Double(index+1)/Double(rows.count)
+          last = Date()
+          await Task.yield()
         }
       }
-      if !done.isEmpty {
-        state.trashFree = beforeMove
-        state.bin += done
-        state.batches.append(done.count)
-      }
-      survey.removeMoved(done)
-      diskStatus =
-        "\(done.count) confirmed in Trash · \(rows.count-done.count) skipped or unconfirmed. Rescan to refresh the map."
-      note(diskStatus)
+      if !pending.isEmpty { checkpoint(pending,continuing:committed) }
+      if !permanently && !completed.isEmpty {state.trashFree = before}
+      report.count = completed.count
+      if let before, let after = Self.freeSpace(base) {report.delta = after-before}
+      survey.removeCompleted(completed)
+      cleanupReport = report
+      note(report.summary)
       moving = false
     }
   }
+  private func checkpoint(_ receipts:[BinReceipt], continuing:Bool) {
+    state.bin += receipts
+    if continuing && !state.batches.isEmpty {
+      state.batches[state.batches.count-1] += receipts.count
+    } else {state.batches.append(receipts.count)}
+    save()
+  }
   func restore() {
     guard canRestoreLast, !moving, !scanning, let count = state.batches.last else { return }
+    cleanProgress = 0
+    stoppingCleanup = false
+    cleanupReport = nil
     let batch = Array(state.bin.suffix(count))
     moving = true
     let base = home
     Task {
       var failed = [BinReceipt]()
-      for item in batch {
+      for (index,item) in batch.enumerated() {
+        if stoppingCleanup { failed += batch[index...];break }
+        if index % 20 == 0 {cleanProgress = Double(index)/Double(count)}
         let ok = permitsMove(item.original)
         let result = await Task.detached(priority: .utility) { () -> Bool in
           guard ok else { return false }
@@ -397,7 +461,7 @@ struct ControlStore {
         state.batches.append(failed.count)
       }
       diskStatus =
-        "Restored \(count-failed.count) · \(failed.count) unresolved. Use Finder if needed."
+        "Restored \(count-failed.count) · \(failed.count) unresolved. Rescan to update the list."
       note(diskStatus)
       moving = false
     }

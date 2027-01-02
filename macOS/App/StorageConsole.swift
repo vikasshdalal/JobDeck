@@ -97,20 +97,36 @@ private enum StorageFilter: String, CaseIterable {
 struct CleanRoom: View {
   @ObservedObject var center: ControlRoom
   @ObservedObject var pulse: Pulse
-  @State private var options = CleanOptions(fullMac: true)
+  @State private var options = CleanOptions()
   @State private var selection = Set<String>()
   @State private var filter = StorageFilter.all
   @State private var group = "All categories"
   @State private var query = ""
   @State private var oldest = false
   @State private var limit = 30
-  @State private var confirm = false
+  @State private var review: CleanupSelection?
+  @State private var active = Set<String>()
+  @State private var showMap = false
+  @State private var showFiles = false
   @State private var showOptions = false
   @State private var showHistory = false
   private var survey: StorageSurvey { center.survey }
   private var locked: Bool { center.scanning || center.moving }
   private var selected: [DiskCandidate] {
     survey.items.filter { selection.contains($0.id) && $0.selectable }
+  }
+  private var recommended: [DiskCandidate] {
+    survey.items.filter { survey.recommended.contains($0.id) && !active.contains($0.group) }
+  }
+  private func recommend() {
+    active = ControlRoom.activeCaches()
+    selection = Set(recommended.map(\.id))
+  }
+  private func openReview(_ rows: [DiskCandidate]) {
+    guard !rows.isEmpty else { return }
+    review = CleanupSelection(
+      scan: survey.id, rows: rows,
+      canErase: rows.allSatisfy { survey.recommended.contains($0.id) && $0.cache })
   }
   private var visible: [DiskCandidate] {
     let results = survey.items.filter { row in
@@ -165,7 +181,7 @@ struct CleanRoom: View {
     }.toggleStyle(.checkbox).disabled(locked)
   }
   private var overview: some View {
-    Panel("Deep Clean  /  Storage control") {
+    Panel("Deep Clean  /  Local storage") {
       HStack(spacing: 20) {
         DiskDial(percent: pulse.reading.diskPercent)
         VStack(alignment: .leading, spacing: 8) {
@@ -183,30 +199,38 @@ struct CleanRoom: View {
             Text(
               center.scanning
                 ? "Scanning… Nothing will be moved."
-                : "Scan first. Nothing is selected automatically."
+                : "Scan to find old, rebuildable caches. You approve every cleanup."
             ).foregroundStyle(ice)
           }
         }
         Spacer()
       }
-      if survey.scanned && !center.scanning {
-        Values(items: [
-          ("Candidates", capacity(Double(survey.eligible))),
-          ("Review only", capacity(Double(survey.reviewBytes))),
-          ("Personal", bytes(survey.items.filter(\.manual))), ("Files", String(survey.items.count)),
-          ("Selected", bytes(selected)),
-        ])
+      HStack(spacing: 14) {
+        Picker("Scan scope", selection: $options.fullMac) {
+          Text("Smart Scan").tag(false)
+          Text("Full Mac").tag(true)
+        }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 290).disabled(locked)
+        Spacer()
+        if center.scanning { Button("Stop scan") { center.scanTask?.cancel() } }
+        Button {
+          if !center.allowed(.files) { center.set(.files, true) }
+          center.scan(options)
+        } label: {
+          Label(
+            center.scanning
+              ? "Scanning…"
+              : (!center.allowed(.files)
+                ? "Enable inspection & scan" : (survey.scanned ? "Scan again" : "Scan")),
+            systemImage: "sparkle.magnifyingglass")
+        }.buttonStyle(ControlStyle(primary: true)).disabled(
+          locked || !center.issue.isEmpty || center.busy)
       }
-      Picker("Scan scope", selection: $options.fullMac) {
-        Text("Full Mac").tag(true)
-        Text("Selected folders").tag(false)
-      }.pickerStyle(.segmented).disabled(locked)
       Text(
         options.fullMac
-          ? "Maps accessible startup disk files, including apps and system storage. Other accounts, linked folders, offline items and external disks are excluded. macOS may ask for access."
-          : "Scans Downloads, logs and supported caches. Expand Scan options for more folders."
+          ? "Maps accessible startup disk storage. Protected folders may require permission. Other accounts and external disks are excluded."
+          : "Checks supported caches, build files, old logs and downloaded installers. Full Mac adds a disk map and personal file review."
       )
-      .font(.caption).foregroundStyle(steel)
+      .font(.callout).foregroundStyle(steel)
       DisclosureGroup("Scan options", isExpanded: $showOptions) { scanOptions.padding(.top, 8) }
       if options.duplicates {
         Label("Duplicate comparison on · local file reads", systemImage: "doc.on.doc")
@@ -228,52 +252,43 @@ struct CleanRoom: View {
           ProgressView().controlSize(.small)
         }
       }
-      if center.moving { ProgressView("Updating Trash and checking files…").controlSize(.small) }
-      HStack {
-        Button {
-          resetFilters()
-          center.scan(options)
-        } label: {
-          Label(
-            center.scanning ? "Scanning…" : "Scan storage", systemImage: "sparkle.magnifyingglass")
-        }
-        .buttonStyle(ControlStyle(primary: true)).disabled(
-          locked || !center.allowed(.files) || center.busy)
-        if center.scanning { Button("Stop") { center.scanTask?.cancel() } }
-        Button("Policies") { center.model?.open(.rules) }
-        Spacer()
-        Button("Open Trash") {
-          NSWorkspace.shared.open(center.home.appendingPathComponent(".Trash"))
+      if center.moving {
+        ProgressView(value: center.cleanProgress).tint(ice)
+        HStack {
+          Text(
+            center.stoppingCleanup
+              ? "Stopping after the current file…"
+              : "Checking files · \(Int(center.cleanProgress*100))%")
+          Spacer()
+          Button("Stop cleanup") { center.stopCleanup() }.disabled(center.stoppingCleanup)
         }
       }
-      if !center.allowed(.files) {
-        Button("Enable Inspect selected folders") { center.set(.files, true) }
-          .disabled(!center.issue.isEmpty)
+      if !center.issue.isEmpty { Text(center.issue).foregroundStyle(gold) }
+      if center.busy && !locked {
+        Text("Another operation is active. Scan will be available when it finishes.")
+          .foregroundStyle(gold)
       }
       if !center.diskStatus.isEmpty { Text(center.diskStatus).foregroundStyle(ice) }
-      if survey.scanned && !survey.items.isEmpty {
-        Text(
-          "Estimates use allocated space. Moving files to Trash does not free that space until Trash is emptied."
-        ).font(.caption).foregroundStyle(steel)
-      }
-      if survey.blocked > 0 && !center.scanning {
-        Text(
-          "macOS restricted access. Expand Scan coverage for examples. To include more folders, allow Jobdeck in System Settings → Privacy & Security → Full Disk Access, relaunch and scan again. Some paths remain protected."
-        )
-        .font(.caption).foregroundStyle(gold)
-        Button("Open Full Disk Access settings") {
-          if let url = URL(
-            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
-          {
-            NSWorkspace.shared.open(url)
+      if !center.scanning && !survey.notes.isEmpty {
+        DisclosureGroup("Scan coverage · \(survey.blocked) denied · \(survey.errors) read errors") {
+          Lines(survey.notes)
+          if survey.blocked > 0 && !center.scanning {
+            Text(
+              "macOS restricted access. Expand Scan coverage for examples. To include more folders, allow Jobdeck in System Settings → Privacy & Security → Full Disk Access, relaunch and scan again. Some paths remain protected."
+            )
+            .font(.caption).foregroundStyle(gold)
+            Button("Open Full Disk Access settings") {
+              if let url = URL(
+                string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+              {
+                NSWorkspace.shared.open(url)
+              }
+            }
+          }
+          if survey.unreadCopies > 0 {
+            Text("\(survey.unreadCopies) downloads could not be compared.").foregroundStyle(gold)
           }
         }
-      }
-      if survey.unreadCopies > 0 {
-        Text("\(survey.unreadCopies) downloads could not be compared.").foregroundStyle(gold)
-      }
-      if !survey.notes.isEmpty && !center.scanning {
-        DisclosureGroup("Scan coverage · \(survey.skipped) skipped") { Lines(survey.notes) }
       }
     }
   }
@@ -284,14 +299,14 @@ struct CleanRoom: View {
         isOn: Binding(
           get: { selection.contains(row.id) },
           set: { on in
-            if on && selection.count < 200 {
+            if on {
               selection.insert(row.id)
             } else if !on {
               selection.remove(row.id)
             }
           })
       ).labelsHidden().toggleStyle(.checkbox)
-        .disabled(!row.selectable || (selection.count >= 200 && !selection.contains(row.id)))
+        .disabled(!row.selectable || active.contains(row.group))
       VStack(alignment: .leading, spacing: 4) {
         Text(row.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
         Text(
@@ -310,15 +325,14 @@ struct CleanRoom: View {
       Text(row.label).monospacedDigit()
       if row.selectable {
         Button {
-          selection = [row.id]
-          confirm = true
+          openReview([row])
         } label: {
           Image(systemName: "trash")
         }
         .help("Review this file for Trash").accessibilityLabel(
           "Review for Trash " + row.url.lastPathComponent
         )
-        .disabled(!selection.isEmpty && selection != [row.id])
+        .disabled(active.contains(row.group))
       }
       Button("Reveal") { reveal(row) }
     }.padding(.vertical, 3)
@@ -330,7 +344,13 @@ struct CleanRoom: View {
       Picker("Show", selection: $filter) {
         ForEach(StorageFilter.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
       }.labelsHidden().pickerStyle(.segmented).onChange(of: filter) {
-        group = "All categories"
+        if group != "All categories"
+          && !survey.items.contains(where: {
+            $0.group == group && filter.includes($0, selected: selection)
+          })
+        {
+          group = "All categories"
+        }
         limit = 30
       }
       HStack {
@@ -351,86 +371,147 @@ struct CleanRoom: View {
         }.labelsHidden().frame(width: 122)
       }
       HStack {
-        Button("Select visible caches") {
-          for row in rows.prefix(limit) where row.cache && selection.count < 200 {
-            selection.insert(row.id)
-          }
-        }.disabled(!rows.prefix(limit).contains(where: \.cache))
+        Button("Select matching caches") {
+          selection.formUnion(rows.filter { $0.cache && !active.contains($0.group) }.map(\.id))
+        }.disabled(!rows.contains(where: { $0.cache && !active.contains($0.group) }))
         Button("Clear") { selection = [] }.disabled(selection.isEmpty)
         Spacer()
-        Button("Move to Trash…  \(chosen.count) · " + bytes(chosen)) { confirm = true }
-          .buttonStyle(ControlStyle(primary: true))
-          .disabled(chosen.isEmpty || !center.allowed(.files))
-      }
-
-      if filter == .cleanup {
-        Text(
-          "Close affected apps before removing caches. Review installers, logs and extra copies individually."
-        ).font(.caption).foregroundStyle(ice)
+        Button("Review \(chosen.count) · " + bytes(chosen)) { openReview(chosen) }
+          .buttonStyle(ControlStyle(primary: true)).disabled(chosen.isEmpty)
       }
       Text(
-        "Select up to 200 files. Only caches support bulk selection. Personal files may be unique. Close affected apps and finish builds before moving anything."
-      )
-      .font(.caption).foregroundStyle(steel)
+        "Selection spans all filters. Use a row’s Trash icon to review only that file. Personal files may be unique."
+      ).font(.caption).foregroundStyle(steel)
       if rows.isEmpty { Text("No matching files in this scan.").foregroundStyle(steel) }
-      ForEach(rows.prefix(limit)) { row in
-        fileRow(row)
-        Divider()
-      }
-      if rows.count > limit { Button("Show 30 more") { limit += 30 } }
-    }.disabled(locked)
-  }
-  private var confirmation: some View {
-    let chosen = selected
-    return VStack(alignment: .leading, spacing: 14) {
-      Text("Move \(chosen.count) files to Trash?").font(.title2)
-      Text(
-        bytes(chosen)
-          + " selected across all filters. Space is released only after you empty Trash in Finder.")
-      if chosen.contains(where: \.manual) {
-        Text(
-          "Your selection includes personal files. Age and size do not mean they are safe to discard. Verify each file and keep a backup."
-        ).foregroundStyle(gold)
-      }
-      if chosen.contains(where: { !center.permitsMove($0) }) {
-        Text("Enable the required permissions below. They stay on in Policies until disabled.")
-          .font(.caption)
-        ForEach(
-          Authority.allCases.filter { policy in
-            !center.allowed(policy) && chosen.contains { $0.movePermission == policy }
-          }, id: \.self
-        ) { policy in
-          Button("Enable · " + policy.rawValue) { center.set(policy, true) }
-            .disabled(!center.issue.isEmpty)
+      LazyVStack(alignment: .leading) {
+        ForEach(rows.prefix(limit)) { row in
+          fileRow(row)
+          Divider()
         }
       }
-      List(chosen) { row in
+      if rows.count > limit { Button("Show more files") { limit += 100 } }
+    }.disabled(locked)
+  }
+  private var suggestions: some View {
+    let groups = Dictionary(
+      grouping: survey.items.filter { survey.recommended.contains($0.id) }, by: \.group)
+    let chosen = selected
+    let available = recommended
+    return Panel("Recommended  /  Rebuildable caches") {
+      HStack(alignment: .center, spacing: 14) {
         VStack(alignment: .leading, spacing: 4) {
-          Text(row.group + " · " + row.label).foregroundStyle(.secondary)
-          Text(row.path).textSelection(.enabled)
-          if let kept = survey.keepers[row.id] {
-            Text("Keeping " + kept.path).textSelection(.enabled)
+          Text(bytes(available)).font(.system(size: 32, weight: .semibold, design: .rounded))
+            .foregroundStyle(mintLight)
+          Text("\(available.count.formatted()) cache files ready · 30+ days old").foregroundStyle(
+            steel)
+        }
+        Spacer()
+        Button("Review cleanup · " + bytes(chosen)) { openReview(chosen) }
+          .buttonStyle(ControlStyle(primary: true)).disabled(chosen.isEmpty)
+      }
+      ForEach(groups.keys.sorted(), id: \.self) { name in
+        let files = groups[name] ?? []
+        let ids = Set(files.map(\.id))
+        let blocked = active.contains(name)
+        HStack(spacing: 10) {
+          Toggle(
+            name,
+            isOn: Binding(
+              get: { ids.isSubset(of: selection) },
+              set: { on in
+                if on { selection.formUnion(ids) } else { selection.subtract(ids) }
+              })
+          ).toggleStyle(.checkbox).disabled(blocked)
+          Text(
+            blocked ? "Quit to include" : "\(ids.intersection(selection).count) of \(files.count)"
+          ).font(.caption).foregroundStyle(blocked ? gold : steel)
+          Spacer()
+          Text(bytes(files)).monospacedDigit()
+          Button("Inspect") {
+            filter = .all
+            query = ""
+            group = name
+            showFiles = true
+            limit = 30
           }
         }
       }
-      HStack {
-        Button("Cancel") { confirm = false }.keyboardShortcut(.cancelAction)
-        Spacer()
-        Button("Move reviewed files to Trash", role: .destructive) {
-          center.move(chosen)
-          selection = []
-          confirm = false
-        }.disabled(
-          locked || chosen.isEmpty || !center.allowed(.files)
-            || !chosen.allSatisfy(center.permitsMove))
+      if groups.isEmpty {
+        Text("No matching caches found. Review other items below.").foregroundStyle(steel)
       }
-    }.padding(24).frame(width: 660, height: 460)
+      HStack {
+        Button("Select recommended") { recommend() }
+        Button("Deselect all") { selection = [] }.disabled(selection.isEmpty)
+        Spacer()
+        Button("Review other files") {
+          selection = []
+          filter = .all
+          group = "All categories"
+          query = ""
+          showFiles = true
+        }
+      }
+      Text(
+        "Close affected apps and finish builds or package installs. Caches may download or rebuild. Installers, logs, duplicates and personal files require individual selection."
+      ).font(.caption).foregroundStyle(steel)
+    }.disabled(locked)
+  }
+
+  private func reportPanel(_ report: CleanupReport) -> some View {
+    Panel("Cleanup results") {
+      Text(report.summary).font(.headline).foregroundStyle(
+        report.skipped.isEmpty ? mintLight : gold)
+      if report.permanent {
+        if let delta = report.delta {
+          Text(
+            "Observed free space change · " + (delta < 0 ? "−" : "+") + capacity(Double(abs(delta)))
+          )
+        }
+        Text(
+          "The file total is allocated size. Snapshots, shared blocks and other activity can change actual free space."
+        ).font(.caption).foregroundStyle(steel)
+      } else {
+        Text("Trash still occupies disk space. Check the files in Finder before emptying it.")
+          .foregroundStyle(steel)
+      }
+      ForEach(report.skipped.keys.sorted(), id: \.self) { key in
+        Text("\(report.skipped[key] ?? 0) · " + key).foregroundStyle(gold)
+      }
+      if !report.skipped.isEmpty {
+        Button("Rescan to retry") { center.scan(survey.options) }.disabled(
+          locked || !center.allowed(.files))
+      }
+    }
   }
   var body: some View {
-    overview.onAppear {
-      if survey.scanned { options = survey.options }
-    }.onChange(of: survey.id) { resetFilters() }.sheet(isPresented: $confirm) {
-      confirmation
+    overview.onChange(of: survey.id, initial: true) {
+      resetFilters()
+      if survey.scanned {
+        options = survey.options
+        recommend()
+      }
+    }.onReceive(
+      NSWorkspace.shared.notificationCenter.publisher(
+        for: NSWorkspace.didLaunchApplicationNotification)
+    ) { _ in
+      active = ControlRoom.activeCaches()
+      selection.subtract(survey.items.filter { active.contains($0.group) }.map(\.id))
+    }.onReceive(
+      NSWorkspace.shared.notificationCenter.publisher(
+        for: NSWorkspace.didTerminateApplicationNotification)
+    ) { _ in
+      active = ControlRoom.activeCaches()
+    }.sheet(item: $review) { plan in
+      CleanApproval(center: center, plan: plan)
+    }
+    if let report = center.cleanupReport, !locked { reportPanel(report) }
+    if survey.scanned && !locked && !survey.items.isEmpty { suggestions }
+    if !survey.items.isEmpty && !locked {
+      DisclosureGroup("Review files · \(survey.items.count) matches", isExpanded: $showFiles) {
+        if showFiles { results }
+      }
+    } else if survey.scanned && !locked {
+      Text("No matching files remain. Scan again to check for changes.").foregroundStyle(steel)
     }
     if !center.state.bin.isEmpty {
       Panel("Recovery  /  Trash") {
@@ -449,15 +530,109 @@ struct CleanRoom: View {
         }
       }
     }
-    if !survey.groupTotals.isEmpty && !center.scanning { StorageMap(survey: survey) }
-    if !survey.items.isEmpty && !center.scanning {
-      results
-    } else if survey.scanned && !locked {
-      Text("No matching files remain. Adjust Scan options or rescan to refresh the results.")
-        .foregroundStyle(steel)
+    if !survey.groupTotals.isEmpty && !locked {
+      DisclosureGroup(
+        "Storage map at scan time · \(survey.groupTotals.count) folders", isExpanded: $showMap
+      ) {
+        if showMap { StorageMap(survey: survey) }
+      }
+    }
+    HStack {
+      Button("Open Trash") { NSWorkspace.shared.open(center.home.appendingPathComponent(".Trash")) }
+      Button("Policies") { center.model?.open(.rules) }
     }
     DisclosureGroup("Storage history and recovery checks", isExpanded: $showHistory) {
       if showHistory { StorageReview(controls: center, pulse: pulse) }
     }
+  }
+}
+
+private struct CleanupSelection: Identifiable {
+  let id = UUID()
+  let scan: UUID
+  let rows: [DiskCandidate]
+  let canErase: Bool
+}
+
+private struct CleanApproval: View {
+  @ObservedObject var center: ControlRoom
+  let plan: CleanupSelection
+  @Environment(\.dismiss) var dismiss
+  @State private var warning = false
+  private var valid: Bool {
+    center.allowed(.files) && !center.scanning && !center.moving && plan.scan == center.survey.id
+      && !plan.rows.isEmpty
+  }
+  private var total: String { capacity(Double(plan.rows.reduce(Int64(0)) { $0 + $1.allocated })) }
+  private func run(_ permanent: Bool) {
+    guard valid && (!permanent || plan.canErase) else { return }
+    center.clean(plan.rows, permanently: permanent, scanID: plan.scan)
+    dismiss()
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Review cleanup · " + total).font(.title2.bold())
+      Text(
+        "\(plan.rows.count.formatted()) files across all filters. Moving to Trash keeps files recoverable and still uses storage."
+      )
+      if plan.canErase {
+        Text(
+          "Free Space Now permanently deletes these rebuildable caches after a second confirmation. Finish all builds and installs first."
+        ).foregroundStyle(.secondary)
+      } else {
+        Text(
+          "This selection includes files that can only go to Trash. Check for unique files and keep backups."
+        ).foregroundStyle(.orange)
+      }
+      List(plan.rows) { row in
+        VStack(alignment: .leading, spacing: 3) {
+          Text(row.group + " · " + row.label).font(.headline)
+          Text(row.path).textSelection(.enabled)
+          if let kept = center.survey.keepers[row.id] {
+            Text("Keeping " + kept.path).textSelection(.enabled).foregroundStyle(.secondary)
+          }
+        }
+      }
+      if !valid {
+        Text("Access or results changed. Close this review and scan again.").foregroundStyle(
+          .orange)
+      }
+      if plan.rows.contains(where: { !center.permitsMove($0) }) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text(
+            "To use Trash, enable the required permissions. They stay on until disabled in Policies."
+          ).font(.caption)
+          ForEach(
+            Authority.allCases.filter { policy in
+              plan.rows.contains { $0.movePermission == policy }
+            }, id: \.self
+          ) { policy in
+            Toggle(
+              policy.rawValue,
+              isOn: Binding(get: { center.allowed(policy) }, set: { center.set(policy, $0) }))
+          }
+        }.disabled(!valid)
+      }
+      HStack {
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+        Spacer()
+        Button("Move to Trash") { run(false) }.disabled(
+          !valid || !plan.rows.allSatisfy(center.permitsMove))
+        if plan.canErase {
+          Button("Free Space Now…") { warning = true }.buttonStyle(.borderedProminent).disabled(
+            !valid)
+        }
+      }
+    }.padding(22).frame(width: 650, height: 510)
+      .alert(
+        "Permanently delete \(plan.rows.count.formatted()) cache files?", isPresented: $warning
+      ) {
+        Button("Cancel", role: .cancel) {}
+        Button("Permanently delete", role: .destructive) { run(true) }
+      } message: {
+        Text(
+          "\(total) selected. This cannot be undone. Only the reviewed cache files will be deleted. Existing Trash contents are untouched. Actual free space may vary."
+        )
+      }
   }
 }

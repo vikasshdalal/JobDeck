@@ -48,7 +48,7 @@ func routineDue(list []Message, key, window, incoming, last string, now time.Tim
 		return false
 	}
 	latest := lastSubstantive(list)
-	if latest == nil || latest.Direction != "outgoing" || latest.Kind != "text" {
+	if latest == nil || (latest.Direction != "outgoing" && latest.Direction != "incoming") || latest.Kind != "text" {
 		return false
 	}
 	var activity, received time.Time
@@ -77,7 +77,9 @@ func routineDue(list []Message, key, window, incoming, last string, now time.Tim
 	case "routine:night:" + local.AddDate(0, 0, (mins(local)+span-elapsed)/1440).Format(time.DateOnly):
 		return span-elapsed <= 15
 	case "routine:idle:" + digest(incoming):
-		return span-elapsed > 45 && now.Sub(activity) >= 6*time.Hour
+		// An idle follow-up still requires an answered exchange. Scheduled
+		// greetings have a separate permit and never target an incoming ID.
+		return latest.Direction == "outgoing" && span-elapsed > 45 && now.Sub(activity) >= 6*time.Hour
 	}
 	return false
 }

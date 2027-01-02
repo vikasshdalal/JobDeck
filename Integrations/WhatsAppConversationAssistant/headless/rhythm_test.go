@@ -82,3 +82,31 @@ func TestRoutinePermit(t *testing.T) {
 		})
 	}
 }
+
+func TestGreetingAfterReaction(t *testing.T) {
+	now := time.Date(2027, 1, 2, 7, 5, 0, 0, time.UTC)
+	rows := []Message{
+		{ID: "prior", Direction: "outgoing", Kind: "text", SourceTime: now.Add(-10 * time.Hour).Format(time.RFC3339)},
+		{ID: "turn", Direction: "incoming", Kind: "text", SourceTime: now.Add(-9 * time.Hour).Format(time.RFC3339)},
+		{ID: "ack", Direction: "outgoing", Kind: "reaction", SourceTime: now.Add(-8 * time.Hour).Format(time.RFC3339)},
+	}
+	window := "07:00|23:00|UTC"
+	for _, tc := range []struct {
+		key     string
+		when    time.Time
+		allowed bool
+	}{
+		{"routine:morning:2027-01-02", now, true},
+		{"routine:morning:2027-01-02", now.Add(20 * time.Minute), false},
+		{"routine:night:2027-01-02", now.Add(15*time.Hour + 45*time.Minute), true},
+		{"routine:idle:" + digest("turn"), now, false},
+		{"routine:night:2027-01-02", now.Add(16 * time.Hour), false},
+	} {
+		if routineDue(rows, tc.key, window, "turn", "ack", tc.when) != tc.allowed {
+			t.Fatalf("unexpected eligibility for %s", tc.key)
+		}
+	}
+	if routineDue(rows, "routine:morning:2027-01-02", window, "turn", "prior", now) {
+		t.Fatal("accepted stale capture")
+	}
+}

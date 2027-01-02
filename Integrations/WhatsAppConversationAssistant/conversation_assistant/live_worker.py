@@ -190,6 +190,10 @@ class LiveWorker:
         baselines = {}
         for event in events:
             kind, p = event["kind"], event["payload"]
+            if kind == "live_greeting_status":
+                result["last_greeting"] = p
+            if kind == "live_incoming_owner_review":
+                result["last_owner_review"] = p
             if kind == "archive_baseline_chunk":
                 key, index, ids = p.get("baseline_id"), p.get("index"), p.get("ids")
                 if (
@@ -631,6 +635,7 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                 pass
             result = {"status": "completed", "sent": 0, "contacts": {}}
             for contact_id, identity in self.identities.items():
+                self._greeting_slot = None
                 try:
                     with ui_lease(self.store.root):
                         outcome = self._contact(
@@ -661,6 +666,8 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                         "status": "blocked",
                         "reason": "live_worker_failed_safely",
                     }
+                if self._greeting_slot and not rehearsal:
+                    rhythm.record(self, contact_id, result["contacts"][contact_id])
                 result["sent"] += result["contacts"][contact_id]["status"] == "sent"
                 audit = {"contact_id": contact_id, **result["contacts"][contact_id]}
                 signature = digest(audit)
@@ -775,6 +782,14 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                 "status": "no_new_unanswered_message",
                 "reason": "capture_recovered_waiting_for_new_input",
             }
+        if "rhythm" in state["preferences"]:
+            # Schedule and reply decisions share a single dispatch slot.
+            wish = rhythm.plan(self, identity, snapshot, state, allow_model, allow_sends, greetings=True)
+            if isinstance(wish, GenerationRequest):
+                return wish
+            pending = rhythm.pending_review(state, snapshot["messages"], after_greeting=True)
+            if pending:
+                return {"status":"needs_owner", "reason":pending}
         if self._waiting_for_owner(cid, state):
             return {"status": "needs_owner", "reason": "missing_owner_fact"}
         meaningful = [
@@ -1086,7 +1101,7 @@ requests use visual_review with empty text. Keep authorship and safety rules.
 
     def _checkin(self, identity, snapshot, state, *, allow_model, allow_sends):
         if "rhythm" in state["preferences"]:
-            return rhythm.plan(self, identity, snapshot, state, allow_model, allow_sends)
+            return rhythm.plan(self, identity, snapshot, state, allow_model, allow_sends, greetings=False)
         policy = self.checkins
         cid = identity.contact_id
         now = self.clock()
@@ -1521,7 +1536,14 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                 else []
             )
             previews.clear()
-            candidate = self.provider.propose(context)
+            if rhythm.neutral(checkin):
+                # No unresolved prompt is sent to the writer. A local wish
+                # goes through the normal candidate, quota and delivery checks.
+                context = replace(context, history=(), memory={}, instructions="Scheduled greeting")
+                candidate = Candidate(cid, identity.account, context.fingerprint, target["id"],
+                                      rhythm.neutral_body(checkin, state), "reply")
+            else:
+                candidate = self.provider.propose(context)
             if rhythm.scheduled(checkin) and not rhythm.fresh(candidate, context, checkin):
                 return {"status": "routine_skipped_this_window"}
             candidate = local_vision.select(candidate, context, observations)
@@ -1688,7 +1710,7 @@ requests use visual_review with empty text. Keep authorship and safety rules.
                 return self._owner_needed(cid, target, checkin=checkin)
         if owner_facts.unresolved(candidate.text):
             return self._owner_needed(cid, target, checkin=checkin)
-        if self._waiting_for_owner(cid, state):
+        if not rhythm.neutral(checkin) and self._waiting_for_owner(cid, state):
             return {"status": "needs_owner", "reason": "missing_owner_fact"}
         if not self.ready() or self.store.controls()["paused"]:
             return {"status": "paused_or_transport_unavailable_before_send"}

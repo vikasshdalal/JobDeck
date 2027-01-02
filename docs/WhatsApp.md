@@ -26,7 +26,14 @@ The native dashboard hosts local conversation and schedule forms in WebKit. Each
 
 For example, with a 07:00 wake time and 23:00 bedtime, the greeting windows are 07:00–07:19 and 22:45–22:59 in the selected time zone. Sleep hours are quiet for these three options. Missed greetings are skipped. The writer uses this chat's context to revisit a light topic or pick up a shared interest. Repetitive drafts and unsuitable topics can result in silence.
 
-The assistant waits for a recent two-way text exchange with an incoming message in the last 48 hours, an outgoing answer and at least five minutes of quiet. It skips active away periods, sensitive exchanges, nearby scheduled sends, unverified history and paused or held chats. Daily limits still apply. There can be at most two automatic check-ins without another incoming message. A conversation starter never follows an unanswered check-in. The configured writer may receive recent conversation context under the existing reply settings.
+### How the controls work together
+
+The saved schedule replaces the older three-hour timer for this contact. A queued send within one hour, a similar greeting in the previous two hours or activity in the last five minutes can suppress a greeting. The assistant skips missed windows. It never catches up with an overnight batch.
+
+* **Scheduled greetings** can follow a reaction or a message already set aside for owner review. When a personal answer is pending or the recent context is sensitive, a short local greeting goes out independently. It uses no private details, answers no questions and leaves the review open. A new unprocessed text gets priority over a greeting.
+* **Conversation starters** still require an answered text exchange. They do not follow an unanswered check-in. Only the configured writer receives conversation context for generated messages.
+* **Shared limits** include a verified connection, an incoming text in the previous 48 hours, at most two unanswered check-ins, daily limits, quiet hours, away mode, contact opt-outs, pauses and safety holds. The bridge checks the current chat and time again before sending.
+* **Delivery history** appears in the conversation and Reply settings. Each enabled greeting shows the latest recorded date and outcome when available. Sent means the bridge received a server acknowledgement. It does not confirm the recipient read the message.
 
 ### Upgrade an existing portable installation
 

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 
+from . import rhythm
 from .live_cli import PROJECT, make_worker, read_private, write_private, WorkerFactory
 from .types import AssistantError, utcnow, instant, is_group_address
 from .enrollment import joined_groups
@@ -380,6 +381,7 @@ class PanelModel:
                         "last_status": last.get("contacts", {})
                         .get(cid, {})
                         .get("status", "not_checked"),
+                        "greeting_history": rhythm.history(events),
                         "checkin": last.get("contacts", {}).get(cid, {}).get("checkin"),
                         "last_reason": last.get("contacts", {})
                         .get(cid, {})

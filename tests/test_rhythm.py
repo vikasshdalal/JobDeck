@@ -171,7 +171,7 @@ class RoutineTests(unittest.TestCase):
         self.clock=self.clock.replace(hour=7)
         snap=self.capture(self.identity)
         state=self.worker.state(self.person.id)
-        req=rhythm.plan(self.worker,self.identity,snap,state,True,True)
+        req=rhythm.plan(self.worker,self.identity,snap,state,True,True,greetings=True)
         def call(path,data):
             self.assertEqual(path,"/v1/send")
             self.assertEqual(data["purpose"],"routine")
@@ -213,3 +213,83 @@ class RoutineTests(unittest.TestCase):
         self.assertFalse(self.prompts)
         self.at(15)
         self.assertEqual(len(self.sent),1)
+
+    def unanswered(self,reason):
+        self.clock=self.clock.replace(hour=1,minute=10)
+        self.message("pending","incoming","Which team do you work for?")
+        self.worker.store.append(self.person.id,"live_incoming_owner_review",
+                                 {"reply_to":"pending","reason":reason})
+
+    def test_pending_fact_does_not_block_or_get_answered_by_wish(self):
+        self.unanswered("missing_owner_fact")
+        self.at(6,57)
+        result=self.at(7,1)
+        self.assertEqual(self.sent,["routine:morning:2026-11-05"],result)
+        self.assertTrue(rhythm.greeting("morning",self.rows[-1]["text"]))
+        self.assertFalse(self.prompts)
+        self.assertEqual(self.at(7,8)["reason"],"missing_owner_fact")
+        self.assertEqual(self.at(16)["status"],"needs_owner")
+        self.at(22,54)
+        self.assertEqual(len(self.sent),2)
+        self.assertFalse(self.prompts)
+        self.assertEqual(self.at(22,59)["reason"],"missing_owner_fact")
+        self.assertEqual(self.worker.state(self.person.id)["fact_wait"],"pending")
+        history=rhythm.history(self.worker.store.events(self.person.id))
+        self.assertEqual(history["morning"]["status"],"sent")
+        self.assertEqual(history["night"]["status"],"sent")
+
+    def test_review_survives_both_greetings(self):
+        self.unanswered("sensitive_owner_review")
+        self.at(7)
+        self.assertEqual(self.at(8)["reason"],"sensitive_owner_review")
+        self.at(22,46)
+        self.assertEqual(self.at(22,51)["reason"],"sensitive_owner_review")
+        self.assertEqual(len(self.sent),2)
+        self.assertFalse(self.prompts)
+
+    def test_reaction_only_answer_not_an_unanswered_nudge(self):
+        self.unanswered("owner_reaction_already_acknowledged")
+        self.message("ack","outgoing","👍")
+        self.rows[-1].update(kind="reaction",meta=dict(reaction_target="pending",reaction_at_ms=int(self.clock.timestamp()*1000)))
+        self.at(7,1)
+        self.at(7,9)
+        self.at(15)
+        self.assertEqual(self.sent,["routine:morning:2026-11-05"])
+        self.assertFalse(self.prompts)
+
+    def test_queued_and_manual_greetings_have_priority(self):
+        with patch.object(rhythm,"queued",return_value=True):
+            self.at(7)
+            self.at(7,1)
+        events=self.worker.store.events(self.person.id)
+        self.assertEqual(rhythm.history(events)["morning"]["status"],"scheduled_message_nearby")
+        self.assertEqual(sum(e["kind"]=="live_greeting_status" for e in events),1)
+        self.message("own","outgoing","Good morning!")
+        self.at(7,10)
+        self.assertFalse(self.sent)
+        self.assertEqual(rhythm.history(self.worker.store.events(self.person.id))["morning"]["status"],"greeting_already_present")
+
+    def test_explicit_optout_or_hold_always_wins(self):
+        self.message("stop","incoming","please do not message me")
+        self.at(7)
+        self.at(22,55)
+        self.assertEqual(self.worker.state(self.person.id)["hold"],"opt_out")
+        self.assertFalse(self.sent)
+
+    def test_no_greeting_when_contact_quota_exhausted(self):
+        self.at(7,2)
+        state=self.worker.state(self.person.id)
+        save_preferences(self.worker,dict(contact_id=self.person.id,revision=state["preferences"]["revision"],
+                                         daily_limit=1,delay_seconds=0,learn_style=True,rhythm=self.rule))
+        self.at(22,50)
+        self.assertEqual(len(self.sent),1)
+        self.assertEqual(rhythm.history(self.worker.store.events(self.person.id))["night"]["status"],"contact_daily_send_limit_reached")
+
+    def test_new_unhandled_text_runs_normal_reply_before_greeting(self):
+        self.clock=self.clock.replace(hour=6,minute=52)
+        self.message("new","incoming","hello again")
+        state=self.worker.state(self.person.id)
+        self.clock=self.clock.replace(hour=7,minute=1)
+        result=rhythm.plan(self.worker,self.identity,self.capture(self.identity),state,True,True,greetings=True)
+        self.assertIsInstance(result,dict)
+        self.assertEqual(self.worker._greeting_slot[1],"reply_first")

@@ -33,21 +33,22 @@
 <label id="import-label" for="import-confirmation">Confirm contact name</label><input id="import-confirmation" type="text" autocomplete="off" required>
 <p id="import-status" role="status" class="small muted"></p><button type="submit" id="import-submit" class="primary">Import history</button></form></dialog>
 <dialog id="preferences-dialog"><form id="preferences-form"><div class="dialog-heading"><h2 id="preferences-title">Reply settings</h2><button type="button" class="close" data-close="preferences-dialog" aria-label="Close reply settings">×</button></div>
-<p class="small muted">For a chat you run in both apps, turn off live replies in Studio before resuming web replies.</p>
+
 <label for="voice-profile">Personal voice</label><select id="voice-profile"></select><p class="small muted" id="voice-profile-hint"></p><div class="draft-actions"><button type="button" id="edit-voice-profile">Edit voice profile</button><button type="button" id="new-voice-profile">New voice profile</button></div>
 <details id="rhythm-panel" class="expect-panel" hidden>
 <summary>Daily greetings &amp; follow-ups <span id="rhythm-badge"></span></summary>
 <p class="small muted">Use this person’s local time. The assistant sends automatically only for the options you choose.</p>
 <label for="rhythm-zone">Their time zone</label><select id="rhythm-zone"></select>
-<div class="expect-grid">
+<div class="rhythm-times">
 <label>Wake time <input id="rhythm-wake" type="time" step="60"></label>
 <label>Bedtime <input id="rhythm-sleep" type="time" step="60"></label>
 </div>
 <label><input type="checkbox" id="rhythm-morning"> Good morning within 20 minutes of waking</label>
 <label><input type="checkbox" id="rhythm-night"> Good night in the 15 minutes before bed</label>
 <label><input type="checkbox" id="rhythm-idle"> One conversation starter after 6 hours of silence</label>
+<p id="rhythm-history" class="small muted"></p>
 <p id="rhythm-preview" class="small muted"></p>
-<p class="small muted">Uses this chat’s recent history and tone. No new outreach during sleep. Pauses, daily limits and unanswered questions take priority. After two unanswered automated messages, greetings wait for a response. Keep the Mac awake and connected.</p>
+<p class="small muted">A pending personal answer stays open. Only a neutral greeting can go out while it waits. Follow-ups require an answered exchange. Pauses, holds, daily limits and nearby scheduled messages take priority. Greetings wait after two unanswered check-ins or 48 hours without an incoming text. Keep the Mac awake and connected.</p>
 </details>
 <details id="expect-panel" class="expect-panel">
 <summary>What this person values <span id="expect-badge"></span></summary>

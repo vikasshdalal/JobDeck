@@ -100,3 +100,11 @@ button.draft-link{color:var(--accent);border:0;background:transparent;padding:4p
 .expect-panel textarea,.expect-panel select{width:100%;box-sizing:border-box;resize:vertical}
 .expect-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .expect-panel[hidden]{display:none}
+/* Keep both native time fields readable in a narrow conversation panel. */
+.rhythm-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px;margin:10px 0}
+.rhythm-times label{display:grid;gap:6px;min-width:0}
+.rhythm-times input,#rhythm-zone{width:100%;max-width:100%;box-sizing:border-box;min-width:0}
+#rhythm-panel>label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:8px;margin:12px 0}
+#rhythm-panel input[type=checkbox]{flex:none;width:16px;height:16px;margin:1px 0;accent-color:var(--mint)}
+#rhythm-history:empty{display:none}
+#rhythm-history,#checkin-status{overflow-wrap:anywhere;white-space:normal}

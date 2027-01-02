@@ -13,12 +13,32 @@ function checkinWindow(detail){
   const hour=value=>((value%12)||12)+(value%24<12?' a.m.':' p.m.');
   return hour(start)+' to '+hour(end)+' Toronto (no nudges at or after '+hour(end)+')';
 }
+function greetingStatus(contact){
+  const labels={morning:'Morning',night:'Night'};
+  const states={
+    sent:'Sent',away_active:'Away mode',waiting_for_text:'Waiting for text',
+    waiting_for_recent_contact:'No incoming text in 48 hours',waiting_after_resume:'Waiting for new activity',
+    recent_activity:'Recent activity',waiting_for_response:'Two unanswered check-ins',
+    greeting_already_present:'Already greeted',reply_first:'Reply takes priority',
+    scheduled_message_nearby:'Another message scheduled',checkin_capture_unverified:'Connection unverified',
+    contact_daily_send_limit_reached:'Daily limit reached',daily_or_target_generation_limit:'Daily limit reached',
+    routine_skipped_this_window:'No suitable draft',already_attempted:'Already attempted',
+    uncertain_needs_reconciliation:'Send unconfirmed',opt_out:'Contact opted out'
+  };
+  return Object.entries(labels).flatMap(([kind,label])=>{
+    const result=contact.greeting_history?.[kind];
+    if(!contact.preferences?.rhythm?.[kind]||!result)return [];
+    return [label+' '+result.day+' · '+(states[result.status]||human(result.status))];
+  }).join('  /  ');
+}
 function checkinSummary(contact,data){
   if(state.statusUnavailable)return 'Nudge timing unavailable. Refresh to check the current schedule.';
   const routine=contact.preferences?.rhythm;
   if(routine){
     const labels=[routine.morning?'Morning':null,routine.night?'Good night':null,routine.idle?'6h follow-up':null].filter(Boolean);
-    return labels.length?((data.paused||contact.paused?'Paused · ':'')+labels.join(' · ')+' | Awake '+routine.wake+' – '+routine.sleep+' · '+routine.zone):'Daily greetings and follow-ups off';
+    if(!labels.length)return 'Daily greetings and follow-ups off';
+    const summary=(data.paused||contact.paused?'Paused · ':'')+labels.join(' · ')+' | Awake '+routine.wake+' – '+routine.sleep+' · '+routine.zone;
+    return [summary,greetingStatus(contact)].filter(Boolean).join('  /  ');
   }
   const detail=contact.checkin;
   const paused=data.paused||contact.paused;
@@ -316,7 +336,7 @@ function rhythmPreview(){
   const rule=readRhythm(), count=routineFlags.filter(k=>rule[k]).length;
   $('rhythm-badge').textContent=count?' · '+count+' on':' · Off';
   $('rhythm-preview').textContent=count ?
-    'Awake '+rule.wake+' – '+rule.sleep+' · '+rule.zone+'. These settings replace older nudges. Save to apply.' :
+    'Awake '+rule.wake+' – '+rule.sleep+' · '+rule.zone+'. This is the only check-in timer for this chat. Save to apply.' :
     'All three options are off. Changing this schedule replaces older nudges. Regular replies are unchanged.';
 }
 function showRhythm(current){
@@ -325,6 +345,7 @@ function showRhythm(current){
   panel.open=false;
   if(panel.hidden)return;
   const rule=current.preferences.rhythm||{};
+  $('rhythm-history').textContent=greetingStatus(current);
   const zone=rule.zone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
   const zones=typeof Intl.supportedValuesOf==='function'?Intl.supportedValuesOf('timeZone'):[];
   const list=$('rhythm-zone');

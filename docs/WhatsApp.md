@@ -12,6 +12,29 @@ This optional integration uses the unofficial whatsmeow linked-device library. A
 
 The native dashboard hosts local conversation and schedule forms in WebKit. Each account uses a separate process, private account directory, token and loopback bridge. The app uses pipes to reach those controls. No legacy HTTP dashboard needs to be started.
 
+## Conversation pulse
+
+1. Open **WhatsApp → Conversations**, select the correct account and choose a verified direct chat. Both accounts are supported. Group and pending chats are excluded.
+2. Choose **Conversation pulse → Enable for this chat**. After processing, the button shows the score or **Building** if there is too little evidence. Open the report to see counts, typical reply time, interactions and the recent 30-day comparison when history spans at least 60 days.
+3. Use **Refresh** for a new calculation or **Turn off** to clear the report and stop analysis. Jobdeck refreshes an enabled report as the open chat receives new history. Settings persist separately for each account and contact. The existing local journal keeps opt-in and opt-out events. Reports are calculated in memory.
+
+The report reads the latest version of each available message from the local archive, including imported history, independent of search and pagination. It never downloads attachments or requests missing messages. Dates, gaps, unsupported items and unknown senders can limit coverage. The feature uses no cloud model, sends no messages, supplies no training data and cannot change reply settings or schedules. Updating the Mac app is sufficient for existing 10.0.1 installations.
+
+### Reading the score
+
+This is a descriptive participation index with fixed weights. A score cannot establish attachment, romantic interest, intentions or a relationship type.
+
+| Component | Weight | Calculation |
+| --- | ---: | --- |
+| Replies | 35% | Share of eligible outgoing turns followed by their text in under six hours |
+| Initiative | 25% | Share of observed conversations they started after a break of at least six hours |
+| Depth | 20% | Share of two-way conversations containing at least four alternating turns |
+| Shared days | 20% | Share of their active days when both sides wrote |
+
+The weighted sum of the fractions is multiplied by ten. The report withholds the number until there are three days with incoming texts, three observable openings, five reply opportunities and three two-way exchanges. The first captured opening is unknown. Consecutive texts from one side are one turn. An outstanding turn less than six hours old is excluded. The median measures replies that happened within that window. Times use the account zone.
+
+Identified Jobdeck sends, including assisted drafts, are excluded from the outgoing side of the score. They still separate turns so an answer to a scheduled greeting does not count as a spontaneous opening. Other automation may be unmarked. Their tone and topic counts cover available incoming text, including replies to automation. Phrase and emoji matches support English and some Hinglish. A message may match several categories. Positive phrases are counted separately from plain mentions. Irony, quotations, negation and language differences can cause mistakes.
+
 ## Daily greetings and follow-ups
 
 1. In **WhatsApp → Conversations**, choose the account and a direct chat with automatic replies enabled. Open **Reply settings → Daily greetings & follow-ups**. Groups are excluded.

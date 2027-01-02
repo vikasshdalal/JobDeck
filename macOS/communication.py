@@ -14,6 +14,13 @@ import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
+if __package__:
+    from . import chat_pulse
+else:
+    # The native helper runs with Python isolated mode and no script directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import chat_pulse
+
 REPOS = Path.home() / ".local/share/mac-job-dashboard/integrations"
 CONTROL = frozenset(
     """
@@ -21,7 +28,7 @@ CONTROL = frozenset(
     request_account_contact list_groups add_second_account open_second_account
     send_web_draft edit_web_draft original_draft voice_profile_save assistant_introduction
     read_receipts relink_device finish_relink import_studio_chat save_away reply_preferences
-    sync_contact pause refresh_pairing stop start_assistant resume interval contact_pause
+    pulse sync_contact pause refresh_pairing stop start_assistant resume interval contact_pause
     add_contact add_group verify_contact confirm_contact cancel_contact
 """.split()
 )
@@ -984,6 +991,8 @@ class Assistant:
             return {"png": base64.b64encode(data).decode()}
         if path == "/api/accounts":
             return roster(self.api.accounts, self.root)
+        if path == "/api/pulse":
+            return chat_pulse.request(m, self.api, q.get("contact"), Unavailable)
         if path == "/api/history":
             return m.history(
                 q.get("contact", ""),
@@ -1078,6 +1087,8 @@ class Assistant:
         if not path.startswith("/api/control/") or name not in CONTROL:
             raise Unavailable("Unsupported control.")
         m = self.model
+        if name == "pulse":
+            return chat_pulse.request(m, self.api, data.get("contact_id"), Unavailable, data)
         # Opening the second workspace must never reinstall the former web panel.
         if name in ("open_second_account", "add_second_account"):
             if self.slot != 1:

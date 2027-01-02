@@ -32,11 +32,26 @@ def prepare(name, body, queue):
         body = body.replace(anchor, '<div class="search-row"><button type="button" '
                             'id="ask-composer" class="primary" disabled>Ask assistant</button>'
                             '<input id="search"')
+        anchor = '<button id="reply-settings"'
+        if body.count(anchor) != 1 or body.count("</body>") != 1:
+            raise ValueError("Conversation heading changed")
+        body = body.replace(anchor, '<button id="pulse-open" type="button" hidden>Conversation pulse</button>' + anchor)
+        body = body.replace("</body>", """
+        <dialog id="pulse-dialog" aria-label="Conversation pulse">
+          <div class="pulse-heading"><div><div class="pulse-label">CONVERSATION PULSE</div>
+            <div id="pulse-name"></div></div>
+            <button id="pulse-refresh" type="button">Refresh</button>
+            <button id="pulse-toggle" type="button" class="primary" disabled>Enable for this chat</button>
+            <button data-close="pulse-dialog" type="button" aria-label="Close conversation pulse">Close</button>
+          </div>
+          <div id="pulse-report" aria-live="polite"></div>
+        </dialog></body>""")
     if not queue and name == "app.js":
         anchor = "function renderStatus(){const data=state.data;"
         if body.count(anchor) != 1:
             raise ValueError("Conversation controls changed")
         body = body.replace(anchor, anchor + """
+        pulseSync(data.contacts.find(c=>c.id===state.contact));
         $('ask-composer').disabled=!data.contacts.some(c=>c.id===state.contact && c.enrollment!=='pending');
         """)
         body += """
@@ -47,6 +62,7 @@ def prepare(name, body, queue):
           } catch { toast('Reopen the conversation to start a draft.'); }
         };
         """
+        body += (SRC / "pulse.js").read_text()
         start = body.index("const blob=new Blob(")
         end = body.index("};let searchTimer", start)
         body = (
@@ -80,7 +96,8 @@ def prepare(name, body, queue):
 
 
 def package(resources):
-    shutil.copyfile(SRC / "communication.py", resources / "communication.py")
+    for module in ("communication.py", "chat_pulse.py"):
+        shutil.copyfile(SRC / module, resources / module)
     for folder, source in [("account", ASSISTANT), ("queue", SCHEDULER)]:
         dest = resources / "Controls" / folder
         dest.mkdir(parents=True)
@@ -101,3 +118,6 @@ def package(resources):
             )
         for name in ["bridge.js", "deck.css"]:
             shutil.copyfile(SRC / name, dest / name)
+        if folder == "account":
+            with (dest / "deck.css").open("a") as css:
+                css.write((SRC / "pulse.css").read_text())

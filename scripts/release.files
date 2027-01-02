@@ -242,6 +242,7 @@ macOS/Exchange.swift
 macOS/Saver/Saver.swift
 macOS/bridge.js
 macOS/build.py
+macOS/chat_pulse.py
 macOS/check_sentinel.sh
 macOS/check_voice.sh
 macOS/communication.py
@@ -257,6 +258,8 @@ macOS/install_local.py
 macOS/install_voice.py
 macOS/learner.py
 macOS/neural_voice.py
+macOS/pulse.css
+macOS/pulse.js
 macOS/sentinel.py
 macOS/voice-requirements.txt
 process_state.py
@@ -274,6 +277,7 @@ tests/phone_transport.swift
 tests/screenshots.swift
 tests/sentinel_history.swift
 tests/test_atlas.py
+tests/test_chat_pulse.py
 tests/test_communication.py
 tests/test_composer.py
 tests/test_desktop.py
